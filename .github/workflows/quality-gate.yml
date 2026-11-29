@@ -357,6 +357,7 @@ jobs:
           ./gradlew -p buildSrc test
           --tests org.mercurio.client.buildlogic.QualityVerificationFailClosedTest.quality_gate_rejects_a_skipped_detekt_verification
           --tests org.mercurio.client.buildlogic.QualityVerificationFailClosedTest.detekt_documentation_over_private_function_fails_the_real_analysis
+          --tests org.mercurio.client.buildlogic.QualityVerificationFailClosedTest.detekt_test_source_thread_sleep_fails_the_real_analysis_with_type_resolution
           --tests org.mercurio.client.buildlogic.QualityVerificationFailClosedTest.detekt_verification_passes_on_a_clean_tree
           --tests org.mercurio.client.buildlogic.QualityVerificationFailClosedTest.quality_gate_rejects_a_skipped_mutation_verification
           --tests org.mercurio.client.buildlogic.QualityVerificationFailClosedTest.quality_gate_rejects_a_skipped_coverage_verification

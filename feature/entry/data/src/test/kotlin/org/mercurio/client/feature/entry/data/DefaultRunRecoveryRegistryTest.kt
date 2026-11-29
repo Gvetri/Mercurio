@@ -52,6 +52,7 @@ class DefaultRunRecoveryRegistryTest {
 
         override fun load(): Set<RunRecoveryEntry> = entries
 
+        @Suppress("ForbiddenMethodCall")
         override fun save(entries: Set<RunRecoveryEntry>) {
             Thread.sleep(10)
             this.entries = entries

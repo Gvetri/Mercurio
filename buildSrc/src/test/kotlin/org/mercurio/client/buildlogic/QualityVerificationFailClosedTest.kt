@@ -307,6 +307,20 @@ class QualityVerificationFailClosedTest {
     }
 
     @Test
+    fun detekt_test_source_thread_sleep_fails_the_real_analysis_with_type_resolution() {
+        assertNewFixtureFails(
+            relativePath =
+                "feature/entry/domain/src/test/kotlin/org/mercurio/client/feature/entry/domain/" +
+                    "DetektThreadSleepFixture.kt",
+            content =
+                "package org.mercurio.client.feature.entry.domain\n\n" +
+                    "internal fun detektThreadSleepFixture(): Unit = Thread.sleep(1L)\n",
+            tasks = listOf(":feature:entry:domain:detektTest"),
+            expected = "[ForbiddenMethodCall]",
+        )
+    }
+
+    @Test
     fun detekt_verification_passes_on_a_clean_tree() {
         val result = runGradle(listOf("detekt", "detektVerify"))
 

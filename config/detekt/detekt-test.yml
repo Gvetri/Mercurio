@@ -1,0 +1,21 @@
+style:
+  ForbiddenMethodCall:
+    active: true
+    methods:
+      - reason: 'A monitor hides shared-state ownership. Own the state in one confined coroutine, guard it with a Mutex across a suspend boundary, or, where the port cannot suspend, serialize it on one process-wide ReentrantLock.'
+        value: 'kotlin.synchronized'
+      - reason: 'A wall-clock sleep cannot prove that another thread will finish: it passes by luck on an idle host and fails on a loaded runner. Wait through runTest, the scheduler, Turbine, or a CompletableDeferred or Channel gate.'
+        value: 'java.lang.Thread.sleep'
+  ForbiddenImport:
+    active: true
+    forbiddenImports:
+      - reason: 'A latch coordinates threads by hand. Wait through runTest, the scheduler, Turbine, or a CompletableDeferred or Channel gate.'
+        value: 'java.util.concurrent.CountDownLatch'
+      - reason: 'A blocking future coordinates threads by hand. Wait through runTest, the scheduler, Turbine, or a CompletableDeferred or Channel gate.'
+        value: 'java.util.concurrent.CompletableFuture'
+    excludes:
+      - '**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/DefaultRunSubmissionUncertaintyStoreTest.kt'
+      - '**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/DefaultRunRecoveryRegistryTest.kt'
+      - '**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/EndpointScopedRunRecoveryRegistryTest.kt'
+      - '**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/GatewayTransportTest.kt'
+      - '**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/RollingLocalDiagnosticsBufferFailureTest.kt'

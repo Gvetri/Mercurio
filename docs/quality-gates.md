@@ -92,12 +92,12 @@ interrupted run cannot leave fixture code in the checkout. The documentation che
 workflow-contract classes (`QualityGateConfigurationTest`, `QualityVerificationFailClosedTest`,
 `CoverageEvidenceTest`, `MutationEvidenceTest`, `BoundaryDoubleVerifierTest`, and
 `ReportEvidenceTest`) run as three parallel shards behind the `buildsrc-contracts` umbrella job.
-Shard 1 runs the four most expensive `QualityGateConfigurationTest` suites plus six of the eight
+Shard 1 runs the four most expensive `QualityGateConfigurationTest` suites plus six of the nine
 detekt-fixture fail-closed cases; shard 2 runs the remaining `QualityGateConfigurationTest` tests and
 the mutation, coverage, and committed-baseline tests of `QualityVerificationFailClosedTest`; shard 3
-runs the remaining fail-closed groups, including the clean-tree analysis and the private-function
-fixture, plus the four verification classes. Each shard keeps a 30-minute
-budget, because a loaded runner measured 15 to 20 minutes for the same selection. Every test is selected exactly once, no
+runs the remaining fail-closed groups, including the clean-tree analysis, the private-function
+fixture, and the test-source thread-sleep fixture, plus the four verification classes. Each shard
+keeps a 30-minute budget, because a loaded runner measured 15 to 20 minutes for the same selection. Every test is selected exactly once, no
 assertion is removed, and the shards run on exactly the events where the umbrella runs. The
 umbrella keeps the `buildsrc-contracts` key and name, remains the only result the aggregate reads,
 and fails when any shard fails. A cold measurement before the split took 25 minutes for the six
@@ -224,7 +224,9 @@ script declares the strict policy once: `config/detekt/detekt.yml` is layered on
 config (`buildUponDefaultConfig`), the analysis fails on any reported finding, and the rules the gate
 relies on are enabled explicitly, so a detekt upgrade cannot quietly turn one of them off —
 `ReturnCount`, `ForbiddenMethodCall`, `ForbiddenAnnotation`, `ElseCaseInsteadOfExhaustiveWhen`,
-`DocumentationOverPrivateFunction`, and `DocumentationOverPrivateProperty`. The configuration file
+`DocumentationOverPrivateFunction`, and `DocumentationOverPrivateProperty`. The `detektTest` analysis
+layers `config/detekt/detekt-test.yml` on the strict configuration for the test sources only; see
+[Test thread coordination](#test-thread-coordination). The configuration file
 carries no comments; its exemptions are deliberate, each with its reason here:
 
 - `FunctionNaming` keeps `functionPattern: '[a-zA-Z][a-zA-Z0-9]*'`, because Compose functions are
@@ -339,7 +341,11 @@ rides the checks that already exist:
 ## Test thread coordination
 
 A test source carries no `Thread.sleep`, no `CountDownLatch`, and no `CompletableFuture`, unless it is
-declared here. It also carries no `synchronized` block: `ForbiddenMethodCall` and
+declared here. `detektTest` enforces the ban from `config/detekt/detekt-test.yml`, which layers on the
+strict configuration for the test analysis only: `ForbiddenMethodCall` forbids `java.lang.Thread.sleep`
+and `ForbiddenImport` forbids `java.util.concurrent.CountDownLatch` and
+`java.util.concurrent.CompletableFuture`. The main analysis keeps its own configuration, so the monitor
+ban keeps its full scope. It also carries no `synchronized` block: `ForbiddenMethodCall` and
 `ForbiddenAnnotation` carry no test-source exclusion, which `QualityGateConfigurationTest` pins, so a
 test double that must serialise uses a coroutine `Mutex` or a gate instead. A test that observes a
 flow and a test that mixes suspend work waits through `runTest`, the scheduler (`runCurrent`,
@@ -349,6 +355,14 @@ step that can fail rather than a wall-clock interval that cannot.
 The declarations below keep a real thread or a real process, because a virtual clock cannot produce
 what they measure: a `Mutex` contends only across two threads, and a socket or a child process
 advances only in real time.
+
+An exemption takes one of two declared forms. The data-module sources that import `CountDownLatch` are
+named by path in the `ForbiddenImport` `excludes` list, because an import has no declaration to
+annotate. A declared `Thread.sleep` keeps its site through a `@Suppress("ForbiddenMethodCall")` on the
+declaration that waits, so the monitor ban keeps covering that file. The fixture runner's fake-server
+sources are the declared fixture-runner exemption, and they carry that suppression. `buildSrc` is a
+standalone build with no detekt analysis, so its declared sleep sits outside the mechanical scope and
+stays a declared exception.
 
 | Test source | What it keeps | Why |
 | --- | --- | --- |

@@ -140,6 +140,7 @@ class EndpointScopedRunRecoveryRegistryTest {
         private val activeLoads = AtomicInteger()
         val maximumConcurrentLoads = AtomicInteger()
 
+        @Suppress("ForbiddenMethodCall")
         override fun load(): Set<RunRecoveryEntry> {
             val active = activeLoads.incrementAndGet()
             maximumConcurrentLoads.updateAndGet { current -> maxOf(current, active) }

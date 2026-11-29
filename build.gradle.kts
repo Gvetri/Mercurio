@@ -1,3 +1,4 @@
+import dev.detekt.gradle.Detekt
 import dev.detekt.gradle.extensions.DetektExtension
 import org.mercurio.client.buildlogic.BoundaryDoubleVerifier
 import org.mercurio.client.buildlogic.CoverageEvidenceVerifier
@@ -29,6 +30,14 @@ subprojects {
             config.setFrom(rootProject.file("config/detekt/detekt.yml"))
         }
         tasks.matching { task -> task.name == "detekt" }.configureEach { enabled = false }
+        tasks.withType<Detekt>().configureEach {
+            if (name == "detektTest") {
+                config.setFrom(
+                    rootProject.file("config/detekt/detekt.yml"),
+                    rootProject.file("config/detekt/detekt-test.yml"),
+                )
+            }
+        }
     }
 }
 
