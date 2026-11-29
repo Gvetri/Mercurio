@@ -59,8 +59,11 @@ remains, so the record shows why it reopened.
 
 ## The design section is reviewer material
 
-The template's `## Design evidence` section is not one of the four headings, and no check reads it.
-It is evidence for the reviewer; [Design delivery](../design-delivery.md) states what it carries.
+The template's `## Design evidence` section is not one of the four required headings, and no check
+reads it, so its presence never changes the `pr-template` verdict. It is requested only for a diff
+that touches a designed surface — a screen or component a user can see — and a diff that touches
+none writes `Not a design change` in its place. [Design delivery](../design-delivery.md) defines a
+designed surface and states what the section carries.
 
 ## The review record
 
