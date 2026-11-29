@@ -93,11 +93,13 @@ workflow-contract classes (`QualityGateConfigurationTest`, `QualityVerificationF
 `CoverageEvidenceTest`, `MutationEvidenceTest`, `BoundaryDoubleVerifierTest`, and
 `ReportEvidenceTest`) run as three parallel shards behind the `buildsrc-contracts` umbrella job.
 Shard 1 runs the four most expensive `QualityGateConfigurationTest` suites plus six of the nine
-detekt-fixture fail-closed cases; shard 2 runs the remaining `QualityGateConfigurationTest` tests and
-the mutation, coverage, and committed-baseline tests of `QualityVerificationFailClosedTest`; shard 3
-runs the remaining fail-closed groups, including the clean-tree analysis, the private-function
-fixture, and the test-source thread-sleep fixture, plus the four verification classes. Each shard
-keeps a 30-minute budget, because a loaded runner measured 15 to 20 minutes for the same selection. Every test is selected exactly once, no
+detekt-fixture fail-closed cases and the four verification classes (`CoverageEvidenceTest`,
+`MutationEvidenceTest`, `BoundaryDoubleVerifierTest`, and `ReportEvidenceTest`); shard 2 runs the
+remaining `QualityGateConfigurationTest` tests and the mutation, coverage, and committed-baseline
+tests of `QualityVerificationFailClosedTest`; shard 3 runs the remaining fail-closed groups,
+including the clean-tree analysis, the private-function fixture, and the test-source thread-sleep
+fixture. Each shard keeps a 30-minute budget, because a loaded runner measured 15 to 20 minutes for
+the same selection. Every test is selected exactly once, no
 assertion is removed, and the shards run on exactly the events where the umbrella runs. The
 umbrella keeps the `buildsrc-contracts` key and name, remains the only result the aggregate reads,
 and fails when any shard fails. A cold measurement before the split took 25 minutes for the six
