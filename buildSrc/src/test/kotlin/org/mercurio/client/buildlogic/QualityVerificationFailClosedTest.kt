@@ -203,6 +203,24 @@ class QualityVerificationFailClosedTest {
     }
 
     @Test
+    fun detekt_cyclomatic_complexity_violation_fails_the_real_analysis() {
+        assertNewFixtureFails(
+            relativePath =
+                "feature/entry/domain/src/main/kotlin/org/mercurio/client/feature/entry/domain/" +
+                    "DetektComplexityFixture.kt",
+            content =
+                "package org.mercurio.client.feature.entry.domain\n\n" +
+                    "internal fun detektFixtureBranching(input: Int): Int =\n" +
+                    "    when (input) {\n" +
+                    (0..14).joinToString("") { value -> "        $value -> $value\n" } +
+                    "        else -> -1\n" +
+                    "    }\n",
+            tasks = listOf(":feature:entry:domain:detektMain"),
+            expected = "[CyclomaticComplexMethod]",
+        )
+    }
+
+    @Test
     fun detekt_else_case_violation_fails_the_real_analysis_with_type_resolution() {
         assertNewFixtureFails(
             relativePath = "feature/entry/domain/src/main/kotlin/org/mercurio/client/feature/entry/domain/DetektFixtureState.kt",
@@ -253,6 +271,38 @@ class QualityVerificationFailClosedTest {
                     "}\n",
             tasks = listOf(":feature:entry:domain:detektMain"),
             expected = "[DocumentationOverPrivateProperty]",
+        )
+    }
+
+    @Test
+    fun detekt_synchronized_call_fails_the_real_analysis_with_type_resolution() {
+        assertNewFixtureFails(
+            relativePath =
+                "feature/entry/domain/src/main/kotlin/org/mercurio/client/feature/entry/domain/" +
+                    "DetektMonitorCallFixture.kt",
+            content =
+                "package org.mercurio.client.feature.entry.domain\n\n" +
+                    "internal fun detektFixtureMonitorCall(lock: Any): Int = synchronized(lock) { 1 }\n",
+            tasks = listOf(":feature:entry:domain:detektMain"),
+            expected = "[ForbiddenMethodCall]",
+        )
+    }
+
+    @Test
+    fun detekt_synchronized_annotation_fails_the_real_analysis_with_type_resolution() {
+        assertNewFixtureFails(
+            relativePath =
+                "feature/entry/domain/src/main/kotlin/org/mercurio/client/feature/entry/domain/" +
+                    "DetektMonitorAnnotationFixture.kt",
+            content =
+                "package org.mercurio.client.feature.entry.domain\n\n" +
+                    "internal class DetektMonitorAnnotationFixture {\n" +
+                    "    private val value = 1\n\n" +
+                    "    @Synchronized\n" +
+                    "    fun read(): Int = value\n" +
+                    "}\n",
+            tasks = listOf(":feature:entry:domain:detektMain"),
+            expected = "[ForbiddenAnnotation]",
         )
     }
 

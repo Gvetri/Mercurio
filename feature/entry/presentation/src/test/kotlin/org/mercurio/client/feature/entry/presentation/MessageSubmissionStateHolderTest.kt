@@ -1,6 +1,7 @@
 package org.mercurio.client.feature.entry.presentation
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -19,9 +20,6 @@ import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.SessionHistory
 import org.mercurio.client.feature.entry.domain.SessionId
-import java.util.concurrent.TimeUnit
-
-private const val TEST_TIMEOUT_MILLIS = 15_000L
 
 class MessageSubmissionStateHolderTest {
     @Test
@@ -104,11 +102,11 @@ class MessageSubmissionStateHolderTest {
                 open(holder, gateway, session.id)
                 holder.onEvent(EntryUiEvent.ComposerTextChanged("Run once"))
                 holder.onEvent(EntryUiEvent.SendMessageClicked)
-                assertTrue(gateway.runStarted.await(TEST_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+                gateway.runStarted.await()
                 assertTrue(requireNotNull(requireNotNull(holder.uiState.value.sessionList).openedSession).isSending)
 
                 holder.onEvent(EntryUiEvent.SendMessageClicked)
-                gateway.releaseRun.countDown()
+                gateway.releaseRun.complete(Unit)
                 awaitState(holder) {
                     val opened = it.sessionList?.openedSession
                     opened != null && !opened.isSending && opened.latestRun == run
@@ -117,7 +115,7 @@ class MessageSubmissionStateHolderTest {
                 assertEquals(listOf(session.id to "Run once"), gateway.runRequests)
                 assertFalse(requireNotNull(requireNotNull(holder.uiState.value.sessionList).openedSession).isSending)
             } finally {
-                gateway.releaseRun.countDown()
+                gateway.releaseRun.complete(Unit)
                 holder.close()
             }
         }
@@ -138,16 +136,16 @@ class MessageSubmissionStateHolderTest {
                 open(holder, gateway, session.id)
                 holder.onEvent(EntryUiEvent.ComposerTextChanged("Run once"))
                 holder.onEvent(EntryUiEvent.SendMessageClicked)
-                assertTrue(gateway.runStarted.await(TEST_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+                gateway.runStarted.await()
                 val stateAtClose = holder.uiState.value
 
                 holder.close()
-                gateway.releaseRun.countDown()
-                assertTrue(gateway.runFinished.await(TEST_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+                gateway.releaseRun.complete(Unit)
+                gateway.runFinished.await()
 
                 assertEquals(stateAtClose, holder.uiState.value)
             } finally {
-                gateway.releaseRun.countDown()
+                gateway.releaseRun.complete(Unit)
                 holder.close()
             }
         }
@@ -217,14 +215,14 @@ class MessageSubmissionStateHolderTest {
                 open(holder, gateway, session.id)
                 holder.onEvent(EntryUiEvent.ComposerTextChanged("Run once"))
                 holder.onEvent(EntryUiEvent.SendMessageClicked)
-                assertTrue(gateway.runStarted.await(TEST_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+                gateway.runStarted.await()
                 assertTrue(requireNotNull(requireNotNull(holder.uiState.value.sessionList).openedSession).isSending)
 
                 holder.onEvent(EntryUiEvent.SendMessageClicked)
                 holder.onEvent(EntryUiEvent.ComposerTextChanged("New draft"))
                 holder.onEvent(EntryUiEvent.ReturnToSessionListClicked)
                 holder.onEvent(EntryUiEvent.SessionClicked(session.id))
-                gateway.releaseRun.countDown()
+                gateway.releaseRun.complete(Unit)
                 awaitState(holder) {
                     val opened = it.sessionList?.openedSession
                     opened != null && !opened.isSending && opened.latestRun == run
@@ -236,7 +234,7 @@ class MessageSubmissionStateHolderTest {
                 assertEquals(run, reopened.latestRun)
                 assertFalse(reopened.isSending)
             } finally {
-                gateway.releaseRun.countDown()
+                gateway.releaseRun.complete(Unit)
                 holder.close()
             }
         }
@@ -451,8 +449,8 @@ class MessageSubmissionStateHolderTest {
                     onCreateRun = {
                         holder.onEvent(EntryUiEvent.ComposerTextChanged("Newer draft"))
                         val staleAttemptId = requireNotNull(store.attemptId(key))
-                        assertTrue(store.remove(key, staleAttemptId))
-                        assertTrue(store.add(key, emptySet(), "new-attempt"))
+                        assertTrue(runBlocking { store.remove(key, staleAttemptId) })
+                        assertTrue(runBlocking { store.add(key, emptySet(), "new-attempt") })
                     }
                 }
             holder = holder(gateway, StandardTestDispatcher(testScheduler), uncertaintyStore = store)
@@ -546,7 +544,7 @@ class MessageSubmissionStateHolderTest {
                 assertEquals(MessageSendErrorCategory.GATEWAY_REQUEST_FAILED, failed.sendErrorCategory)
                 assertFalse(failed.isSending)
                 assertEquals(1, gateway.runRequests.size)
-                assertTrue(gateway.runFinished.await(TEST_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+                gateway.runFinished.await()
                 awaitReconciliationCondition {
                     val opened = holder.uiState.value.sessionList?.openedSession
                     opened != null &&

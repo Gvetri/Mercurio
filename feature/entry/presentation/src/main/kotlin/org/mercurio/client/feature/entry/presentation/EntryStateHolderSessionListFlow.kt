@@ -61,9 +61,8 @@ internal fun EntryStateHolder.startFirstPageListLoad(
  * inside state-change commands. The initial load does not use this function:
  * `loadInitialSessions` routes its begin state through the consumer instead. The inbound
  * link open-failure path (`showUnknownInboundLink` via `showLinkedSessionOpenFailure`) also
- * reaches `refreshSessionList`, from the IO open job, and its frames write the state flow
- * directly; that path is not routed through the consumer and is a known gap outside this
- * slice. The load's asynchronous result is applied on the consumer via
+ * reaches `refreshSessionList`, from `applyStateChange`, so every caller applies its begin
+ * state on the lane. The load's asynchronous result is applied on the consumer via
  * `updateCurrentSessionRequest`.
  */
 internal fun EntryStateHolder.createFirstPageLoadJob(
@@ -80,31 +79,40 @@ internal fun EntryStateHolder.createFirstPageLoadJob(
         mutableUiState.value =
             mutableUiState.value.copy(
                 sessionList =
-                    current.copy(
-                        sessions = if (preserveSessions) current.sessions else emptyList(),
-                        isLoading = !isRefreshing,
+                    beginFirstPageLoad(
+                        current = current,
                         isRefreshing = isRefreshing,
                         isSearching = isSearching,
-                        isLoadingMore = false,
-                        isStale = if (preserveSessions) current.isStale else false,
-                        isCached = if (preserveSessions) current.isCached else false,
-                        isUnavailable = false,
-                        errorCategory = null,
-                        nextOffset = if (preserveSessions) current.nextOffset else null,
-                        sessionMutations =
-                            restoreUnresolvedSessionMutations(
-                                if (preserveSessions) {
-                                    unsentRenameDrafts(current.sessionMutations)
-                                } else {
-                                    emptyMap()
-                                },
-                            ),
+                        preserveSessions = preserveSessions,
                     ),
             )
         createSessionJob {
             loadFirstPage(gateway, request, preserveSessions)
         }
     }
+
+private fun EntryStateHolder.beginFirstPageLoad(
+    current: SessionListUiState,
+    isRefreshing: Boolean,
+    isSearching: Boolean,
+    preserveSessions: Boolean,
+): SessionListUiState =
+    current.copy(
+        sessions = if (preserveSessions) current.sessions else emptyList(),
+        isLoading = !isRefreshing,
+        isRefreshing = isRefreshing,
+        isSearching = isSearching,
+        isLoadingMore = false,
+        isStale = if (preserveSessions) current.isStale else false,
+        isCached = if (preserveSessions) current.isCached else false,
+        isUnavailable = false,
+        errorCategory = null,
+        nextOffset = if (preserveSessions) current.nextOffset else null,
+        sessionMutations =
+            restoreUnresolvedSessionMutations(
+                if (preserveSessions) unsentRenameDrafts(current.sessionMutations) else emptyMap(),
+            ),
+    )
 
 internal suspend fun EntryStateHolder.loadFirstPage(
     gateway: SessionGatewayPort,

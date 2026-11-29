@@ -92,10 +92,12 @@ interrupted run cannot leave fixture code in the checkout. The documentation che
 workflow-contract classes (`QualityGateConfigurationTest`, `QualityVerificationFailClosedTest`,
 `CoverageEvidenceTest`, `MutationEvidenceTest`, `BoundaryDoubleVerifierTest`, and
 `ReportEvidenceTest`) run as three parallel shards behind the `buildsrc-contracts` umbrella job.
-Shard 1 runs the four most expensive `QualityGateConfigurationTest` suites; shard 2 runs the
-remaining `QualityGateConfigurationTest` tests and the mutation, coverage, and committed-baseline
-tests of `QualityVerificationFailClosedTest`; shard 3 runs the remaining fail-closed test groups
-plus the four verification classes. Every test is selected exactly once, no
+Shard 1 runs the four most expensive `QualityGateConfigurationTest` suites plus six of the eight
+detekt-fixture fail-closed cases; shard 2 runs the remaining `QualityGateConfigurationTest` tests and
+the mutation, coverage, and committed-baseline tests of `QualityVerificationFailClosedTest`; shard 3
+runs the remaining fail-closed groups, including the clean-tree analysis and the private-function
+fixture, plus the four verification classes. Each shard keeps a 30-minute
+budget, because a loaded runner measured 15 to 20 minutes for the same selection. Every test is selected exactly once, no
 assertion is removed, and the shards run on exactly the events where the umbrella runs. The
 umbrella keeps the `buildsrc-contracts` key and name, remains the only result the aggregate reads,
 and fails when any shard fails. A cold measurement before the split took 25 minutes for the six
@@ -153,9 +155,9 @@ detected count next to the status breakdown.
 
 | Module | Mutants | Mutated classes | Mutation score | Test strength |
 | --- | --- | --- | --- | --- |
-| `:feature:entry:domain` | 185 (measured 197) | 32 (measured 34) | 46% (measured 48.2%) | 82% (measured 85.6%) |
-| `:feature:entry:application` | 115 (measured 121) | 10 (measured 11) | 78% (measured 81.0%) | 82% (measured 85.2%) |
-| `:feature:entry:data` | 480 (measured 503) | 31 (measured 33) | 70% (measured 76.1%) | 82% (measured 86.7%) |
+| `:feature:entry:domain` | 185 (measured 301) | 32 (measured 68) | 46% (measured 55.8%) | 82% (measured 90.8%) |
+| `:feature:entry:application` | 115 (measured 247) | 10 (measured 28) | 78% (measured 79.0%) | 82% (measured 84.1%) |
+| `:feature:entry:data` | 480 (measured 1429) | 31 (measured 82) | 68% (measured 69.1%) | 81% (measured 82.0%) |
 
 `./gradlew mutationVerify` runs the mutation task for each module, then re-reads each report and
 fails unless the report exists, is at least as new as the compiled classes it measures, analyses at
@@ -221,9 +223,9 @@ detekt is pinned in `gradle/libs.versions.toml` and every Kotlin module applies 
 script declares the strict policy once: `config/detekt/detekt.yml` is layered on detekt's default
 config (`buildUponDefaultConfig`), the analysis fails on any reported finding, and the rules the gate
 relies on are enabled explicitly, so a detekt upgrade cannot quietly turn one of them off —
-`ReturnCount`, `ElseCaseInsteadOfExhaustiveWhen`, `DocumentationOverPrivateFunction`, and
-`DocumentationOverPrivateProperty`. The configuration file carries no comments; its exemptions are
-deliberate, each with its reason here:
+`ReturnCount`, `ForbiddenMethodCall`, `ForbiddenAnnotation`, `ElseCaseInsteadOfExhaustiveWhen`,
+`DocumentationOverPrivateFunction`, and `DocumentationOverPrivateProperty`. The configuration file
+carries no comments; its exemptions are deliberate, each with its reason here:
 
 - `FunctionNaming` keeps `functionPattern: '[a-zA-Z][a-zA-Z0-9]*'`, because Compose functions are
   PascalCase by convention and the pinned rule cannot exempt annotated functions, so the pattern
@@ -237,6 +239,39 @@ deliberate, each with its reason here:
 - `InjectDispatcher` excludes test sources only, because a test chooses the dispatcher it drives the
   subject with and dispatcher injection is a production-wiring concern; the rule stays enforced in
   production sources.
+- The complexity ratchet applies to production sources only, and it is declared with its value:
+
+  | Rule | Value | Measured on 2026-11-25 |
+  | --- | --- | --- |
+  | `CyclomaticComplexMethod` | `allowedComplexity: 10` | zero findings at 10 |
+  | `CognitiveComplexMethod` | `allowedComplexity: 15` | zero findings at 15 |
+  | `LongMethod` | `allowedLines: 50` | zero findings at 50 |
+  | `LargeClass` | `allowedLines: 300` | zero findings at 300 |
+
+  Every finding is refactored rather than suppressed, because no baseline exists to absorb it. The
+  test-source exclusion is deliberate: a test may build a long scenario or a wide branch
+  table without making the production code harder to read, and the rules above the threshold keep
+  the production sources measurable. Two defaults shape the refactor: `TooManyFunctions` counts the
+  functions of a class and of a file separately, so a helper moved to the top level still has a home,
+  and `MagicNumber` reports an array index written as a literal, so a decode table names its part
+  indexes as constants.
+
+`ForbiddenMethodCall` forbids the Kotlin `synchronized` function and `ForbiddenAnnotation` forbids
+`kotlin.jvm.Synchronized`, so a monitor cannot return to a module that detekt analyzes. Each replacement
+states its own model: the presentation uncertainty store serializes its mutations on one coroutine
+`Mutex` and publishes an immutable record map through an atomic reference, so its non-suspending
+reads take no lock and the record type itself is immutable; the two Keystore stores keep a synchronous
+port, so each serializes its non-thread-safe `AtomicFile` on one process-wide `ReentrantLock`. The
+listener re-entry that #403 cites belongs to the persistent data store's `SharedPreferences` storage:
+an `OnSharedPreferenceChangeListener` can run on the thread that commits the write, so a removal
+issued from the listener could re-enter the writer. #564 already moved that store to a `Mutex`, and
+`SharedPreferencesRunSubmissionUncertaintyStoreTest` pins the contract by removing from another
+dispatcher after the writer's `add` returns. The in-memory presentation store holds no storage and no
+callback, so no such listener exists for it. A mutation also cannot run inside the presentation
+store's critical section at all: `Mutex.withLock` takes a non-suspending action and every mutating
+method is `suspend`.
+`state-holder/no-monitor-locks` still pins the state-holder files, and these two rules cover every
+module source set that detekt analyzes.
 
 `./gradlew detekt` runs the type-resolution tasks (`detektMain` and `detektTest` for every module),
 so a rule that needs binding executes instead of silently skipping. The plain, non-type-resolving
@@ -255,8 +290,11 @@ build on every reported finding.
 
 The detekt contracts are self-tested as well: `QualityGateConfigurationTest` pins the workflow job,
 the declaration, and the configuration, and `QualityVerificationFailClosedTest` runs the real tasks
-against a deliberate violation of each of the four rules, a clean tree, a committed baseline file,
-and a skipped detekt verification.
+against a deliberate violation of `ReturnCount`, `CyclomaticComplexMethod`,
+`ElseCaseInsteadOfExhaustiveWhen`, `DocumentationOverPrivateFunction`,
+`DocumentationOverPrivateProperty`, `ForbiddenMethodCall`, and `ForbiddenAnnotation`, then checks a
+clean tree, a committed baseline file, and a skipped detekt verification. The rules without a
+violation fixture are pinned through the configuration instead.
 
 ### Comments
 
@@ -297,6 +335,35 @@ rides the checks that already exist:
   result is recorded in the code issue.
 - The contract document itself is checked by the `conformance` job, which resolves its links and
   anchors and applies the public documentation safety rules like every other page under `docs/`.
+
+## Test thread coordination
+
+A test source carries no `Thread.sleep`, no `CountDownLatch`, and no `CompletableFuture`, unless it is
+declared here. It also carries no `synchronized` block: `ForbiddenMethodCall` and
+`ForbiddenAnnotation` carry no test-source exclusion, which `QualityGateConfigurationTest` pins, so a
+test double that must serialise uses a coroutine `Mutex` or a gate instead. A test that observes a
+flow and a test that mixes suspend work waits through `runTest`, the scheduler (`runCurrent`,
+`advanceUntilIdle`), Turbine, and `CompletableDeferred` or `Channel` gates, so a wait is a scheduler
+step that can fail rather than a wall-clock interval that cannot.
+
+The declarations below keep a real thread or a real process, because a virtual clock cannot produce
+what they measure: a `Mutex` contends only across two threads, and a socket or a child process
+advances only in real time.
+
+| Test source | What it keeps | Why |
+| --- | --- | --- |
+| `feature/entry/data/.../DefaultRunSubmissionUncertaintyStoreTest.kt` | two real threads and their start and read gates | the claim is that one process-wide `Mutex` serializes read-modify-write across a blocking datasource; a single-threaded scheduler cannot interleave inside a blocking call |
+| `feature/entry/data/.../DefaultRunRecoveryRegistryTest.kt` | two real threads and a slow save | same claim for the recovery registry and its shared storage transaction |
+| `feature/entry/data/.../EndpointScopedRunRecoveryRegistryTest.kt` | two real threads and a slow load | same claim for two endpoint-scoped registries over one storage |
+| `feature/entry/data/.../GatewayTransportTest.kt` | a loopback server, a blocking reader thread, and its gates | the claim is that closing an open event stream cancels without draining a socket body |
+| `feature/entry/data/.../RollingLocalDiagnosticsBufferFailureTest.kt` | a real writer blocked inside a blocking storage write | the claim is that a coroutine cancelled while it waits for the buffer's `Mutex` is not reported as a record failure, and only a second thread can hold that `Mutex` across a blocking call |
+| `feature/entry/data/.../RunEventStreamIdleGapTest.kt` | the keep-alive gap itself | the parser measures a real quiet interval between socket frames |
+| `fixtures/mercurio/runner/.../JourneyGatewayProcessTest.kt`, `JourneyTestSupport.kt` | the waits for the gateway child process | the fixture runner drives a real subprocess and reads its output |
+| `buildSrc/.../QualityGateConfigurationTest.kt` | the quiet window after a timed-out child exits | the claim is that a killed descendant stops writing its evidence file |
+
+A source fixture in `buildSrc/.../ArchitectureCheckTest.kt` carries a `synchronized` call as a
+string: it is the deliberate violation the `state-holder/no-monitor-locks` rule must reject, not a
+wait.
 
 ## Changing a declared value
 

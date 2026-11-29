@@ -1,6 +1,6 @@
 package org.mercurio.client.feature.entry.presentation
 
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -11,8 +11,6 @@ import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunPresentationState
 import org.mercurio.client.feature.entry.domain.RunRecoveryEntry
 import org.mercurio.client.feature.entry.domain.SessionHistory
-import org.mercurio.client.feature.entry.domain.SessionId
-import java.util.concurrent.TimeUnit
 
 class RunReconciliationTerminalPollTest {
     @Test
@@ -187,9 +185,7 @@ class RunReconciliationTerminalPollTest {
                 reconciliationHolder(
                     gateway,
                     settings =
-                        ReconciliationHolderSettings(
-                            dispatcher = Dispatchers.Default,
-                        ),
+                        ReconciliationHolderSettings(),
                 )
 
             try {
@@ -206,14 +202,13 @@ class RunReconciliationTerminalPollTest {
                     endpoint,
                     RunRecoveryEntry(sessionId = session.id, runId = run.id),
                 )
-                assertTrue(gateway.statusStarted.await(RECONCILIATION_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+                gateway.statusStarted.await()
 
-                @Suppress("UNCHECKED_CAST")
                 val historyGenerations =
-                    privateField(holder, "authoritativeSessionHistoryGenerations") as MutableMap<SessionId, Long>
+                    holder.testSurface.authoritativeSessionHistoryGenerations
                 historyGenerations[session.id] = (historyGenerations[session.id] ?: 0L) + 1L
 
-                gateway.releaseStatus.countDown()
+                gateway.releaseStatus.complete(Unit)
                 awaitReconciliationState(holder) {
                     val opened = it.sessionList?.openedSession
                     opened?.latestRunState == RunPresentationState.SUCCEEDED &&
@@ -221,29 +216,30 @@ class RunReconciliationTerminalPollTest {
                         opened.messages.any { message -> message.content == "Stored final reply" }
                 }
             } finally {
-                gateway.releaseStatus.countDown()
+                gateway.releaseStatus.complete(Unit)
                 holder.close()
             }
         }
 
     @Test
-    fun the_gateway_double_keeps_each_runs_last_status_after_its_script_is_consumed() {
-        val session = reconciliationSession()
-        val firstRun = Run(RunId("run-status-double-a"), session.id, "completed")
-        val secondRun = Run(RunId("run-status-double-b"), session.id, "running")
-        val gateway =
-            ReconciliationFakeGateway(session).apply {
-                statuses.add(firstRun)
-                statuses.add(secondRun)
-            }
+    fun the_gateway_double_keeps_each_runs_last_status_after_its_script_is_consumed() =
+        runBlocking {
+            val session = reconciliationSession()
+            val firstRun = Run(RunId("run-status-double-a"), session.id, "completed")
+            val secondRun = Run(RunId("run-status-double-b"), session.id, "running")
+            val gateway =
+                ReconciliationFakeGateway(session).apply {
+                    statuses.add(firstRun)
+                    statuses.add(secondRun)
+                }
 
-        assertEquals(firstRun, gateway.getRunStatus(firstRun.id))
-        assertEquals(secondRun, gateway.getRunStatus(secondRun.id))
-        assertEquals(firstRun, gateway.getRunStatus(firstRun.id))
-        assertEquals(secondRun, gateway.getRunStatus(secondRun.id))
-        assertEquals(
-            listOf(firstRun.id, secondRun.id, firstRun.id, secondRun.id),
-            gateway.statusRequests,
-        )
-    }
+            assertEquals(firstRun, gateway.getRunStatus(firstRun.id))
+            assertEquals(secondRun, gateway.getRunStatus(secondRun.id))
+            assertEquals(firstRun, gateway.getRunStatus(firstRun.id))
+            assertEquals(secondRun, gateway.getRunStatus(secondRun.id))
+            assertEquals(
+                listOf(firstRun.id, secondRun.id, firstRun.id, secondRun.id),
+                gateway.statusRequests,
+            )
+        }
 }

@@ -1,11 +1,10 @@
 package org.mercurio.client.feature.entry.presentation
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -30,8 +29,6 @@ import org.mercurio.client.feature.entry.domain.SessionListRequest
 import org.mercurio.client.feature.entry.domain.SessionPage
 import org.mercurio.client.feature.entry.domain.SessionPinResult
 import java.util.ArrayDeque
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 class SessionPinDeleteStateHolderTest {
     @Test
@@ -139,36 +136,36 @@ class SessionPinDeleteStateHolderTest {
     fun duplicate_pin_submissions_are_blocked_while_the_gateway_call_is_pending() =
         runTest {
             val target = session("target", "Original")
-            val pinStarted = CountDownLatch(1)
-            val pinRelease = CountDownLatch(1)
+            val pinStarted = CompletableDeferred<Unit>()
+            val pinRelease = CompletableDeferred<Unit>()
             val gateway =
                 ScriptedPinGateway(target).apply {
                     onPin = {
-                        pinStarted.countDown()
-                        assertTrue(pinRelease.await(ASYNC_TEST_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+                        pinStarted.complete(Unit)
+                        pinRelease.await()
                     }
                 }
-            val holder = connectedHolder(gateway, Dispatchers.Default)
+            val holder = connectedHolder(gateway)
             awaitState(holder) { it.sessionList?.sessions?.isNotEmpty() == true }
 
             try {
                 holder.onEvent(EntryUiEvent.PinSessionClicked(target.id))
-                assertTrue(pinStarted.await(ASYNC_TEST_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+                pinStarted.await()
                 assertEquals(SessionMutationAction.PIN, mutation(holder, target.id)?.pendingAction)
 
                 holder.onEvent(EntryUiEvent.PinSessionClicked(target.id))
-                runBlocking { holder.awaitStateChangesApplied() }
+                holder.awaitStateChangesApplied()
                 assertEquals(1, gateway.pinCalls)
                 assertFalse(requireNotNull(holder.uiState.value.sessionList).sessions.single().pinned)
 
-                pinRelease.countDown()
+                pinRelease.complete(Unit)
                 gateway.onPin = null
                 awaitState(holder) { it.sessionList?.sessions?.single()?.pinned == true }
                 assertEquals(1, gateway.pinCalls)
                 assertNull(mutation(holder, target.id))
             } finally {
                 gateway.onPin = null
-                pinRelease.countDown()
+                pinRelease.complete(Unit)
                 holder.close()
             }
         }
@@ -177,12 +174,21 @@ class SessionPinDeleteStateHolderTest {
     fun pending_mutation_blocks_opening_and_loading_more_sessions() =
         runTest {
             val target = session("target", "Original")
-            val gateway = ScriptedPinGateway(target)
-            val holder = connectedHolder(gateway, StandardTestDispatcher(testScheduler))
+            val pinStarted = CompletableDeferred<Unit>()
+            val pinRelease = CompletableDeferred<Unit>()
+            val gateway =
+                ScriptedPinGateway(target).apply {
+                    onPin = {
+                        pinStarted.complete(Unit)
+                        pinRelease.await()
+                    }
+                }
+            val holder = connectedHolder(gateway)
             awaitState(holder) { it.sessionList?.sessions?.isNotEmpty() == true }
             advanceUntilIdle()
 
             holder.onEvent(EntryUiEvent.PinSessionClicked(target.id))
+            pinStarted.await()
 
             holder.onEvent(EntryUiEvent.LoadMoreSessionsClicked)
             holder.onEvent(EntryUiEvent.SessionClicked(target.id))
@@ -192,6 +198,8 @@ class SessionPinDeleteStateHolderTest {
             assertEquals(0, gateway.openCalls)
             assertFalse(requireNotNull(holder.uiState.value.sessionList).isLoadingMore)
             assertEquals(1, gateway.pinCalls)
+            pinRelease.complete(Unit)
+            advanceUntilIdle()
             holder.close()
         }
 
@@ -348,36 +356,37 @@ class SessionPinDeleteStateHolderTest {
             deleteResults += Result.success(Unit)
         }
 
-        override fun listSessions(request: SessionListRequest): SessionPage = SessionPage(listedSessions.toList(), null)
+        override suspend fun listSessions(request: SessionListRequest): SessionPage =
+            SessionPage(listedSessions.toList(), null)
 
-        override fun createSession(title: String?): Session = error("not used")
+        override suspend fun createSession(title: String?): Session = error("not used")
 
-        override fun openSession(sessionId: SessionId): Session {
+        override suspend fun openSession(sessionId: SessionId): Session {
             openFailure?.let { throw it }
             return listedSessions.first { it.id == sessionId }
         }
 
-        override fun loadSessionHistory(sessionId: SessionId): SessionHistory =
+        override suspend fun loadSessionHistory(sessionId: SessionId): SessionHistory =
             SessionHistory(sessionId, emptyList<GatewayHistoryMessage>())
 
-        override fun renameSession(
+        override suspend fun renameSession(
             sessionId: SessionId,
             title: String,
         ): Session = error("not used")
 
-        override fun deleteSession(sessionId: SessionId) {
+        override suspend fun deleteSession(sessionId: SessionId) {
             deleteCalls += 1
             if (deleteResults.isEmpty()) return
             deleteResults.removeFirst().getOrThrow()
         }
 
-        override fun pinSession(sessionId: SessionId): SessionPinResult {
+        override suspend fun pinSession(sessionId: SessionId): SessionPinResult {
             pinCalls += 1
             pinOperations += sessionId
             return applyPinResult(sessionId, pinResults.removeFirst().getOrThrow())
         }
 
-        override fun unpinSession(sessionId: SessionId): SessionPinResult {
+        override suspend fun unpinSession(sessionId: SessionId): SessionPinResult {
             pinCalls += 1
             pinOperations += sessionId
             return applyPinResult(sessionId, pinResults.removeFirst().getOrThrow())
@@ -405,43 +414,39 @@ class SessionPinDeleteStateHolderTest {
             private set
         var openCalls = 0
             private set
-        var onPin: (() -> Unit)? = null
+        var onPin: (suspend () -> Unit)? = null
 
-        override fun listSessions(request: SessionListRequest): SessionPage {
+        override suspend fun listSessions(request: SessionListRequest): SessionPage {
             if (request.offset > 0) {
                 loadMoreCalls += 1
             }
             return SessionPage(listOf(currentSession), if (request.offset == 0) 1 else null)
         }
 
-        override fun createSession(title: String?): Session = error("not used")
+        override suspend fun createSession(title: String?): Session = error("not used")
 
-        override fun openSession(sessionId: SessionId): Session {
+        override suspend fun openSession(sessionId: SessionId): Session {
             openCalls += 1
             error("not used")
         }
 
-        override fun loadSessionHistory(sessionId: SessionId): SessionHistory =
+        override suspend fun loadSessionHistory(sessionId: SessionId): SessionHistory =
             SessionHistory(sessionId, emptyList<GatewayHistoryMessage>())
 
-        override fun renameSession(
+        override suspend fun renameSession(
             sessionId: SessionId,
             title: String,
         ): Session = error("not used")
 
-        override fun deleteSession(sessionId: SessionId) = error("not used")
+        override suspend fun deleteSession(sessionId: SessionId) = error("not used")
 
-        override fun pinSession(sessionId: SessionId): SessionPinResult {
+        override suspend fun pinSession(sessionId: SessionId): SessionPinResult {
             pinCalls += 1
             onPin?.invoke()
             currentSession = currentSession.copy(pinned = true)
             return SessionPinResult(sessionId, pinned = true)
         }
 
-        override fun unpinSession(sessionId: SessionId): SessionPinResult = error("not used")
-    }
-
-    private companion object {
-        const val ASYNC_TEST_TIMEOUT_MILLIS = 15_000L
+        override suspend fun unpinSession(sessionId: SessionId): SessionPinResult = error("not used")
     }
 }

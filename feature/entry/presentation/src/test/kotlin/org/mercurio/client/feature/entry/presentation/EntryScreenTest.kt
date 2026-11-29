@@ -19,10 +19,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -49,8 +51,6 @@ import org.mercurio.client.feature.entry.domain.SessionPage
 import org.mercurio.client.feature.entry.domain.SessionPinResult
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp")
@@ -554,16 +554,16 @@ class EntryScreenTest {
             }
             composeTestRule.runOnIdle { holder.onEvent(EntryUiEvent.ComposerTextChanged("First request")) }
             clickWhenEnabled("[ send ]")
-            assertTrue(gateway.firstRunCreated.await(TEST_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
-            assertTrue(gateway.firstObservation.started.await(TEST_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
-            assertEquals(1L, gateway.firstObservation.closed.count)
+            composeTestRule.waitUntil(TEST_TIMEOUT_MILLIS) { gateway.firstRunCreated.isCompleted }
+            composeTestRule.waitUntil(TEST_TIMEOUT_MILLIS) { gateway.firstObservation.started.isCompleted }
+            assertFalse(gateway.firstObservation.closed.isCompleted)
             assertEquals(false, holder.uiState.value.sessionList?.openedSession?.hasUnresolvedSubmission)
 
             composeTestRule.runOnIdle { holder.onEvent(EntryUiEvent.ComposerTextChanged("First draft")) }
             composeTestRule.onNodeWithText("[ stop ]").assertIsEnabled()
 
             composeTestRule.onNodeWithContentDescription("Back to Sessions").performClick()
-            assertTrue(gateway.firstObservation.closed.await(TEST_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+            composeTestRule.waitUntil(TEST_TIMEOUT_MILLIS) { gateway.firstObservation.closed.isCompleted }
             clickWhenVisible("Second Session")
             composeTestRule.waitUntil(TEST_TIMEOUT_MILLIS) {
                 holder.uiState.value.sessionList?.openedSession?.session?.id == second.id &&
@@ -575,7 +575,7 @@ class EntryScreenTest {
             }
             composeTestRule.onNodeWithText("[ send ]").assertIsEnabled()
             composeTestRule.onNodeWithText("[ send ]").performClick()
-            assertTrue(gateway.secondRunCreated.await(TEST_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+            composeTestRule.waitUntil(TEST_TIMEOUT_MILLIS) { gateway.secondRunCreated.isCompleted }
 
             composeTestRule.onNodeWithContentDescription("Back to Sessions").performClick()
             clickWhenVisible("First Session")
@@ -610,24 +610,28 @@ class EntryScreenTest {
         private val activeRun: Run,
     ) : SessionGatewayPort,
         RunGatewayPort {
-        val firstRunCreated = CountDownLatch(1)
-        val secondRunCreated = CountDownLatch(1)
+        val firstRunCreated = CompletableDeferred<Unit>()
+        val secondRunCreated = CompletableDeferred<Unit>()
         val firstObservation = BlockingObservation()
         private val secondRun = Run(RunId("run-second"), second.id, "running")
         private var firstRunHasBeenCreated = false
         private var firstObservationRequested = false
 
-        override fun listSessions(request: SessionListRequest): SessionPage =
+        override suspend fun listSessions(request: SessionListRequest): SessionPage =
             SessionPage(
                 listOf(first, second),
                 nextOffset = null,
             )
 
-        override fun createSession(title: String?): Session = error("not used")
+        override suspend fun createSession(title: String?): Session = error("not used")
 
-        override fun openSession(sessionId: SessionId): Session = listOf(first, second).single { it.id == sessionId }
+        override suspend fun openSession(sessionId: SessionId): Session =
+            listOf(first, second).single {
+                it.id ==
+                    sessionId
+            }
 
-        override fun loadSessionHistory(sessionId: SessionId): SessionHistory =
+        override suspend fun loadSessionHistory(sessionId: SessionId): SessionHistory =
             SessionHistory(
                 sessionId = sessionId,
                 messages =
@@ -646,44 +650,44 @@ class EntryScreenTest {
                     },
             )
 
-        override fun renameSession(
+        override suspend fun renameSession(
             sessionId: SessionId,
             title: String,
         ): Session = error("not used")
 
-        override fun deleteSession(sessionId: SessionId) = error("not used")
+        override suspend fun deleteSession(sessionId: SessionId) = error("not used")
 
-        override fun pinSession(sessionId: SessionId): SessionPinResult = error("not used")
+        override suspend fun pinSession(sessionId: SessionId): SessionPinResult = error("not used")
 
-        override fun unpinSession(sessionId: SessionId): SessionPinResult = error("not used")
+        override suspend fun unpinSession(sessionId: SessionId): SessionPinResult = error("not used")
 
-        override fun createRun(
+        override suspend fun createRun(
             sessionId: SessionId,
             input: String,
         ): Run =
             if (sessionId == first.id) {
                 firstRunHasBeenCreated = true
-                firstRunCreated.countDown()
+                firstRunCreated.complete(Unit)
                 activeRun
             } else {
-                secondRunCreated.countDown()
+                secondRunCreated.complete(Unit)
                 secondRun
             }
 
-        override fun getRunStatus(runId: RunId): Run =
+        override suspend fun getRunStatus(runId: RunId): Run =
             when (runId) {
                 activeRun.id -> activeRun
                 secondRun.id -> secondRun
                 else -> error("Unknown Run: $runId")
             }
 
-        override fun observeRun(runId: RunId): RunEventObservation {
+        override suspend fun observeRun(runId: RunId): RunEventObservation {
             if (runId == activeRun.id && !firstObservationRequested) {
                 firstObservationRequested = true
                 return firstObservation
             }
             return object : RunEventObservation {
-                override fun iterator(): Iterator<RunEvent> = emptyList<RunEvent>().iterator()
+                override suspend fun next(): RunEvent? = null
 
                 override fun close() = Unit
             }
@@ -691,24 +695,19 @@ class EntryScreenTest {
     }
 
     private class BlockingObservation : RunEventObservation {
-        val started = CountDownLatch(1)
-        val closed = CountDownLatch(1)
-        private val release = CountDownLatch(1)
+        val started = CompletableDeferred<Unit>()
+        val closed = CompletableDeferred<Unit>()
+        private val release = CompletableDeferred<Unit>()
 
-        override fun iterator(): Iterator<RunEvent> =
-            object : Iterator<RunEvent> {
-                override fun hasNext(): Boolean {
-                    started.countDown()
-                    release.await(TEST_TIMEOUT_MILLIS * 6, TimeUnit.MILLISECONDS)
-                    return false
-                }
-
-                override fun next(): RunEvent = error("not used")
-            }
+        override suspend fun next(): RunEvent? {
+            started.complete(Unit)
+            release.await()
+            return null
+        }
 
         override fun close() {
-            closed.countDown()
-            release.countDown()
+            closed.complete(Unit)
+            release.complete(Unit)
         }
     }
 

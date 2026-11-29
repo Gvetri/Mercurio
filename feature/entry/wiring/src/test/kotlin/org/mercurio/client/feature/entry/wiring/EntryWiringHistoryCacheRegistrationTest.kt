@@ -138,7 +138,7 @@ class EntryWiringHistoryCacheRegistrationTest {
 
         assertTrue(
             "the history cache purge must be registered in the removal lambda, found: $removalLambda",
-            "historyCacheStore::clearEndpoint" in removalLambda,
+            "historyCacheStore.clearEndpoint" in removalLambda,
         )
     }
 
@@ -225,7 +225,7 @@ class EntryWiringHistoryCacheRegistrationTest {
 
         override fun read(key: HistoryCacheKey): List<GatewayHistoryMessage> = emptyList()
 
-        override fun write(
+        override suspend fun write(
             key: HistoryCacheKey,
             messages: List<GatewayHistoryMessage>,
         ) = Unit
@@ -235,7 +235,7 @@ class EntryWiringHistoryCacheRegistrationTest {
         val writtenListSignal = Channel<String>(Channel.UNLIMITED)
         val clearedSignal = Channel<String>(Channel.UNLIMITED)
 
-        override fun writeSessionList(
+        override suspend fun writeSessionList(
             endpoint: String,
             sessions: List<Session>,
         ) {
@@ -244,13 +244,13 @@ class EntryWiringHistoryCacheRegistrationTest {
             writtenListSignal.trySend(endpoint)
         }
 
-        override fun clearEndpoint(endpoint: String) {
+        override suspend fun clearEndpoint(endpoint: String) {
             clearedEndpoints += endpoint
             lists.remove(endpoint)
             clearedSignal.trySend(endpoint)
         }
 
-        override fun clear() {
+        override suspend fun clear() {
             lists.clear()
         }
 
@@ -262,13 +262,13 @@ class EntryWiringHistoryCacheRegistrationTest {
         RunGatewayPort {
         private val historyCalls = AtomicInteger(0)
 
-        override fun listSessions(request: SessionListRequest): SessionPage = SessionPage(listOf(session), null)
+        override suspend fun listSessions(request: SessionListRequest): SessionPage = SessionPage(listOf(session), null)
 
-        override fun createSession(title: String?): Session = session
+        override suspend fun createSession(title: String?): Session = session
 
-        override fun openSession(sessionId: SessionId): Session = session
+        override suspend fun openSession(sessionId: SessionId): Session = session
 
-        override fun loadSessionHistory(sessionId: SessionId): SessionHistory =
+        override suspend fun loadSessionHistory(sessionId: SessionId): SessionHistory =
             SessionHistory(
                 sessionId = sessionId,
                 messages =
@@ -281,25 +281,25 @@ class EntryWiringHistoryCacheRegistrationTest {
                     ),
             )
 
-        override fun renameSession(
+        override suspend fun renameSession(
             sessionId: SessionId,
             title: String,
         ): Session = session
 
-        override fun deleteSession(sessionId: SessionId): Unit = Unit
+        override suspend fun deleteSession(sessionId: SessionId): Unit = Unit
 
-        override fun pinSession(sessionId: SessionId): SessionPinResult = SessionPinResult(sessionId, false)
+        override suspend fun pinSession(sessionId: SessionId): SessionPinResult = SessionPinResult(sessionId, false)
 
-        override fun unpinSession(sessionId: SessionId): SessionPinResult = SessionPinResult(sessionId, false)
+        override suspend fun unpinSession(sessionId: SessionId): SessionPinResult = SessionPinResult(sessionId, false)
 
-        override fun createRun(
+        override suspend fun createRun(
             sessionId: SessionId,
             input: String,
         ): Run = Run(RunId("run-1"), sessionId, "completed")
 
-        override fun getRunStatus(runId: RunId): Run = Run(runId, SESSION_ID, "completed")
+        override suspend fun getRunStatus(runId: RunId): Run = Run(runId, SESSION_ID, "completed")
 
-        override fun observeRun(runId: RunId) = error("not used")
+        override suspend fun observeRun(runId: RunId) = error("not used")
 
         companion object {
             val SESSION_ID: SessionId = SessionId("registered-session")

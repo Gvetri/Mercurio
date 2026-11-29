@@ -1,6 +1,7 @@
 package org.mercurio.client.feature.entry.wiring
 
 import android.content.Context
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -42,9 +43,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -57,20 +57,25 @@ class EntryWiringRestartIntegrationTest {
     fun clearSharedSubmissionState() {
         val context = RuntimeEnvironment.getApplication()
         val key = PendingRunSubmissionKey("https://gateway.example/profile", RestartGateway.SESSION_ID)
-        SharedPreferencesRunSubmissionUncertaintyStore(context).remove(key)
+        runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).remove(key) }
     }
 
     @After
     fun finishHolderWork() {
         gateways.forEach { gateway ->
-            gateway.releaseCreate.countDown()
-            gateway.releaseStatus.countDown()
+            gateway.releaseCreate.complete(Unit)
+            gateway.releaseStatus.complete(Unit)
         }
         holders.forEach(EntryStateHolder::close)
         holders.forEach(::joinHolder)
         gateways.flatMap { it.observations }.forEach { observation ->
-            assertEquals(0L, observation.closed.count)
-            if (observation.started.count == 0L) assertEquals(0L, observation.finished.count)
+            assertTrue(
+                "every observation must be closed after the holder work finishes",
+                observation.closed.isCompleted,
+            )
+            if (observation.started.isCompleted) {
+                assertTrue("a started observation must finish", observation.finished.isCompleted)
+            }
         }
     }
 
@@ -91,7 +96,7 @@ class EntryWiringRestartIntegrationTest {
                 openSession(firstHolder, gateway.session.id)
                 sendFromComposer(firstHolder, gateway, "Persist this run")
                 awaitState(firstHolder) { it.sessionList?.openedSession?.latestRun?.id == gateway.activeRun.id }
-                assertTrue(gateway.observationStarted.await(BOUNDED_AWAIT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+                runBlocking { withTimeout(BOUNDED_AWAIT_TIMEOUT_MILLIS) { gateway.observationStarted.await() } }
                 awaitRecoveryEntries(storage, setOf(RunRecoveryEntry(gateway.session.id, gateway.activeRun.id)))
                 assertEquals(1, storage.load().size)
                 assertTrue(otherEndpointStorage.load().isEmpty())
@@ -149,14 +154,14 @@ class EntryWiringRestartIntegrationTest {
             try {
                 connect(restartedHolder, endpoint, hasSavedEndpoint = true)
                 openSession(restartedHolder, gateway.session.id)
-                assertTrue(gateway.statusStarted.await(BOUNDED_AWAIT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+                runBlocking { withTimeout(BOUNDED_AWAIT_TIMEOUT_MILLIS) { gateway.statusStarted.await() } }
                 restartedHolder.onEvent(EntryUiEvent.ComposerTextChanged("Do not duplicate"))
                 restartedHolder.onEvent(EntryUiEvent.SendMessageClicked)
                 val blocked = requireNotNull(requireNotNull(restartedHolder.uiState.value.sessionList).openedSession)
                 assertFalse(blocked.isSending)
                 assertEquals(1, gateway.runRequests.size)
 
-                gateway.releaseStatus.countDown()
+                gateway.releaseStatus.complete(Unit)
                 awaitState(restartedHolder) {
                     it.sessionList?.openedSession?.let { opened ->
                         !opened.isReconciliationInProgress &&
@@ -164,11 +169,11 @@ class EntryWiringRestartIntegrationTest {
                     } == true
                 }
             } finally {
-                gateway.releaseStatus.countDown()
+                gateway.releaseStatus.complete(Unit)
                 restartedHolder.close()
             }
         } finally {
-            gateway.releaseStatus.countDown()
+            gateway.releaseStatus.complete(Unit)
             storage.clearForTest()
         }
     }
@@ -248,7 +253,7 @@ class EntryWiringRestartIntegrationTest {
         val storage = SharedPreferencesRunRecoveryStorage(context) { endpoint }
         val uncertaintyKey = PendingRunSubmissionKey(endpoint, RestartGateway.SESSION_ID)
         storage.clearForTest()
-        SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey)
+        runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey) }
         try {
             val firstHolder = createHolder(context, gateway)
             try {
@@ -282,7 +287,7 @@ class EntryWiringRestartIntegrationTest {
             }
         } finally {
             storage.clearForTest()
-            SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey)
+            runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey) }
         }
     }
 
@@ -294,7 +299,7 @@ class EntryWiringRestartIntegrationTest {
         val uncertaintyKey = PendingRunSubmissionKey(endpoint, RestartGateway.SESSION_ID)
         val storage = SharedPreferencesRunRecoveryStorage(context) { endpoint }
         storage.clearForTest()
-        SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey)
+        runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey) }
         try {
             gateway.blockCreate = true
             val firstHolder = createHolder(context, gateway)
@@ -302,7 +307,7 @@ class EntryWiringRestartIntegrationTest {
                 connect(firstHolder, endpoint, hasSavedEndpoint = false)
                 openSession(firstHolder, gateway.session.id)
                 sendFromComposer(firstHolder, gateway, "Keep one request")
-                assertTrue(gateway.runStarted.await(BOUNDED_AWAIT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+                runBlocking { withTimeout(BOUNDED_AWAIT_TIMEOUT_MILLIS) { gateway.runStarted.await() } }
                 assertTrue(SharedPreferencesRunSubmissionUncertaintyStore(context).contains(uncertaintyKey))
 
                 val restartedHolder = createHolder(context, gateway)
@@ -321,13 +326,13 @@ class EntryWiringRestartIntegrationTest {
             } finally {
                 firstHolder.close()
             }
-            gateway.releaseCreate.countDown()
-            assertTrue(gateway.runFinished.await(BOUNDED_AWAIT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+            gateway.releaseCreate.complete(Unit)
+            runBlocking { withTimeout(BOUNDED_AWAIT_TIMEOUT_MILLIS) { gateway.runFinished.await() } }
             awaitCondition { !SharedPreferencesRunSubmissionUncertaintyStore(context).contains(uncertaintyKey) }
         } finally {
-            gateway.releaseCreate.countDown()
+            gateway.releaseCreate.complete(Unit)
             storage.clearForTest()
-            SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey)
+            runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey) }
         }
     }
 
@@ -349,9 +354,9 @@ class EntryWiringRestartIntegrationTest {
         )
         gateway.statusByRun[knownRun.id] = knownRun
         gateway.statusByRun[submittedRun.id] = submittedRun
-        SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey)
-        SharedPreferencesRunSubmissionUncertaintyStore(context).add(uncertaintyKey, setOf(knownRun.id))
-        SharedPreferencesRunSubmissionUncertaintyStore(context).markSettled(uncertaintyKey)
+        runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey) }
+        runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).add(uncertaintyKey, setOf(knownRun.id)) }
+        runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).markSettled(uncertaintyKey) }
         try {
             val holder = createHolder(context, gateway)
             try {
@@ -372,7 +377,7 @@ class EntryWiringRestartIntegrationTest {
             }
         } finally {
             storage.clearForTest()
-            SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey)
+            runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey) }
         }
     }
 
@@ -384,7 +389,7 @@ class EntryWiringRestartIntegrationTest {
         val uncertaintyKey = PendingRunSubmissionKey(endpoint, RestartGateway.SESSION_ID)
         val storage = SharedPreferencesRunRecoveryStorage(context) { endpoint }
         storage.clearForTest()
-        SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey)
+        runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey) }
         try {
             val firstHolder = createHolder(context, gateway)
             try {
@@ -392,15 +397,15 @@ class EntryWiringRestartIntegrationTest {
                 openSession(firstHolder, gateway.session.id)
                 gateway.blockCreate = true
                 sendFromComposer(firstHolder, gateway, "Do not lose recovery")
-                assertTrue(gateway.runStarted.await(BOUNDED_AWAIT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+                runBlocking { withTimeout(BOUNDED_AWAIT_TIMEOUT_MILLIS) { gateway.runStarted.await() } }
 
                 firstHolder.close()
                 assertFalse(SharedPreferencesRunSubmissionUncertaintyStore(context).isSettled(uncertaintyKey))
             } finally {
-                gateway.releaseCreate.countDown()
+                gateway.releaseCreate.complete(Unit)
                 firstHolder.close()
             }
-            assertTrue(gateway.runFinished.await(BOUNDED_AWAIT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+            runBlocking { withTimeout(BOUNDED_AWAIT_TIMEOUT_MILLIS) { gateway.runFinished.await() } }
             awaitCondition { !SharedPreferencesRunSubmissionUncertaintyStore(context).contains(uncertaintyKey) }
 
             gateway.terminal = true
@@ -420,9 +425,9 @@ class EntryWiringRestartIntegrationTest {
                 restartedHolder.close()
             }
         } finally {
-            gateway.releaseCreate.countDown()
+            gateway.releaseCreate.complete(Unit)
             storage.clearForTest()
-            SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey)
+            runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey) }
         }
     }
 
@@ -435,7 +440,7 @@ class EntryWiringRestartIntegrationTest {
         val storage = SharedPreferencesRunRecoveryStorage(context) { endpoint }
         val dispatcher = PausingDispatcher()
         storage.clearForTest()
-        SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey)
+        runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey) }
         try {
             val holder =
                 createHolder(
@@ -467,7 +472,7 @@ class EntryWiringRestartIntegrationTest {
             }
         } finally {
             storage.clearForTest()
-            SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey)
+            runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey) }
         }
     }
 
@@ -482,9 +487,9 @@ class EntryWiringRestartIntegrationTest {
             connect(holder, "https://gateway.example/profile", hasSavedEndpoint = false)
             openSession(holder, gateway.session.id)
             sendFromComposer(holder, gateway, "A loaded Runner answers slowly")
-            assertTrue(gateway.runStarted.await(BOUNDED_AWAIT_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
+            runBlocking { withTimeout(BOUNDED_AWAIT_TIMEOUT_MILLIS) { gateway.runStarted.await() } }
         } finally {
-            gateway.releaseCreate.countDown()
+            gateway.releaseCreate.complete(Unit)
             holder.close()
         }
     }
@@ -494,8 +499,8 @@ class EntryWiringRestartIntegrationTest {
         val context = RuntimeEnvironment.getApplication()
         val key = PendingRunSubmissionKey("https://gateway.example/profile", RestartGateway.SESSION_ID)
         val store = SharedPreferencesRunSubmissionUncertaintyStore(context)
-        store.remove(key)
-        store.add(key, emptySet(), "leftover-attempt")
+        runBlocking { store.remove(key) }
+        runBlocking { store.add(key, emptySet(), "leftover-attempt") }
         clearSharedSubmissionState()
         val gateway = RestartGateway()
         val holder = createHolder(context, gateway)
@@ -507,7 +512,7 @@ class EntryWiringRestartIntegrationTest {
             assertEquals(1, gateway.runRequests.size)
         } finally {
             holder.close()
-            store.remove(key)
+            runBlocking { store.remove(key) }
         }
     }
 
@@ -661,7 +666,7 @@ class EntryWiringRestartIntegrationTest {
         val externalRun = Run(RunId("external-run"), SESSION_ID, "succeeded")
         val statusRequests = CopyOnWriteArrayList<RunId>()
         val runRequests = CopyOnWriteArrayList<Pair<SessionId, String>>()
-        val observationStarted = CountDownLatch(1)
+        val observationStarted = CompletableDeferred<Unit>()
         val observations = CopyOnWriteArrayList<BlockingObservation>()
         val statusByRun = ConcurrentHashMap<RunId, Run>()
 
@@ -683,19 +688,19 @@ class EntryWiringRestartIntegrationTest {
         @Volatile
         var createSignalDelayMillis = 0L
 
-        val runStarted = CountDownLatch(1)
-        val runFinished = CountDownLatch(1)
-        val releaseCreate = CountDownLatch(1)
-        val statusStarted = CountDownLatch(1)
-        val releaseStatus = CountDownLatch(1)
+        val runStarted = CompletableDeferred<Unit>()
+        val runFinished = CompletableDeferred<Unit>()
+        val releaseCreate = CompletableDeferred<Unit>()
+        val statusStarted = CompletableDeferred<Unit>()
+        val releaseStatus = CompletableDeferred<Unit>()
 
-        override fun listSessions(request: SessionListRequest): SessionPage = SessionPage(listOf(session), null)
+        override suspend fun listSessions(request: SessionListRequest): SessionPage = SessionPage(listOf(session), null)
 
-        override fun createSession(title: String?): Session = error("not used")
+        override suspend fun createSession(title: String?): Session = error("not used")
 
-        override fun openSession(sessionId: SessionId): Session = session
+        override suspend fun openSession(sessionId: SessionId): Session = session
 
-        override fun loadSessionHistory(sessionId: SessionId): SessionHistory =
+        override suspend fun loadSessionHistory(sessionId: SessionId): SessionHistory =
             if (acceptedRunVisible) {
                 SessionHistory(
                     sessionId,
@@ -736,84 +741,75 @@ class EntryWiringRestartIntegrationTest {
                 SessionHistory(sessionId, emptyList())
             }
 
-        override fun renameSession(
+        override suspend fun renameSession(
             sessionId: SessionId,
             title: String,
         ): Session = error("not used")
 
-        override fun deleteSession(sessionId: SessionId): Unit = error("not used")
+        override suspend fun deleteSession(sessionId: SessionId): Unit = error("not used")
 
-        override fun pinSession(sessionId: SessionId): SessionPinResult = error("not used")
+        override suspend fun pinSession(sessionId: SessionId): SessionPinResult = error("not used")
 
-        override fun unpinSession(sessionId: SessionId): SessionPinResult = error("not used")
+        override suspend fun unpinSession(sessionId: SessionId): SessionPinResult = error("not used")
 
-        override fun createRun(
+        override suspend fun createRun(
             sessionId: SessionId,
             input: String,
         ): Run {
             runRequests += sessionId to input
-            if (createSignalDelayMillis > 0) Thread.sleep(createSignalDelayMillis)
+            if (createSignalDelayMillis > 0) delay(createSignalDelayMillis)
             if (failCreateAfterAcceptance) {
                 acceptedRunVisible = true
                 error("response lost after acceptance")
             }
             if (blockCreate) {
-                runStarted.countDown()
+                runStarted.complete(Unit)
                 try {
-                    check(releaseCreate.await(RELEASE_GUARD_MILLIS, TimeUnit.MILLISECONDS)) {
-                        "Run was not released."
-                    }
+                    releaseCreate.await()
                 } finally {
-                    runFinished.countDown()
+                    runFinished.complete(Unit)
                 }
             }
             return activeRun
         }
 
-        override fun getRunStatus(runId: RunId): Run {
+        override suspend fun getRunStatus(runId: RunId): Run {
             statusRequests += runId
             if (blockStatus) {
-                statusStarted.countDown()
-                check(releaseStatus.await(RELEASE_GUARD_MILLIS, TimeUnit.MILLISECONDS)) {
-                    "Run status was not released."
-                }
+                statusStarted.complete(Unit)
+                releaseStatus.await()
             }
             return statusByRun[runId] ?: if (terminal) activeRun.copy(status = "succeeded") else activeRun
         }
 
-        override fun observeRun(runId: RunId): RunEventObservation =
+        override suspend fun observeRun(runId: RunId): RunEventObservation =
             BlockingObservation(observationStarted).also {
                 observations += it
             }
     }
 
     private class BlockingObservation(
-        private val anyObservationStarted: CountDownLatch,
+        private val anyObservationStarted: CompletableDeferred<Unit>,
     ) : RunEventObservation {
-        val started = CountDownLatch(1)
-        val closed = CountDownLatch(1)
-        val finished = CountDownLatch(1)
-        private val release = CountDownLatch(1)
+        val started = CompletableDeferred<Unit>()
+        val closed = CompletableDeferred<Unit>()
+        val finished = CompletableDeferred<Unit>()
+        private val release = CompletableDeferred<Unit>()
 
-        override fun iterator(): Iterator<RunEvent> =
-            object : Iterator<RunEvent> {
-                override fun hasNext(): Boolean {
-                    started.countDown()
-                    anyObservationStarted.countDown()
-                    return try {
-                        release.await()
-                        false
-                    } finally {
-                        finished.countDown()
-                    }
-                }
-
-                override fun next(): RunEvent = error("not used")
+        override suspend fun next(): RunEvent? {
+            started.complete(Unit)
+            anyObservationStarted.complete(Unit)
+            return try {
+                release.await()
+                null
+            } finally {
+                finished.complete(Unit)
             }
+        }
 
         override fun close() {
-            closed.countDown()
-            release.countDown()
+            closed.complete(Unit)
+            release.complete(Unit)
         }
     }
 
@@ -821,21 +817,21 @@ class EntryWiringRestartIntegrationTest {
         @Volatile
         var paused = false
 
-        private val queued = ArrayDeque<Runnable>()
+        private val queued = ConcurrentLinkedQueue<Runnable>()
 
         val queuedCount: Int
-            get() = synchronized(queued) { queued.size }
+            get() = queued.size
 
         fun drain() {
             paused = false
             while (true) {
-                val next = synchronized(queued) { queued.removeFirstOrNull() } ?: return
+                val next = queued.poll() ?: return
                 next.run()
             }
         }
 
         fun runNext() {
-            val next = synchronized(queued) { queued.removeFirstOrNull() } ?: return
+            val next = queued.poll() ?: return
             next.run()
         }
 
@@ -844,7 +840,7 @@ class EntryWiringRestartIntegrationTest {
             block: Runnable,
         ) {
             if (paused) {
-                synchronized(queued) { queued.addLast(block) }
+                queued += block
             } else {
                 block.run()
             }
@@ -857,7 +853,7 @@ class EntryWiringRestartIntegrationTest {
 
         override fun read(key: HistoryCacheKey): List<GatewayHistoryMessage> = transcripts[key].orEmpty()
 
-        override fun write(
+        override suspend fun write(
             key: HistoryCacheKey,
             messages: List<GatewayHistoryMessage>,
         ) {
@@ -866,19 +862,19 @@ class EntryWiringRestartIntegrationTest {
 
         override fun readSessionList(endpoint: String): List<Session> = sessionLists[endpoint].orEmpty()
 
-        override fun writeSessionList(
+        override suspend fun writeSessionList(
             endpoint: String,
             sessions: List<Session>,
         ) {
             sessionLists[endpoint] = sessions
         }
 
-        override fun clearEndpoint(endpoint: String) {
+        override suspend fun clearEndpoint(endpoint: String) {
             sessionLists.remove(endpoint)
             transcripts.keys.removeAll { it.endpoint == endpoint }
         }
 
-        override fun clear() {
+        override suspend fun clear() {
             transcripts.clear()
             sessionLists.clear()
         }
@@ -886,8 +882,6 @@ class EntryWiringRestartIntegrationTest {
 
     private companion object {
         const val BOUNDED_AWAIT_TIMEOUT_MILLIS = 60_000L
-
-        const val RELEASE_GUARD_MILLIS = 5_000L
 
         const val SLOW_GATEWAY_SIGNAL_MILLIS = 5_500L
     }

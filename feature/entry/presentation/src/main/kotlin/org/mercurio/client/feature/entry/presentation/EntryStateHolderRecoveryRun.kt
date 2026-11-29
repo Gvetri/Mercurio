@@ -4,12 +4,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
 import org.mercurio.client.feature.entry.application.ReconcileRun
 import org.mercurio.client.feature.entry.domain.PendingRunSubmissionKey
 import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunEventStateTransition
 import org.mercurio.client.feature.entry.domain.RunRecoveryEntry
+import org.mercurio.client.feature.entry.domain.RunSubmissionUncertaintySnapshot
 import org.mercurio.client.feature.entry.domain.isActive
 import java.util.concurrent.ConcurrentHashMap
 
@@ -19,9 +19,7 @@ internal suspend fun EntryStateHolder.recoverRun(
 ): Run? {
     val reconciliation =
         try {
-            runInterruptible {
-                ReconcileRun(context.runGateway, context.sessionGateway).execute(entry.runId, entry.sessionId)
-            }
+            ReconcileRun(context.runGateway, context.sessionGateway).execute(entry.runId, entry.sessionId)
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -41,7 +39,7 @@ internal suspend fun EntryStateHolder.recoverRun(
     return reconciliation.run
 }
 
-internal fun EntryStateHolder.rememberRecoveredRun(
+internal suspend fun EntryStateHolder.rememberRecoveredRun(
     entry: RunRecoveryEntry,
     run: Run,
     updateVisibleState: Boolean = true,
@@ -49,27 +47,7 @@ internal fun EntryStateHolder.rememberRecoveredRun(
     val pendingKey = PendingRunSubmissionKey(mutableUiState.value.endpoint, entry.sessionId)
     val uncertaintySnapshot = runSubmissionUncertaintyStore.snapshot(pendingKey)
     if (uncertaintySnapshot != null && entry.runId !in uncertaintySnapshot.knownRunIds) {
-        val currentAttemptId = uncertainSubmissionAttemptIds[entry.sessionId] ?: uncertaintySnapshot.attemptId
-        if (
-            uncertaintySnapshot.attemptId == currentAttemptId &&
-            uncertaintySnapshot.boundRunId == entry.runId
-        ) {
-            uncertainSubmissionRunIds[entry.sessionId] = entry.runId
-            uncertainSubmissionAttemptIds[entry.sessionId] = uncertaintySnapshot.attemptId
-        } else {
-            if (uncertainSubmissionRunIds[entry.sessionId] == entry.runId) {
-                uncertainSubmissionRunIds.remove(entry.sessionId)
-                uncertainSubmissionAttemptIds.remove(entry.sessionId)
-            }
-            unresolvedSubmissionSessions += entry.sessionId
-            ambiguousSubmissionSessions += entry.sessionId
-            runCatching {
-                runSubmissionUncertaintyStore.markAmbiguous(
-                    pendingKey,
-                    uncertaintySnapshot.attemptId,
-                )
-            }
-        }
+        reconcileRecoveredSubmission(entry, pendingKey, uncertaintySnapshot)
     }
     sessionRuns[entry.sessionId] =
         mergeRuns(sessionRuns[entry.sessionId].orEmpty(), listOf(run))
@@ -90,7 +68,32 @@ internal fun EntryStateHolder.rememberRecoveredRun(
     if (updateVisibleState) updateVisibleRunState(entry.sessionId)
 }
 
-internal fun EntryStateHolder.persistDisconnectedRecoveryEntry(
+private suspend fun EntryStateHolder.reconcileRecoveredSubmission(
+    entry: RunRecoveryEntry,
+    pendingKey: PendingRunSubmissionKey,
+    uncertaintySnapshot: RunSubmissionUncertaintySnapshot,
+) {
+    val currentAttemptId = uncertainSubmissionAttemptIds[entry.sessionId] ?: uncertaintySnapshot.attemptId
+    if (uncertaintySnapshot.attemptId == currentAttemptId && uncertaintySnapshot.boundRunId == entry.runId) {
+        uncertainSubmissionRunIds[entry.sessionId] = entry.runId
+        uncertainSubmissionAttemptIds[entry.sessionId] = uncertaintySnapshot.attemptId
+    } else {
+        if (uncertainSubmissionRunIds[entry.sessionId] == entry.runId) {
+            uncertainSubmissionRunIds.remove(entry.sessionId)
+            uncertainSubmissionAttemptIds.remove(entry.sessionId)
+        }
+        unresolvedSubmissionSessions += entry.sessionId
+        ambiguousSubmissionSessions += entry.sessionId
+        runCatchingSuspend {
+            runSubmissionUncertaintyStore.markAmbiguous(
+                pendingKey,
+                uncertaintySnapshot.attemptId,
+            )
+        }
+    }
+}
+
+internal suspend fun EntryStateHolder.persistDisconnectedRecoveryEntry(
     endpoint: String,
     entry: RunRecoveryEntry,
 ): Boolean {
@@ -113,7 +116,7 @@ internal fun EntryStateHolder.persistDisconnectedRecoveryEntry(
     return persisted
 }
 
-internal fun EntryStateHolder.reconcilePersistedRecoveryEntryIfConnected(
+internal suspend fun EntryStateHolder.reconcilePersistedRecoveryEntryIfConnected(
     endpoint: String,
     entry: RunRecoveryEntry,
 ) {
@@ -176,7 +179,7 @@ internal fun EntryStateHolder.claimRecoveryEntryForRun(
         }
     }
 
-internal fun EntryStateHolder.beginRecoveryJob(
+internal suspend fun EntryStateHolder.beginRecoveryJob(
     endpoint: String,
     entry: RunRecoveryEntry,
     recoveryContext: RecoveryRunContext,
@@ -195,11 +198,12 @@ internal fun EntryStateHolder.beginRecoveryJob(
             run = Run(entry.runId, entry.sessionId, RECOVERY_PENDING_STATUS),
             updateVisibleState = false,
         )
-        if (connectionRecoverySessionCounts[entry.sessionId] == null) {
-            connectionRecoveryFailedSessions.remove(entry.sessionId)
+        connectionRecoverySessionCounts.compute(entry.sessionId) { _, count ->
+            if (count == null) {
+                connectionRecoveryFailedSessions.remove(entry.sessionId)
+            }
+            (count ?: 0) + 1
         }
-        connectionRecoverySessionCounts[entry.sessionId] =
-            (connectionRecoverySessionCounts[entry.sessionId] ?: 0) + 1
         if (recoveryContext.updateVisibleUi) {
             markRecoveryUiRefreshing(entry, recoveryContext)
         }

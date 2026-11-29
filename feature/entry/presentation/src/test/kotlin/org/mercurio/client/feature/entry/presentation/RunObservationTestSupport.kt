@@ -1,12 +1,11 @@
 package org.mercurio.client.feature.entry.presentation
 
-import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
 import org.mercurio.client.feature.entry.application.VerifyGatewayConnection
@@ -32,15 +31,11 @@ import org.mercurio.client.feature.entry.domain.SessionPinResult
 import java.util.ArrayDeque
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 
-internal fun observationHolder(
+internal fun TestScope.observationHolder(
     gateway: ObservationScriptedGateway,
-    dispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
     recoveryRegistry: RunRecoveryRegistry? = null,
-    persistRunRecoveryEntry: ((String, RunRecoveryEntry) -> Unit)? = null,
+    persistRunRecoveryEntry: (suspend (String, RunRecoveryEntry) -> Unit)? = null,
 ): EntryStateHolder {
     val repository: GatewayConnectionRepository =
         DefaultGatewayConnectionRepository(InMemoryGatewayConnectionDataSource())
@@ -50,7 +45,7 @@ internal fun observationHolder(
             VerifyGatewayConnection(repository) { _, _ ->
                 GatewayCapabilities(PublicBetaGatewayCapabilityManifest.current.requiredEndpoints)
             },
-        scope = CoroutineScope(SupervisorJob() + dispatcher),
+        scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)),
         sessionGatewayFactory = { _, _ -> gateway },
         runGatewayFactory = { _, _ -> gateway },
         dependencies =
@@ -86,15 +81,12 @@ internal suspend fun openObservedSession(
 
 internal suspend fun awaitObservationState(
     holder: EntryStateHolder,
-    predicate: (EntryUiState) -> Boolean,
+    predicate: suspend (EntryUiState) -> Boolean,
 ) = holder.awaitUiState("the observation state", predicate)
 
-internal fun awaitObservationCondition(predicate: () -> Boolean) {
-    runBlocking {
-        withTimeout(OBSERVATION_TIMEOUT_MILLIS) {
-            while (!predicate()) delay(10)
-        }
-    }
+internal suspend fun TestScope.awaitObservationCondition(predicate: suspend () -> Boolean) {
+    advanceUntilIdle()
+    check(predicate()) { "The observation condition did not hold after the scheduler drained." }
 }
 
 internal fun observationSession(id: String): Session =
@@ -119,17 +111,17 @@ internal class ObservationScriptedGateway(
     val observedRunIds = CopyOnWriteArrayList<RunId>()
     val statusRequests = CopyOnWriteArrayList<RunId>()
     val cancelledRunIds = CopyOnWriteArrayList<RunId>()
-    val createRunCount = AtomicInteger(0)
+    var createRunCount = 0
     private val lastServedStatuses = ConcurrentHashMap<RunId, Run>()
     var blockCreate = false
-    val createStarted = CountDownLatch(1)
-    val createRelease = CountDownLatch(1)
+    val createStarted = CompletableDeferred<Unit>()
+    val createRelease = CompletableDeferred<Unit>()
     var blockStatus = false
-    val statusStarted = CountDownLatch(1)
-    val statusRelease = CountDownLatch(1)
+    val statusStarted = CompletableDeferred<Unit>()
+    val statusRelease = CompletableDeferred<Unit>()
     var blockOpenFor: SessionId? = null
-    val openStarted = CountDownLatch(1)
-    val openRelease = CountDownLatch(1)
+    val openStarted = CompletableDeferred<Unit>()
+    val openRelease = CompletableDeferred<Unit>()
     var failOpenFor: SessionId? = null
 
     fun enqueueRun(run: Run) {
@@ -144,24 +136,24 @@ internal class ObservationScriptedGateway(
         statusResults += run
     }
 
-    override fun listSessions(request: SessionListRequest): SessionPage =
+    override suspend fun listSessions(request: SessionListRequest): SessionPage =
         SessionPage(
             listOf(session) + additionalSessions,
             null,
         )
 
-    override fun createSession(title: String?): Session = error("not used")
+    override suspend fun createSession(title: String?): Session = error("not used")
 
-    override fun openSession(sessionId: SessionId): Session {
+    override suspend fun openSession(sessionId: SessionId): Session {
         if (failOpenFor == sessionId) error("gateway unavailable")
         if (blockOpenFor == sessionId) {
-            openStarted.countDown()
-            openRelease.await(OBSERVATION_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+            openStarted.complete(Unit)
+            openRelease.await()
         }
         return (listOf(session) + additionalSessions).single { it.id == sessionId }
     }
 
-    override fun loadSessionHistory(sessionId: SessionId): SessionHistory =
+    override suspend fun loadSessionHistory(sessionId: SessionId): SessionHistory =
         historyBySession[sessionId]
             ?: if (historyResults.isEmpty()) {
                 SessionHistory(sessionId, emptyList())
@@ -169,34 +161,34 @@ internal class ObservationScriptedGateway(
                 historyResults.removeFirst()
             }
 
-    override fun renameSession(
+    override suspend fun renameSession(
         sessionId: SessionId,
         title: String,
     ): Session = error("not used")
 
-    override fun deleteSession(sessionId: SessionId): Unit = error("not used")
+    override suspend fun deleteSession(sessionId: SessionId): Unit = error("not used")
 
-    override fun pinSession(sessionId: SessionId): SessionPinResult = error("not used")
+    override suspend fun pinSession(sessionId: SessionId): SessionPinResult = error("not used")
 
-    override fun unpinSession(sessionId: SessionId): SessionPinResult = error("not used")
+    override suspend fun unpinSession(sessionId: SessionId): SessionPinResult = error("not used")
 
-    override fun createRun(
+    override suspend fun createRun(
         sessionId: SessionId,
         input: String,
     ): Run {
-        createRunCount.incrementAndGet()
+        createRunCount += 1
         if (blockCreate) {
-            createStarted.countDown()
-            createRelease.await(OBSERVATION_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+            createStarted.complete(Unit)
+            createRelease.await()
         }
         return runResults.removeFirst().also { run -> lastServedStatuses[run.id] = run }
     }
 
-    override fun getRunStatus(runId: RunId): Run {
+    override suspend fun getRunStatus(runId: RunId): Run {
         statusRequests += runId
         if (blockStatus) {
-            statusStarted.countDown()
-            statusRelease.await(OBSERVATION_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+            statusStarted.complete(Unit)
+            statusRelease.await()
         }
         val status =
             statusByRun[runId]
@@ -207,16 +199,18 @@ internal class ObservationScriptedGateway(
         return status
     }
 
-    override fun observeRun(runId: RunId): RunEventObservation {
+    override suspend fun observeRun(runId: RunId): RunEventObservation {
         observedRunIds += runId
         return observation
     }
 }
 
 internal open class ObservationScriptedObservation(
-    private val events: List<RunEvent>,
+    events: List<RunEvent>,
 ) : RunEventObservation {
-    override fun iterator(): Iterator<RunEvent> = events.iterator()
+    private val remaining = events.iterator()
+
+    override suspend fun next(): RunEvent? = if (remaining.hasNext()) remaining.next() else null
 
     override fun close() = Unit
 }
@@ -224,105 +218,80 @@ internal open class ObservationScriptedObservation(
 internal class ObservationThrowingObservation(
     events: List<RunEvent>,
 ) : ObservationScriptedObservation(events) {
-    override fun iterator(): Iterator<RunEvent> {
-        val delegate = super.iterator()
-        return object : Iterator<RunEvent> {
-            override fun hasNext(): Boolean =
-                if (delegate.hasNext()) {
-                    true
-                } else {
-                    error("stream interrupted")
-                }
-
-            override fun next(): RunEvent = delegate.next()
-        }
-    }
+    override suspend fun next(): RunEvent? = super.next() ?: error("stream interrupted")
 }
 
 internal class ObservationBlockingObservation : RunEventObservation {
-    val started = CountDownLatch(1)
-    val closed = CountDownLatch(1)
-    val release = CountDownLatch(1)
-    private val closeCount = AtomicInteger(0)
+    val started = CompletableDeferred<Unit>()
+    val closed = CompletableDeferred<Unit>()
+    val release = CompletableDeferred<Unit>()
+    private var closeCount = 0
 
-    override fun iterator(): Iterator<RunEvent> =
-        object : Iterator<RunEvent> {
-            override fun hasNext(): Boolean {
-                started.countDown()
-                release.await(OBSERVATION_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
-                return false
-            }
-
-            override fun next(): RunEvent = error("not used")
-        }
+    override suspend fun next(): RunEvent? {
+        started.complete(Unit)
+        release.await()
+        return null
+    }
 
     override fun close() {
-        if (closeCount.incrementAndGet() == 1) {
-            closed.countDown()
+        closeCount += 1
+        if (closeCount == 1) {
+            closed.complete(Unit)
         }
-        release.countDown()
+        release.complete(Unit)
     }
 }
 
 internal class ObservationDelayedTerminalObservation(
     private val terminalEvent: RunEvent,
 ) : RunEventObservation {
-    val started = CountDownLatch(1)
-    val release = CountDownLatch(1)
+    val started = CompletableDeferred<Unit>()
+    val release = CompletableDeferred<Unit>()
     private var emitted = false
 
-    override fun iterator(): Iterator<RunEvent> =
-        object : Iterator<RunEvent> {
-            override fun hasNext(): Boolean {
-                started.countDown()
-                check(release.await(OBSERVATION_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
-                    "Observation was not released."
-                }
-                return !emitted
-            }
-
-            override fun next(): RunEvent {
-                check(!emitted) { "Terminal event was already emitted." }
-                emitted = true
-                return terminalEvent
-            }
-        }
+    override suspend fun next(): RunEvent? {
+        if (emitted) return null
+        started.complete(Unit)
+        release.await()
+        emitted = true
+        return terminalEvent
+    }
 
     override fun close() {
-        release.countDown()
+        release.complete(Unit)
     }
 }
 
 internal class ObservationFailingRunRecoveryRegistry : RunRecoveryRegistry {
-    override fun load(): List<RunRecoveryEntry> = emptyList()
+    override suspend fun load(): List<RunRecoveryEntry> = emptyList()
 
-    override fun save(entry: RunRecoveryEntry): Unit = error("recovery storage unavailable")
+    override suspend fun save(entry: RunRecoveryEntry): Unit = error("recovery storage unavailable")
 
-    override fun remove(entry: RunRecoveryEntry) = Unit
+    override suspend fun remove(entry: RunRecoveryEntry) = Unit
 }
 
 internal class ObservationFailingLoadRunRecoveryRegistry : RunRecoveryRegistry {
-    override fun load(): List<RunRecoveryEntry> = error("recovery storage unavailable")
+    override suspend fun load(): List<RunRecoveryEntry> = error("recovery storage unavailable")
 
-    override fun save(entry: RunRecoveryEntry) = Unit
+    override suspend fun save(entry: RunRecoveryEntry) = Unit
 
-    override fun remove(entry: RunRecoveryEntry) = Unit
+    override suspend fun remove(entry: RunRecoveryEntry) = Unit
 }
 
 internal class ObservationFlakyRunRecoveryRegistry : RunRecoveryRegistry {
     private val entries = CopyOnWriteArrayList<RunRecoveryEntry>()
     var failSave = true
-    val saveAttempts = AtomicInteger(0)
+    var saveAttempts = 0
 
-    override fun load(): List<RunRecoveryEntry> = entries.toList()
+    override suspend fun load(): List<RunRecoveryEntry> = entries.toList()
 
-    override fun save(entry: RunRecoveryEntry) {
-        saveAttempts.incrementAndGet()
+    override suspend fun save(entry: RunRecoveryEntry) {
+        saveAttempts += 1
         if (failSave) error("recovery storage unavailable")
         if (entry !in entries) entries += entry
     }
 
-    override fun remove(entry: RunRecoveryEntry) {
+    override suspend fun remove(entry: RunRecoveryEntry) {
         entries -= entry
     }
 }
@@ -330,11 +299,9 @@ internal class ObservationFlakyRunRecoveryRegistry : RunRecoveryRegistry {
 internal class ObservationFailingRemoveRunRecoveryRegistry(
     private val entry: RunRecoveryEntry,
 ) : RunRecoveryRegistry {
-    override fun load(): List<RunRecoveryEntry> = listOf(entry)
+    override suspend fun load(): List<RunRecoveryEntry> = listOf(entry)
 
-    override fun save(entry: RunRecoveryEntry) = Unit
+    override suspend fun save(entry: RunRecoveryEntry) = Unit
 
-    override fun remove(entry: RunRecoveryEntry): Unit = error("recovery cleanup unavailable")
+    override suspend fun remove(entry: RunRecoveryEntry): Unit = error("recovery cleanup unavailable")
 }
-
-internal const val OBSERVATION_TIMEOUT_MILLIS = 15_000L

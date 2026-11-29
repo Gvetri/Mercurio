@@ -3,7 +3,6 @@ package org.mercurio.client.feature.entry.presentation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
-import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.mercurio.client.feature.entry.application.SubmitMessage
@@ -47,12 +46,14 @@ internal fun EntryStateHolder.abortUnclaimedRun(work: RunSubmissionWork) {
     }
 }
 
-internal fun EntryStateHolder.prepareClaimedSubmission(work: RunSubmissionWork): RunSubmissionWork? {
+internal suspend fun EntryStateHolder.prepareClaimedSubmission(work: RunSubmissionWork): RunSubmissionWork? {
     if (work.recordDraft) {
-        runCatching { sessionDraftStore.write(sessionDraftKey(work.sessionId, work.requestEndpoint), work.input) }
+        runCatchingSuspend {
+            sessionDraftStore.write(sessionDraftKey(work.sessionId, work.requestEndpoint), work.input)
+        }
     }
     val claimed =
-        runCatching {
+        runCatchingSuspend {
             runSubmissionUncertaintyStore.add(
                 PendingRunSubmissionKey(work.requestEndpoint, work.sessionId),
                 work.knownRunIds,
@@ -82,44 +83,44 @@ internal suspend fun EntryStateHolder.submitRun(work: RunSubmissionWork) {
         val run =
             withContext(NonCancellable) {
                 withTimeout(sendTimeoutMillis) {
-                    runInterruptible {
-                        SubmitMessage(submission.gateway)
-                            .execute(submission.sessionId, submission.input, submission.selection)
-                    }
+                    SubmitMessage(submission.gateway)
+                        .execute(submission.sessionId, submission.input, submission.selection)
                 }
             }
         val applied = completeSuccessfulSubmission(submission, run)
         if (applied) {
-            if (!run.isActive()) {
-                reconcileInactiveSubmittedRun(submission.sessionId, run.id, submission.requestConnectionGeneration)
-            }
-            onRunSubmissionCompleted?.invoke()
+            applySuccessfulSubmission(submission, run)
         }
     } catch (_: TimeoutCancellationException) {
-        if (reportUncertainRunSubmission(submission)) {
-            onRunSubmissionCompleted?.invoke()
-        }
+        reportSubmissionFailure(submission, null)
     } catch (error: CancellationException) {
-        runCatching {
-            runSubmissionUncertaintyStore.markAmbiguous(
-                PendingRunSubmissionKey(submission.requestEndpoint, submission.sessionId),
-                submission.attemptId,
-            )
-        }
+        markSubmissionAmbiguous(submission)
         throw error
     } catch (error: GatewayException) {
-        val sendCategory =
-            error.category.toSendFailureCategoryOrNull() ?: MessageSendErrorCategory.GATEWAY_REQUEST_FAILED
-        if (reportUncertainRunSubmission(submission, sendCategory)) {
-            onRunSubmissionCompleted?.invoke()
-        }
+        reportSubmissionFailure(
+            submission,
+            error.category.toSendFailureCategoryOrNull() ?: MessageSendErrorCategory.GATEWAY_REQUEST_FAILED,
+        )
     } catch (_: Exception) {
-        if (reportUncertainRunSubmission(submission, MessageSendErrorCategory.GATEWAY_REQUEST_FAILED)) {
-            onRunSubmissionCompleted?.invoke()
-        }
+        reportSubmissionFailure(submission, MessageSendErrorCategory.GATEWAY_REQUEST_FAILED)
     } finally {
         forgetPendingCreate(submission.recoverySessionKey, submission.pendingCreate)
         onRunSubmissionSettled?.invoke()
+    }
+}
+
+private suspend fun EntryStateHolder.reportSubmissionFailure(
+    submission: RunSubmissionWork,
+    sendCategory: MessageSendErrorCategory?,
+) {
+    val reported =
+        if (sendCategory == null) {
+            reportUncertainRunSubmission(submission)
+        } else {
+            reportUncertainRunSubmission(submission, sendCategory)
+        }
+    if (reported) {
+        onRunSubmissionCompleted?.invoke()
     }
 }
 
@@ -159,7 +160,7 @@ internal suspend fun EntryStateHolder.reportUncertainRunSubmission(
     uncertaintyErrorCategory: MessageSendErrorCategory = MessageSendErrorCategory.UNCERTAIN,
 ): Boolean {
     recordDiagnostic(LocalDiagnosticEventType.RUN_SUBMISSION, LocalDiagnosticStatus.UNCERTAIN)
-    runCatching {
+    runCatchingSuspend {
         runSubmissionUncertaintyStore.markSettled(
             PendingRunSubmissionKey(work.requestEndpoint, work.sessionId),
             work.attemptId,
@@ -222,3 +223,24 @@ internal fun EntryStateHolder.prepareSettledSubmissionRecovery(sessionId: Sessio
             ).also { pendingTimedOutSends[sessionId] = it }
         }
     }
+
+private suspend fun EntryStateHolder.markSubmissionAmbiguous(submission: RunSubmissionWork) {
+    withContext(NonCancellable) {
+        runCatchingSuspend {
+            runSubmissionUncertaintyStore.markAmbiguous(
+                PendingRunSubmissionKey(submission.requestEndpoint, submission.sessionId),
+                submission.attemptId,
+            )
+        }
+    }
+}
+
+private suspend fun EntryStateHolder.applySuccessfulSubmission(
+    submission: RunSubmissionWork,
+    run: Run,
+) {
+    if (!run.isActive()) {
+        reconcileInactiveSubmittedRun(submission.sessionId, run.id, submission.requestConnectionGeneration)
+    }
+    onRunSubmissionCompleted?.invoke()
+}

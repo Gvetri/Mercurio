@@ -64,44 +64,45 @@ internal fun MarkdownContent(
         verticalArrangement = Arrangement.spacedBy(blockSpacing ?: spacing.s),
     ) {
         blocks.forEach { block ->
-            when (block) {
-                is MarkdownBlock.Paragraph -> MarkdownParagraph(spans = block.spans, actions = actions)
-                is MarkdownBlock.Heading -> MarkdownHeading(heading = block, actions = actions)
-                is MarkdownBlock.Blockquote -> MarkdownBlockquote(spans = block.spans, actions = actions)
-                is MarkdownBlock.HorizontalRule -> MarkdownHorizontalRule()
-                is MarkdownBlock.BulletList ->
-                    MarkdownList(
-                        items = block.items.map { item -> RenderedItem(marker = BULLET_MARKER, spans = item) },
-                        actions = actions,
-                    )
-                is MarkdownBlock.NumberedList ->
-                    MarkdownList(
-                        items =
-                            block.items.map { item ->
-                                RenderedItem(marker = item.marker, spans = item.spans)
-                            },
-                        actions = actions,
-                    )
-                is MarkdownBlock.CodeBlock -> MarkdownCodeBlock(block = block, onCopy = actions.copy)
-                is MarkdownBlock.Table ->
-                    MarkdownTableCard(
-                        block = block,
-                        actions = actions,
-                        onExpand = { onTableExpand(block) },
-                    )
-                is MarkdownBlock.DisplayMath ->
-                    MarkdownDisplayMath(expression = block.expression, source = block.source)
-            }
+            MarkdownBlockContent(block = block, actions = actions, onTableExpand = onTableExpand)
         }
     }
 }
 
 @Composable
-private fun MarkdownParagraph(
-    spans: List<MarkdownSpan>,
+private fun MarkdownBlockContent(
+    block: MarkdownBlock,
     actions: MessageActions,
+    onTableExpand: (MarkdownBlock.Table) -> Unit,
 ) {
-    MarkdownSpans(spans = spans, actions = actions)
+    when (block) {
+        is MarkdownBlock.Paragraph -> MarkdownSpans(spans = block.spans, actions = actions)
+        is MarkdownBlock.Heading -> MarkdownHeading(heading = block, actions = actions)
+        is MarkdownBlock.Blockquote -> MarkdownBlockquote(spans = block.spans, actions = actions)
+        is MarkdownBlock.HorizontalRule -> MarkdownHorizontalRule()
+        is MarkdownBlock.BulletList ->
+            MarkdownList(
+                items = block.items.map { item -> RenderedItem(marker = BULLET_MARKER, spans = item) },
+                actions = actions,
+            )
+        is MarkdownBlock.NumberedList ->
+            MarkdownList(
+                items =
+                    block.items.map { item ->
+                        RenderedItem(marker = item.marker, spans = item.spans)
+                    },
+                actions = actions,
+            )
+        is MarkdownBlock.CodeBlock -> MarkdownCodeBlock(block = block, onCopy = actions.copy)
+        is MarkdownBlock.Table ->
+            MarkdownTableCard(
+                block = block,
+                actions = actions,
+                onExpand = { onTableExpand(block) },
+            )
+        is MarkdownBlock.DisplayMath ->
+            MarkdownDisplayMath(expression = block.expression, source = block.source)
+    }
 }
 
 @Composable
@@ -306,38 +307,42 @@ internal fun List<MarkdownSpan>.toAnnotatedString(
     math: InlineMathContent? = null,
 ): AnnotatedString =
     buildAnnotatedString {
+        val codeStyle =
+            SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackground ?: Color.Unspecified)
         this@toAnnotatedString.forEachIndexed { index, span ->
             val mathId = math?.idFor(index)
             if (mathId != null) {
                 appendInlineContent(mathId, alternateText = (span.element as InlineElement.Math).expression)
                 return@forEachIndexed
             }
-            val start = length
-            append(span.text)
-            val end = length
-            if (start == end) return@forEachIndexed
-            if (span.bold) addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, end)
-            if (span.italic) addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, end)
-            if (span.code) {
-                addStyle(
-                    SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackground ?: Color.Unspecified),
-                    start,
-                    end,
-                )
-            }
-            span.link?.let { destination ->
-                addLink(
-                    LinkAnnotation.Url(
-                        url = destination,
-                        styles =
-                            TextLinkStyles(
-                                style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
-                            ),
-                        linkInteractionListener = { onOpenLink(destination) },
-                    ),
-                    start = start,
-                    end = end,
-                )
-            }
+            appendSpan(span, linkColor, onOpenLink, codeStyle)
         }
     }
+
+private fun AnnotatedString.Builder.appendSpan(
+    span: MarkdownSpan,
+    linkColor: Color,
+    onOpenLink: (String) -> Unit,
+    codeStyle: SpanStyle,
+) {
+    val start = length
+    append(span.text)
+    val end = length
+    if (start == end) return
+    if (span.bold) addStyle(SpanStyle(fontWeight = FontWeight.Bold), start, end)
+    if (span.italic) addStyle(SpanStyle(fontStyle = FontStyle.Italic), start, end)
+    if (span.code) addStyle(codeStyle, start, end)
+    val destination = span.link ?: return
+    addLink(
+        LinkAnnotation.Url(
+            url = destination,
+            styles =
+                TextLinkStyles(
+                    style = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+                ),
+            linkInteractionListener = { onOpenLink(destination) },
+        ),
+        start = start,
+        end = end,
+    )
+}
