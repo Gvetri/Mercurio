@@ -18,10 +18,17 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -144,6 +151,7 @@ private fun ChatComposerDraft(
     onEvent: (EntryUiEvent) -> Unit,
 ) {
     val tokens = LocalHermesDesignTokens.current
+    val haptics = LocalHapticFeedback.current
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = CHAT_TOUCH_TARGET),
         verticalAlignment = Alignment.Bottom,
@@ -160,7 +168,10 @@ private fun ChatComposerDraft(
         ChatTextControl(
             label = stringResource(R.string.chat_send),
             enabled = composer.sendEnabled,
-            onClick = { onEvent(EntryUiEvent.SendMessageClicked) },
+            onClick = {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onEvent(EntryUiEvent.SendMessageClicked)
+            },
             modifier = Modifier.testTag("conversation-send"),
             contentDescription = stringResource(R.string.chat_send_message),
         )
@@ -176,45 +187,75 @@ private fun ChatComposerField(
     modifier: Modifier = Modifier,
 ) {
     val tokens = LocalHermesDesignTokens.current
+    val focusRequester = remember { FocusRequester() }
+    val handledFocusRequestId = remember { mutableStateOf(0L) }
+    LaunchedEffect(state.composerFocusRequestId, composer.fieldEnabled) {
+        val requested = state.composerFocusRequestId
+        if (requested > handledFocusRequestId.value && composer.fieldEnabled) {
+            handledFocusRequestId.value = requested
+            focusRequester.requestFocus()
+        }
+    }
     val draftColor =
         if (composer.fieldEnabled) {
             tokens.colorScheme.onSurface
         } else {
             tokens.colorScheme.onSurface.copy(alpha = CHAT_DISABLED_ALPHA)
         }
+    val draft = rememberEchoSafeTextFieldBuffer(state.composerText, state.session.id)
     BasicTextField(
-        value = state.composerText,
-        onValueChange = { onEvent(EntryUiEvent.ComposerTextChanged(it)) },
+        value = draft.value,
+        onValueChange = { change ->
+            if (draft.onUserChange(change)) onEvent(EntryUiEvent.ComposerTextChanged(change.text))
+        },
         enabled = composer.fieldEnabled,
         singleLine = false,
         maxLines = CHAT_DRAFT_MAX_LINES,
         textStyle = MaterialTheme.typography.bodyLarge.copy(color = draftColor),
         cursorBrush = SolidColor(tokens.colorScheme.primary),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-        keyboardActions =
-            KeyboardActions(
-                onSend = { if (composer.sendEnabled) onEvent(EntryUiEvent.SendMessageClicked) },
-            ),
+        keyboardActions = chatComposerKeyboardActions(composer, onEvent),
         modifier =
             modifier
                 .heightIn(max = CHAT_DRAFT_MAX_HEIGHT)
                 .padding(bottom = tokens.spacing.xs)
+                .focusRequester(focusRequester)
                 .testTag("conversation-message-input")
                 .semantics { testTagsAsResourceId = true },
         decorationBox = { innerTextField ->
             Box(contentAlignment = Alignment.TopStart) {
-                if (state.composerText.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.chat_placeholder),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = tokens.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+                ChatDraftPlaceholder(visible = draft.value.text.isEmpty())
                 innerTextField()
             }
         },
+    )
+}
+
+@Composable
+private fun chatComposerKeyboardActions(
+    composer: ChatComposerState,
+    onEvent: (EntryUiEvent) -> Unit,
+): KeyboardActions {
+    val haptics = LocalHapticFeedback.current
+    return KeyboardActions(
+        onSend = {
+            if (composer.sendEnabled) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                onEvent(EntryUiEvent.SendMessageClicked)
+            }
+        },
+    )
+}
+
+@Composable
+private fun ChatDraftPlaceholder(visible: Boolean) {
+    if (!visible) return
+    Text(
+        text = stringResource(R.string.chat_placeholder),
+        style = MaterialTheme.typography.bodyLarge,
+        color = LocalHermesDesignTokens.current.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
     )
 }
 

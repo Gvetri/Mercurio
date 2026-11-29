@@ -7,12 +7,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runInterruptible
 import org.mercurio.client.feature.entry.application.ObserveRun
 import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunEventObservation
 import org.mercurio.client.feature.entry.domain.RunEventStateTransition
 import org.mercurio.client.feature.entry.domain.RunGatewayPort
+import org.mercurio.client.feature.entry.domain.RunPresentationState
 import org.mercurio.client.feature.entry.domain.SessionId
 import org.mercurio.client.feature.entry.domain.isActive
 import org.mercurio.client.feature.entry.domain.isTerminal
@@ -57,7 +57,7 @@ internal fun EntryStateHolder.prepareRunObservation(
     expectedSessionGeneration: Long?,
     expectedHistoryGeneration: Long?,
 ): RunObservationStart =
-    synchronized(sessionRequestLock) {
+    run {
         if (
             !observationStartIsCurrent(
                 sessionId = sessionId,
@@ -66,11 +66,11 @@ internal fun EntryStateHolder.prepareRunObservation(
                 expectedHistoryGeneration = expectedHistoryGeneration,
             )
         ) {
-            return@synchronized RunObservationStart()
+            return@run RunObservationStart()
         }
-        val current = mutableUiState.value.sessionList ?: return@synchronized RunObservationStart()
+        val current = mutableUiState.value.sessionList ?: return@run RunObservationStart()
         if (!canStartObserving(sessionId, run, current.openedSession)) {
-            return@synchronized RunObservationStart()
+            return@run RunObservationStart()
         }
         val currentRun = visibleSessionRuns(sessionId).lastOrNull { it.id == run.id }
         val currentAuthoritativeRun = authoritativeSessionRuns[sessionId]?.lastOrNull { it.id == run.id }
@@ -80,7 +80,7 @@ internal fun EntryStateHolder.prepareRunObservation(
             currentAuthoritativeRun?.isActive() == false ||
             currentObservationState?.state?.isTerminal() == true
         ) {
-            return@synchronized RunObservationStart()
+            return@run RunObservationStart()
         }
         val startRequest =
             ObserverStartRequest(run, connectionGeneration, sessionRequestGeneration)
@@ -150,7 +150,7 @@ internal fun EntryStateHolder.startNewRunObservation(
     run: Run,
     current: SessionListUiState,
 ): RunObservationStart {
-    val opened = current.openedSession ?: return RunObservationStart()
+    if (current.openedSession == null) return RunObservationStart()
     pendingRunObservationRequests.remove(sessionId)
     val state =
         observationStateFor(sessionId, run.id)
@@ -168,18 +168,7 @@ internal fun EntryStateHolder.startNewRunObservation(
             ?: state
                 .takeIf { latestRun == null || latestRun.id == run.id }
                 ?.let { observedMessageUiState(it) }
-    mutableUiState.value =
-        mutableUiState.value.copy(
-            sessionList =
-                current.copy(
-                    openedSession =
-                        opened.copy(
-                            latestRunState = latestState,
-                            latestRunRetryAvailable = latestRunRetryAvailable(knownRuns, latestState),
-                            activeResponse = latestResponse,
-                        ),
-                ),
-        )
+    applyRunObservationStart(sessionId, knownRuns, latestState, latestResponse)
     val observationJob =
         scope.launch(start = CoroutineStart.LAZY) {
             observeRun(
@@ -192,11 +181,37 @@ internal fun EntryStateHolder.startNewRunObservation(
     return RunObservationStart(jobToStart = observationJob)
 }
 
+private fun EntryStateHolder.applyRunObservationStart(
+    sessionId: SessionId,
+    knownRuns: List<Run>,
+    latestState: RunPresentationState?,
+    latestResponse: SessionMessageUiState?,
+) {
+    submitStateChange {
+        val currentNow = mutableUiState.value.sessionList ?: return@submitStateChange
+        val openedNow =
+            currentNow.openedSession?.takeIf { it.session.id == sessionId }
+                ?: return@submitStateChange
+        mutableUiState.value =
+            mutableUiState.value.copy(
+                sessionList =
+                    currentNow.copy(
+                        openedSession =
+                            openedNow.copy(
+                                latestRunState = latestState,
+                                latestRunRetryAvailable = latestRunRetryAvailable(knownRuns, latestState),
+                                activeResponse = latestResponse,
+                            ),
+                    ),
+            )
+    }
+}
+
 internal fun EntryStateHolder.restartObservationAfterCompletion(
     observationJob: Job,
     sessionId: SessionId,
 ): ObserverStartRequest? =
-    synchronized(sessionRequestLock) {
+    run {
         if (runObservationJobs[sessionId] !== observationJob) {
             null
         } else {
@@ -237,10 +252,7 @@ internal suspend fun EntryStateHolder.observeRun(
     var shouldReconcile = false
     try {
         currentCoroutineContext().ensureActive()
-        val activeObservation =
-            runInterruptible {
-                ObserveRun(gateway).execute(run.id).also { lateObservation = it }
-            }
+        val activeObservation = ObserveRun(gateway).execute(run.id).also { lateObservation = it }
         observation = activeObservation
         if (registerActiveObservation(sessionId, run, observationJob, activeObservation)) {
             drainObservedEvents(sessionId, run, observationJob, activeObservation)
@@ -260,7 +272,7 @@ internal suspend fun EntryStateHolder.observeRun(
 }
 
 internal fun EntryStateHolder.observationGatewayFor(sessionId: SessionId): RunGatewayPort? =
-    synchronized(sessionRequestLock) {
+    run {
         runGateway?.takeIf {
             mutableUiState.value.sessionList?.openedSession?.session?.id == sessionId
         }

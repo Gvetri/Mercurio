@@ -23,7 +23,7 @@ internal fun EntryStateHolder.historyRunIdToReconcile(
     sessionId: SessionId,
     openedSession: OpenedSession,
 ): RunId? =
-    synchronized(sessionRequestLock) {
+    run {
         val hasActiveLocalRun = sessionRuns[sessionId].orEmpty().any(Run::isActive)
         val runIdToReconcile =
             openedSession.history.latestRun()?.id ?: sessionRuns[sessionId].orEmpty().latestRun()?.id
@@ -40,8 +40,8 @@ internal fun EntryStateHolder.observedMessageUiState(observation: RunObservation
         )
     }
 
-internal fun EntryStateHolder.toMessageUiStates(history: SessionHistory): List<SessionMessageUiState> {
-    return history.messages.map { message ->
+internal fun EntryStateHolder.toMessageUiStates(history: SessionHistory): List<SessionMessageUiState> =
+    history.messages.map { message ->
         val original =
             message.runId?.let { id ->
                 submittedRunInputs[id]
@@ -55,8 +55,20 @@ internal fun EntryStateHolder.toMessageUiStates(history: SessionHistory): List<S
             modelSelection = message.runId?.let(submittedRunModelSelections::get),
         )
     }.chronological()
-}
 
-internal fun List<SessionItemUiState>.orderedSessions(): List<SessionItemUiState> {
-    return filter { it.pinned } + filterNot { it.pinned }
+internal fun List<SessionItemUiState>.orderedSessions(): List<SessionItemUiState> =
+    filter {
+        it.pinned
+    } + filterNot { it.pinned }
+
+internal fun List<SessionItemUiState>.mergeAuthoritative(session: Session): List<SessionItemUiState> {
+    val authoritative = session.toSessionItemUiState()
+    val replaced = map { item -> if (item.id == authoritative.id) authoritative else item }
+    val merged =
+        if (replaced.any { it.id == authoritative.id }) {
+            replaced
+        } else {
+            replaced + authoritative
+        }
+    return merged.orderedSessions()
 }

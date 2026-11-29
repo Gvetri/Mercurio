@@ -9,7 +9,7 @@ internal data class PendingCreatePersistence(
     val started: Boolean,
 )
 
-internal fun EntryStateHolder.pendingCreateSnapshotLocked(): List<PendingCreatePersistence> =
+internal fun EntryStateHolder.pendingCreateSnapshot(): List<PendingCreatePersistence> =
     pendingCreateSessions.map { (key, pendingCreate) ->
         PendingCreatePersistence(key = key, pendingCreate = pendingCreate, started = key in pendingCreateStarted)
     }
@@ -19,7 +19,7 @@ internal fun EntryStateHolder.persistPendingCreatesOffThread(pendingCreates: Lis
     persistenceScope.launch { writePendingCreateMarkers(pendingCreates) }
 }
 
-internal fun EntryStateHolder.writePendingCreateMarkers(pendingCreates: List<PendingCreatePersistence>) {
+internal suspend fun EntryStateHolder.writePendingCreateMarkers(pendingCreates: List<PendingCreatePersistence>) {
     pendingCreates.forEach { pending ->
         val submissionKey = PendingRunSubmissionKey(pending.key.endpoint, pending.key.sessionId)
         val persisted =

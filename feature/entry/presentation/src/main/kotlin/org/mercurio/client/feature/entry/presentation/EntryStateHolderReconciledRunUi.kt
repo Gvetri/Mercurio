@@ -36,7 +36,11 @@ internal fun EntryStateHolder.updateUnconfirmedRunSessionUi(
         )
 }
 
-internal fun EntryStateHolder.removeReconciledRecoveryEntry(
+/**
+ * Removes a reconciled run's recovery entry. Registry persistence can block, so callers keep
+ * this producer-side instead of running it on the serialized state-change consumer.
+ */
+internal suspend fun EntryStateHolder.removeReconciledRecoveryEntry(
     recoveryEntryToRemove: RunRecoveryEntry?,
     recoveryEndpointToRemove: String?,
     sessionId: SessionId,
@@ -45,17 +49,17 @@ internal fun EntryStateHolder.removeReconciledRecoveryEntry(
 ) {
     var shouldRemoveRecoveryEntry = false
     recoveryEntryToRemove?.let { entry ->
-        synchronized(sessionRequestLock) {
-            val endpoint = recoveryEndpointToRemove
-            val historyConfirmsTerminal = historyConfirmsTerminalRun(entry.sessionId, entry.runId)
-            val endpointMatches = endpoint == null || mutableUiState.value.endpoint == endpoint
-            val historyMatches =
-                requestHistoryGeneration == null ||
-                    (authoritativeSessionHistoryGenerations[sessionId] ?: 0L) == requestHistoryGeneration ||
-                    historyConfirmsTerminal
-            shouldRemoveRecoveryEntry =
-                connectionGeneration == requestConnectionGeneration && endpointMatches && historyMatches
-        }
+        val endpoint = recoveryEndpointToRemove
+        val historyConfirmsTerminal = historyConfirmsTerminalRun(entry.sessionId, entry.runId)
+        val endpointMatches = endpoint == null || mutableUiState.value.endpoint == endpoint
+        val historyMatches =
+            requestHistoryGeneration == null ||
+                (authoritativeSessionHistoryGenerations[sessionId] ?: 0L) == requestHistoryGeneration ||
+                historyConfirmsTerminal
+        shouldRemoveRecoveryEntry =
+            connectionGeneration == requestConnectionGeneration &&
+            endpointMatches &&
+            historyMatches
     }
     if (shouldRemoveRecoveryEntry) {
         removeRecoveryEntry(
@@ -65,22 +69,22 @@ internal fun EntryStateHolder.removeReconciledRecoveryEntry(
     }
 }
 
-internal fun EntryStateHolder.showRunReconciliationFailure(
+internal suspend fun EntryStateHolder.showRunReconciliationFailure(
     sessionId: SessionId,
     runId: RunId,
     requestConnectionGeneration: Long,
     requestSessionGeneration: Long,
 ) {
-    synchronized(sessionRequestLock) {
+    applyStateChange {
         if (
             connectionGeneration != requestConnectionGeneration ||
             sessionRequestGeneration != requestSessionGeneration
         ) {
-            return@synchronized
+            return@applyStateChange
         }
-        val (current, opened) = openedSessionFor(sessionId) ?: return@synchronized
+        val (current, opened) = openedSessionFor(sessionId) ?: return@applyStateChange
         if (observationStateFor(sessionId, runId)?.state?.isTerminal() == true) {
-            return@synchronized
+            return@applyStateChange
         }
         val knownRun =
             visibleSessionRuns(sessionId).lastOrNull { it.id == runId }
@@ -123,7 +127,17 @@ internal fun EntryStateHolder.uncertainObservationState(
         isStreaming = false,
     )
 
-internal fun EntryStateHolder.hasUnresolvedSubmission(sessionId: SessionId): Boolean {
+internal fun EntryStateHolder.hasUnresolvedSubmission(sessionId: SessionId): Boolean =
+    hasStoredUnresolvedSubmission(sessionId) || hasUncertainSubmissionFor(sessionId)
+
+private fun EntryStateHolder.hasStoredUnresolvedSubmission(sessionId: SessionId): Boolean =
+    unresolvedSubmissionSessions.contains(sessionId) ||
+        recoveryUnavailableSessions.contains(sessionId) ||
+        pendingCreateSessions.contains(recoverySessionKey(sessionId)) ||
+        runSubmissionUncertaintyStore.contains(pendingRunSubmissionKey(sessionId)) ||
+        !unresolvedLocalRunIds[recoverySessionKey(sessionId)].isNullOrEmpty()
+
+private fun EntryStateHolder.hasUncertainSubmissionFor(sessionId: SessionId): Boolean {
     val hasUncertainRun = uncertainSubmissionRunIds.containsKey(sessionId)
     val uncertainRunId =
         if (hasUncertainRun) {
@@ -135,18 +149,11 @@ internal fun EntryStateHolder.hasUnresolvedSubmission(sessionId: SessionId): Boo
         uncertainRunId?.let { runId ->
             visibleSessionRuns(sessionId).lastOrNull { it.id == runId }
         }
-    return unresolvedSubmissionSessions.contains(sessionId) ||
-        recoveryUnavailableSessions.contains(sessionId) ||
-        pendingCreateSessions.contains(recoverySessionKey(sessionId)) ||
-        runSubmissionUncertaintyStore.contains(pendingRunSubmissionKey(sessionId)) ||
-        !unresolvedLocalRunIds[recoverySessionKey(sessionId)].isNullOrEmpty() ||
+    return hasUncertainRun &&
         (
-            uncertainRunId != null &&
-                (
-                    sessionSendErrors[sessionId] == MessageSendErrorCategory.UNCERTAIN ||
-                        uncertainRun == null ||
-                        !uncertainRun.isActive()
-                )
+            sessionSendErrors[sessionId] == MessageSendErrorCategory.UNCERTAIN ||
+                uncertainRun == null ||
+                !uncertainRun.isActive()
         )
 }
 

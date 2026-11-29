@@ -34,19 +34,21 @@ internal fun EntryStateHolder.exportLocalDiagnostics() {
         val result =
             runCatching { exporter.export() }
                 .getOrDefault(LocalDiagnosticsExportResult.FAILED)
-        mutableUiState.update { state ->
-            state.copy(
-                localDiagnostics =
-                    state.localDiagnostics.copy(
-                        isExporting = false,
-                        exportFailure =
-                            if (result == LocalDiagnosticsExportResult.FAILED) {
-                                LocalDiagnosticsExportFailure.EXPORT_FAILED
-                            } else {
-                                null
-                            },
-                    ),
-            )
+        applyStateChange {
+            mutableUiState.update { state ->
+                state.copy(
+                    localDiagnostics =
+                        state.localDiagnostics.copy(
+                            isExporting = false,
+                            exportFailure =
+                                if (result == LocalDiagnosticsExportResult.FAILED) {
+                                    LocalDiagnosticsExportFailure.EXPORT_FAILED
+                                } else {
+                                    null
+                                },
+                        ),
+                )
+            }
         }
         applyLocalDiagnosticsRecordCount()
     }
@@ -80,19 +82,21 @@ internal fun EntryStateHolder.confirmClearLocalDiagnostics() {
     if (!canClear) return
     scope.launch {
         try {
-            val cleared = runCatching { store.clear() }.isSuccess
-            mutableUiState.update { state ->
-                if (!state.localDiagnostics.isOpen) {
-                    state
-                } else {
-                    state.copy(
-                        localDiagnostics =
-                            if (cleared) {
-                                state.localDiagnostics.copy(isClearConfirmationOpen = false, recordCount = 0)
-                            } else {
-                                state.localDiagnostics
-                            },
-                    )
+            val cleared = runCatchingSuspend { store.clear() }.isSuccess
+            applyStateChange {
+                mutableUiState.update { state ->
+                    if (!state.localDiagnostics.isOpen) {
+                        state
+                    } else {
+                        state.copy(
+                            localDiagnostics =
+                                if (cleared) {
+                                    state.localDiagnostics.copy(isClearConfirmationOpen = false, recordCount = 0)
+                                } else {
+                                    state.localDiagnostics
+                                },
+                        )
+                    }
                 }
             }
         } finally {
@@ -106,26 +110,30 @@ internal fun EntryStateHolder.localDiagnosticsRecordCount(): Int =
         ?.let { ports -> runCatching { ports.store.recordCount() }.getOrNull() }
         ?: 0
 
-internal fun EntryStateHolder.applyLocalDiagnosticsRecordCount() {
-    val recordCount = localDiagnosticsRecordCount()
-    mutableUiState.update { state ->
-        if (!state.localDiagnostics.isOpen) {
-            state
-        } else {
-            state.copy(
-                localDiagnostics =
-                    state.localDiagnostics.copy(isLoadingRecords = false, recordCount = recordCount),
-            )
+internal suspend fun EntryStateHolder.applyLocalDiagnosticsRecordCount() {
+    applyStateChange {
+        mutableUiState.update { state ->
+            if (!state.localDiagnostics.isOpen) {
+                state
+            } else {
+                state.copy(
+                    localDiagnostics =
+                        state.localDiagnostics.copy(
+                            isLoadingRecords = false,
+                            recordCount = localDiagnosticsRecordCount(),
+                        ),
+                )
+            }
         }
     }
 }
 
-internal fun EntryStateHolder.recordDiagnostic(
+internal suspend fun EntryStateHolder.recordDiagnostic(
     eventType: LocalDiagnosticEventType,
     status: LocalDiagnosticStatus? = null,
 ) {
     localDiagnostics?.let { ports ->
-        runCatching { ports.recorder.record(LocalDiagnosticEvent(eventType, status)) }
+        runCatchingSuspend { ports.recorder.record(LocalDiagnosticEvent(eventType, status)) }
     }
     if (!mutableUiState.value.localDiagnostics.isOpen) return
     scope.launch { applyLocalDiagnosticsRecordCount() }

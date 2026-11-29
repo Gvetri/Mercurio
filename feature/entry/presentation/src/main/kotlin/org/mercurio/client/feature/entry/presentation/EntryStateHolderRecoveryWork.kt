@@ -1,5 +1,6 @@
 package org.mercurio.client.feature.entry.presentation
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -21,7 +22,7 @@ internal fun EntryStateHolder.claimRecoveryEntry(
     val canClaim =
         connectionGeneration == expectedConnectionGeneration &&
             key !in recoveryHandledEntries &&
-            key !in recoveryClaims
+            !recoveryClaims.containsKey(key)
     if (!canClaim) return null
     return RecoveryClaim(
         key = key,
@@ -36,7 +37,7 @@ internal fun EntryStateHolder.releaseRecoveryClaim(claim: RecoveryClaim): Boolea
     return true
 }
 
-internal fun EntryStateHolder.startRunRecovery(expectedConnectionGeneration: Long) {
+internal suspend fun EntryStateHolder.startRunRecovery(expectedConnectionGeneration: Long) {
     val recovery = beginRunRecovery(expectedConnectionGeneration) ?: return
     val (registry, recoveryContext) = recovery
     if (!beginRecoveryLoad(expectedConnectionGeneration)) return
@@ -60,14 +61,13 @@ internal fun EntryStateHolder.startRunRecovery(expectedConnectionGeneration: Lon
     }
 }
 
-internal fun EntryStateHolder.beginRunRecovery(expectedConnectionGeneration: Long): RunRecoveryStart? {
-    return runRecoveryRegistry?.let { registry ->
+internal fun EntryStateHolder.beginRunRecovery(expectedConnectionGeneration: Long): RunRecoveryStart? =
+    runRecoveryRegistry?.let { registry ->
         recoveryGatewayContextFor(expectedConnectionGeneration)?.let { context -> registry to context }
     }
-}
 
 internal fun EntryStateHolder.recoveryGatewayContextFor(expectedConnectionGeneration: Long): RecoveryGatewayContext? =
-    synchronized(sessionRequestLock) {
+    run {
         if (connectionGeneration != expectedConnectionGeneration) {
             null
         } else {
@@ -85,19 +85,21 @@ internal fun EntryStateHolder.recoveryGatewayContextFor(expectedConnectionGenera
         }
     }
 
-internal fun EntryStateHolder.loadRecoveryEntries(registry: RunRecoveryRegistry): List<RunRecoveryEntry>? =
+internal suspend fun EntryStateHolder.loadRecoveryEntries(registry: RunRecoveryRegistry): List<RunRecoveryEntry>? =
     try {
         registry.load().filter(RunRecoveryEntry::isValid)
+    } catch (error: CancellationException) {
+        throw error
     } catch (_: Exception) {
         null
     }
 
-internal fun EntryStateHolder.claimRecoveryWorkItems(
+internal suspend fun EntryStateHolder.claimRecoveryWorkItems(
     entries: List<RunRecoveryEntry>,
     recoveryContext: RecoveryGatewayContext,
     expectedConnectionGeneration: Long,
 ): List<RecoveryWorkItem>? =
-    synchronized(sessionRequestLock) {
+    run {
         if (connectionGeneration != expectedConnectionGeneration) {
             null
         } else {
@@ -110,14 +112,13 @@ internal fun EntryStateHolder.claimRecoveryWorkItems(
                     run = Run(entry.runId, entry.sessionId, RECOVERY_PENDING_STATUS),
                     updateVisibleState = false,
                 )
-                recoverySessionCounts[entry.sessionId] =
-                    (recoverySessionCounts[entry.sessionId] ?: 0) + 1
+                recoverySessionCounts.merge(entry.sessionId, 1, Int::plus)
                 RecoveryWorkItem(entry, claim)
             }
         }
     }
 
-internal fun EntryStateHolder.startRecoveryWork(
+internal suspend fun EntryStateHolder.startRecoveryWork(
     workItems: List<RecoveryWorkItem>,
     recoveryContext: RecoveryGatewayContext,
     expectedConnectionGeneration: Long,
@@ -125,20 +126,19 @@ internal fun EntryStateHolder.startRecoveryWork(
 ) {
     lateinit var job: Job
     var jobToCancel: Job? = null
-    synchronized(sessionRequestLock) {
-        jobToCancel = recoveryJob
-        job =
-            scope.launch(start = CoroutineStart.LAZY) {
-                try {
-                    workItems.forEach { workItem ->
-                        runRecoveryWorkItem(workItem, recoveryContext, expectedConnectionGeneration)
-                    }
-                } finally {
-                    releaseRecoveryWork(workItems, expectedConnectionGeneration, job)
+    jobToCancel = recoveryJob
+    job =
+        scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                workItems.forEach { workItem ->
+                    runRecoveryWorkItem(workItem, recoveryContext, expectedConnectionGeneration)
                 }
+            } finally {
+                releaseRecoveryWork(workItems, expectedConnectionGeneration, job)
             }
-        recoveryJob = job
-    }
+        }
+    recoveryJob = job
+
     finishRecoveryLoad(expectedConnectionGeneration, entries, failed = false)
     jobToCancel?.cancel()
     job.start()
@@ -152,9 +152,7 @@ internal suspend fun EntryStateHolder.runRecoveryWorkItem(
     val entry = workItem.entry
     currentCoroutineContext().ensureActive()
     val expectedHistoryGeneration =
-        synchronized(sessionRequestLock) {
-            authoritativeSessionHistoryGenerations[entry.sessionId] ?: 0L
-        }
+        authoritativeSessionHistoryGenerations[entry.sessionId] ?: 0L
     val recoveredRun =
         recoverRun(
             entry = entry,
@@ -166,14 +164,13 @@ internal suspend fun EntryStateHolder.runRecoveryWorkItem(
                     historyGeneration = expectedHistoryGeneration,
                 ),
         )
-    synchronized(sessionRequestLock) {
-        if (connectionGeneration == expectedConnectionGeneration) {
-            recoveryHandledEntries +=
-                RecoveryEntryKey(recoveryContext.endpoint, entry.sessionId, entry.runId)
-        }
+    if (connectionGeneration == expectedConnectionGeneration) {
+        recoveryHandledEntries +=
+            RecoveryEntryKey(recoveryContext.endpoint, entry.sessionId, entry.runId)
     }
+
     if (recoveredRun == null) {
-        markRecoveryFailure(entry.sessionId)
+        markRecoveryFailure(entry.sessionId, expectedConnectionGeneration)
     } else {
         recoveredRun.takeIf(Run::isActive)?.let { run ->
             startRunObservation(
@@ -191,21 +188,18 @@ internal fun EntryStateHolder.releaseRecoveryWork(
     expectedConnectionGeneration: Long,
     job: Job,
 ) {
-    synchronized(sessionRequestLock) {
-        if (connectionGeneration == expectedConnectionGeneration) {
-            workItems.forEach { workItem ->
-                if (releaseRecoveryClaim(workItem.claim)) {
-                    val entry = workItem.entry
-                    val remaining = (recoverySessionCounts[entry.sessionId] ?: 1) - 1
-                    if (remaining > 0) {
-                        recoverySessionCounts[entry.sessionId] = remaining
-                    } else {
-                        recoverySessionCounts.remove(entry.sessionId)
-                    }
-                    clearRecoveryUiIfIdle(entry.sessionId)
+    if (connectionGeneration == expectedConnectionGeneration) {
+        workItems.forEach { workItem ->
+            if (releaseRecoveryClaim(workItem.claim)) {
+                val entry = workItem.entry
+                recoveryReconciledRunIds.remove(entry.runId)
+                recoverySessionCounts.compute(entry.sessionId) { _, count ->
+                    val remaining = (count ?: 1) - 1
+                    remaining.takeIf { it > 0 }
                 }
+                clearRecoveryUiIfIdle(entry.sessionId)
             }
         }
-        if (recoveryJob === job) recoveryJob = null
     }
+    if (recoveryJob === job) recoveryJob = null
 }

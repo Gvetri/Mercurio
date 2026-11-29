@@ -1,8 +1,12 @@
 package org.mercurio.client.feature.entry.presentation
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,13 +26,11 @@ import org.mercurio.client.feature.entry.domain.RunSubmissionUncertaintyStore
 import org.mercurio.client.feature.entry.domain.SessionDraftKey
 import org.mercurio.client.feature.entry.domain.SessionDraftStore
 import org.mercurio.client.feature.entry.domain.SessionId
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 private const val SEND_CLAIM_AND_CLOSE_MARKER_ADDS = 2
 
-/** The test thread plays the Android main thread; the holder runs on [Dispatchers.Default]. */
 internal class MainThreadStorageBoundaryTest {
     private val eventThread = Thread.currentThread()
     private val recorder = StorageCallRecorder()
@@ -41,124 +43,130 @@ internal class MainThreadStorageBoundaryTest {
     private val notificationSettingsStore = RecordingRunStatusNotificationSettingsStore(recorder)
 
     @Test
-    fun a_send_keeps_run_storage_off_the_event_thread() {
-        val holder = storageBoundaryHolder()
-        try {
-            open(holder, gateway, session.id)
-            gateway.enqueueRun(activeRun())
-            holder.onEvent(EntryUiEvent.ComposerTextChanged("Run once"))
-            recorder.assertOperationsRanOn(eventThread, "draft.write", "uncertainty.contains")
-            recorder.reset()
+    fun a_send_keeps_run_storage_off_the_event_thread() =
+        runBlocking {
+            val holder = storageBoundaryHolder()
+            try {
+                open(holder, gateway, session.id)
+                gateway.enqueueRun(activeRun())
+                holder.onEvent(EntryUiEvent.ComposerTextChanged("Run once"))
+                holder.awaitStateChangesApplied()
+                recorder.assertOperationsRanOffThread(eventThread, "draft.write", "uncertainty.contains")
+                recorder.reset()
 
-            holder.onEvent(EntryUiEvent.SendMessageClicked)
-            awaitState(holder) { it.sessionList?.openedSession?.isSending == false }
-            awaitState(holder) { it.sessionList?.openedSession?.latestRun != null }
+                holder.onEvent(EntryUiEvent.SendMessageClicked)
+                awaitState(holder) { it.sessionList?.openedSession?.isSending == false }
+                awaitState(holder) { it.sessionList?.openedSession?.latestRun != null }
 
-            recorder.assertOperationsRanOffThread(
-                eventThread,
-                "draft.write",
-                "selection.read",
-                "uncertainty.add",
-                "recovery.save",
-            )
-        } finally {
-            holder.close()
-        }
-    }
-
-    @Test
-    fun connection_removal_never_touches_storage_on_the_event_thread() {
-        val holder = storageBoundaryHolder()
-        try {
-            connect(holder, gateway)
-            recorder.reset()
-
-            holder.onEvent(EntryUiEvent.RemoveGatewayConnectionClicked)
-            holder.onEvent(EntryUiEvent.ConfirmRemoveGatewayConnectionClicked)
-            awaitState(holder) { !it.isGatewayConnectionConfigured && it.sessionList == null }
-            assertTrue(selectionStore.cleared.await(ASYNC_TEST_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
-
-            recorder.assertOperationsRanOffThread(
-                eventThread,
-                "repository.load",
-                "repository.clear",
-                "uncertainty.clearEndpoint",
-                "draft.clearEndpoint",
-                "selection.clearEndpoint",
-            )
-            recorder.assertOperationsNeverRan("notificationSettings.load", "notificationSettings.save")
-        } finally {
-            holder.close()
-        }
-    }
-
-    @Test
-    fun close_persists_a_pending_submission_off_the_event_thread() {
-        val blockedGateway =
-            FakeGateway(listOf(session)).apply {
-                enqueueRun(activeRun())
-                blockRunCreation = true
+                recorder.assertOperationsRanOffThread(
+                    eventThread,
+                    "draft.write",
+                    "selection.read",
+                    "uncertainty.add",
+                    "recovery.save",
+                )
+            } finally {
+                holder.close()
             }
-        val holder = storageBoundaryHolder(blockedGateway)
-        try {
-            open(holder, blockedGateway, session.id)
-            holder.onEvent(EntryUiEvent.ComposerTextChanged("Run once"))
-            holder.onEvent(EntryUiEvent.SendMessageClicked)
-            assertTrue(blockedGateway.runStarted.await(ASYNC_TEST_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
-            recorder.reset()
-
-            holder.close()
-            recorder.assertNoCallOn(eventThread)
-            assertTrue(uncertaintyStore.awaitAdds())
-            recorder.assertOperationsRanOffThread(eventThread, "uncertainty.add")
-        } finally {
-            blockedGateway.releaseRun.countDown()
         }
-    }
 
     @Test
-    fun connection_removal_writes_the_pending_marker_before_it_purges() {
-        val blockedGateway =
-            FakeGateway(listOf(session)).apply {
-                enqueueRun(activeRun())
-                blockRunCreation = true
+    fun connection_removal_never_touches_storage_on_the_event_thread() =
+        runBlocking {
+            val holder = storageBoundaryHolder()
+            try {
+                connect(holder, gateway)
+                recorder.reset()
+
+                holder.onEvent(EntryUiEvent.RemoveGatewayConnectionClicked)
+                holder.onEvent(EntryUiEvent.ConfirmRemoveGatewayConnectionClicked)
+                awaitState(holder) { !it.isGatewayConnectionConfigured && it.sessionList == null }
+                withTimeout(ASYNC_TEST_TIMEOUT_MILLIS) { selectionStore.cleared.await() }
+
+                recorder.assertOperationsRanOffThread(
+                    eventThread,
+                    "repository.load",
+                    "repository.clear",
+                    "uncertainty.clearEndpoint",
+                    "draft.clearEndpoint",
+                    "selection.clearEndpoint",
+                )
+                recorder.assertOperationsNeverRan("notificationSettings.load", "notificationSettings.save")
+            } finally {
+                holder.close()
             }
-        val holder = storageBoundaryHolder(blockedGateway)
-        try {
-            open(holder, blockedGateway, session.id)
-            holder.onEvent(EntryUiEvent.ComposerTextChanged("Run once"))
-            holder.onEvent(EntryUiEvent.SendMessageClicked)
-            assertTrue(blockedGateway.runStarted.await(ASYNC_TEST_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
-            recorder.reset()
-
-            holder.onEvent(EntryUiEvent.RemoveGatewayConnectionClicked)
-            holder.onEvent(EntryUiEvent.ConfirmRemoveGatewayConnectionClicked)
-            assertTrue(selectionStore.cleared.await(ASYNC_TEST_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS))
-
-            recorder.assertRanInOrder("uncertainty.add", "repository.clear", "uncertainty.clearEndpoint")
-        } finally {
-            blockedGateway.releaseRun.countDown()
-            holder.close()
         }
-    }
 
     @Test
-    fun model_picker_selection_never_touches_storage_on_the_event_thread() {
-        val holder = storageBoundaryHolder()
-        try {
-            connect(holder, gateway)
-            recorder.reset()
+    fun close_persists_a_pending_submission_off_the_event_thread() =
+        runBlocking {
+            val blockedGateway =
+                FakeGateway(listOf(session)).apply {
+                    enqueueRun(activeRun())
+                    blockRunCreation = true
+                }
+            val holder = storageBoundaryHolder(blockedGateway)
+            try {
+                open(holder, blockedGateway, session.id)
+                holder.onEvent(EntryUiEvent.ComposerTextChanged("Run once"))
+                holder.onEvent(EntryUiEvent.SendMessageClicked)
+                withTimeout(ASYNC_TEST_TIMEOUT_MILLIS) { blockedGateway.runStarted.await() }
+                recorder.reset()
 
-            holder.onEvent(EntryUiEvent.ModelPickerClicked)
-            awaitState(holder) { it.sessionList?.modelPicker?.isPickerOpen == true }
-            holder.onEvent(EntryUiEvent.ModelRowClicked("alpha"))
-            awaitState(holder) { it.sessionList?.modelPicker?.selection?.model == "alpha" }
-
-            recorder.assertOperationsRanOffThread(eventThread, "selection.read", "selection.write")
-        } finally {
-            holder.close()
+                holder.close()
+                recorder.assertNoCallOn(eventThread)
+                withTimeout(ASYNC_TEST_TIMEOUT_MILLIS) { uncertaintyStore.awaitAdds() }
+                recorder.assertOperationsRanOffThread(eventThread, "uncertainty.add")
+            } finally {
+                blockedGateway.releaseRun.complete(Unit)
+            }
         }
-    }
+
+    @Test
+    fun connection_removal_writes_the_pending_marker_before_it_purges() =
+        runBlocking {
+            val blockedGateway =
+                FakeGateway(listOf(session)).apply {
+                    enqueueRun(activeRun())
+                    blockRunCreation = true
+                }
+            val holder = storageBoundaryHolder(blockedGateway)
+            try {
+                open(holder, blockedGateway, session.id)
+                holder.onEvent(EntryUiEvent.ComposerTextChanged("Run once"))
+                holder.onEvent(EntryUiEvent.SendMessageClicked)
+                withTimeout(ASYNC_TEST_TIMEOUT_MILLIS) { blockedGateway.runStarted.await() }
+                recorder.reset()
+
+                holder.onEvent(EntryUiEvent.RemoveGatewayConnectionClicked)
+                holder.onEvent(EntryUiEvent.ConfirmRemoveGatewayConnectionClicked)
+                withTimeout(ASYNC_TEST_TIMEOUT_MILLIS) { selectionStore.cleared.await() }
+
+                recorder.assertRanInOrder("uncertainty.add", "repository.clear", "uncertainty.clearEndpoint")
+            } finally {
+                blockedGateway.releaseRun.complete(Unit)
+                holder.close()
+            }
+        }
+
+    @Test
+    fun model_picker_selection_never_touches_storage_on_the_event_thread() =
+        runBlocking {
+            val holder = storageBoundaryHolder()
+            try {
+                connect(holder, gateway)
+                recorder.reset()
+
+                holder.onEvent(EntryUiEvent.ModelPickerClicked)
+                awaitState(holder) { it.sessionList?.modelPicker?.isPickerOpen == true }
+                holder.onEvent(EntryUiEvent.ModelRowClicked("alpha"))
+                awaitState(holder) { it.sessionList?.modelPicker?.selection?.model == "alpha" }
+
+                recorder.assertOperationsRanOffThread(eventThread, "selection.read", "selection.write")
+            } finally {
+                holder.close()
+            }
+        }
 
     private fun storageBoundaryHolder(holderGateway: FakeGateway = gateway): EntryStateHolder =
         EntryStateHolder(
@@ -172,7 +180,7 @@ internal class MainThreadStorageBoundaryTest {
                 EntryStateHolderDependencies(
                     removeGatewayConnectionUseCase =
                         RemoveGatewayConnection(repository) { endpoint ->
-                            endpoint?.let(uncertaintyStore::clearEndpoint)
+                            endpoint?.let { value -> uncertaintyStore.clearEndpoint(value) }
                             endpoint?.let(draftStore::clearEndpoint)
                             endpoint?.let(selectionStore::clearEndpoint)
                         },
@@ -214,17 +222,6 @@ private class StorageCallRecorder {
         }
     }
 
-    fun assertOperationsRanOn(
-        thread: Thread,
-        vararg operations: String,
-    ) {
-        operations.forEach { operation ->
-            val matching = calls.filter { it.operation == operation }
-            assertFalse("$operation never ran", matching.isEmpty())
-            assertTrue("$operation no longer runs on ${thread.name}", matching.any { it.thread === thread })
-        }
-    }
-
     fun assertOperationsNeverRan(vararg operations: String) {
         operations.forEach { operation ->
             val matching = calls.filter { it.operation == operation }
@@ -245,15 +242,20 @@ private class StorageCallRecorder {
         )
     }
 
-    private data class StorageCall(val operation: String, val thread: Thread)
+    private data class StorageCall(
+        val operation: String,
+        val thread: Thread,
+    )
 }
 
-private class RecordingDraftStore(private val recorder: StorageCallRecorder) : SessionDraftStore {
-    private val drafts = mutableMapOf<SessionDraftKey, String>()
+private class RecordingDraftStore(
+    private val recorder: StorageCallRecorder,
+) : SessionDraftStore {
+    private val drafts = ConcurrentHashMap<SessionDraftKey, String>()
 
     override fun read(key: SessionDraftKey): String? {
         recorder.record("draft.read")
-        return synchronized(drafts) { drafts[key] }
+        return drafts[key]
     }
 
     override fun write(
@@ -261,23 +263,25 @@ private class RecordingDraftStore(private val recorder: StorageCallRecorder) : S
         text: String,
     ) {
         recorder.record("draft.write")
-        synchronized(drafts) { drafts[key] = text }
+        drafts[key] = text
     }
 
     override fun remove(key: SessionDraftKey) {
         recorder.record("draft.remove")
-        synchronized(drafts) { drafts.remove(key) }
+        drafts.remove(key)
     }
 
     override fun clearEndpoint(endpoint: String) {
         recorder.record("draft.clearEndpoint")
-        synchronized(drafts) { drafts.keys.removeAll { key -> key.endpoint == endpoint } }
+        drafts.keys.removeAll { key -> key.endpoint == endpoint }
     }
 }
 
-private class RecordingModelSelectionStore(private val recorder: StorageCallRecorder) : ModelSelectionStore {
+private class RecordingModelSelectionStore(
+    private val recorder: StorageCallRecorder,
+) : ModelSelectionStore {
     private var selection: ModelSelection? = null
-    val cleared = CountDownLatch(1)
+    val cleared = CompletableDeferred<Unit>()
 
     override fun read(endpoint: String): ModelSelection? {
         recorder.record("selection.read")
@@ -325,49 +329,55 @@ private class RecordingModelSelectionStore(private val recorder: StorageCallReco
     override fun clearEndpoint(endpoint: String) {
         recorder.record("selection.clearEndpoint")
         selection = null
-        cleared.countDown()
+        cleared.complete(Unit)
     }
 }
 
-private class RecordingUncertaintyStore(private val recorder: StorageCallRecorder) : RunSubmissionUncertaintyStore {
-    private val keys = mutableSetOf<PendingRunSubmissionKey>()
-    private val adds = CountDownLatch(SEND_CLAIM_AND_CLOSE_MARKER_ADDS)
+private class RecordingUncertaintyStore(
+    private val recorder: StorageCallRecorder,
+) : RunSubmissionUncertaintyStore {
+    private val keys = ConcurrentHashMap.newKeySet<PendingRunSubmissionKey>()
+    private val adds = Channel<Unit>(SEND_CLAIM_AND_CLOSE_MARKER_ADDS)
 
-    fun awaitAdds(): Boolean = adds.await(ASYNC_TEST_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)
+    suspend fun awaitAdds() {
+        repeat(SEND_CLAIM_AND_CLOSE_MARKER_ADDS) { adds.receive() }
+    }
 
-    override fun add(
+    override suspend fun add(
         key: PendingRunSubmissionKey,
         knownRunIds: Set<RunId>,
         attemptId: String?,
     ): Boolean {
         recorder.record("uncertainty.add")
-        synchronized(keys) { keys += key }
-        adds.countDown()
+        keys += key
+        adds.trySend(Unit)
         return true
     }
 
-    override fun remove(
+    override suspend fun remove(
         key: PendingRunSubmissionKey,
         attemptId: String?,
     ): Boolean {
         recorder.record("uncertainty.remove")
-        return synchronized(keys) { keys.remove(key) }
+        return keys.remove(key)
     }
 
     override fun contains(key: PendingRunSubmissionKey): Boolean {
         recorder.record("uncertainty.contains")
-        return synchronized(keys) { key in keys }
+        return key in keys
     }
 
-    override fun clearEndpoint(endpoint: String) {
+    override suspend fun clearEndpoint(endpoint: String) {
         recorder.record("uncertainty.clearEndpoint")
-        synchronized(keys) { keys.removeAll { key -> key.endpoint == endpoint } }
+        keys.removeAll { key -> key.endpoint == endpoint }
     }
 
     override fun snapshot(key: PendingRunSubmissionKey): RunSubmissionUncertaintySnapshot? = null
 }
 
-private class RecordingConnectionRepository(private val recorder: StorageCallRecorder) : GatewayConnectionRepository {
+private class RecordingConnectionRepository(
+    private val recorder: StorageCallRecorder,
+) : GatewayConnectionRepository {
     private var saved: GatewayConnection? = null
 
     override fun load(): GatewayConnection? {

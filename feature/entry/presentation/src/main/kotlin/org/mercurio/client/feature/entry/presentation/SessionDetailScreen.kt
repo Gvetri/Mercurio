@@ -9,9 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +21,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,8 +31,8 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.flow.filter
 import org.mercurio.client.feature.entry.domain.RunId
+import org.mercurio.client.feature.entry.domain.SessionId
 
 /**
  * The approved Chat composition: the 40 dp bar island, and one transcript island that holds the
@@ -50,25 +47,14 @@ internal fun SessionDetailContent(
 ) {
     val tokens = LocalHermesDesignTokens.current
     val state = detail.content
-    val listState = rememberLazyListState()
+    val transcriptScroll = rememberTranscriptScroll()
     var openTable by remember(state.session.id) { mutableStateOf<MarkdownBlock.Table?>(null) }
     BackHandler(enabled = openTable != null) { openTable = null }
     val items = rememberChatItems(state.messages, state.activeResponse)
     val messageActions = rememberMessageActions()
     val callbacks =
-        remember(detail, messageActions, state.session.id) {
-            ChatCallbacks(
-                actions = messageActions,
-                retryEnabled = detail.retryEnabled(chatCanSubmit(detail)),
-                onRetry = { runId: RunId -> onEvent(EntryUiEvent.RetryRunClicked(runId)) },
-                onTableExpand = { table -> openTable = table },
-                onEvent = onEvent,
-            )
-        }
-    val followNewest = rememberTranscriptFollow(listState)
-    LaunchedEffect(items) {
-        if (items.isNotEmpty() && followNewest) listState.pinNewestItemEnd(items.lastIndex)
-    }
+        rememberChatCallbacks(detail, messageActions, state.session.id, { table -> openTable = table }, onEvent)
+    PinNewestTranscriptItem(items = items, transcriptScroll = transcriptScroll)
     val table = openTable
     Column(
         modifier = modifier.fillMaxSize().padding(CHAT_ISLAND_GUTTER),
@@ -84,7 +70,7 @@ internal fun SessionDetailContent(
             ChatMainIsland(
                 detail = detail,
                 items = items,
-                listState = listState,
+                listState = transcriptScroll.listState,
                 callbacks = callbacks,
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
@@ -112,6 +98,39 @@ private fun rememberChatItems(
     remember(messages, activeResponse) {
         chatTranscriptItems(messages + listOfNotNull(activeResponse))
     }
+
+@Composable
+private fun rememberChatCallbacks(
+    detail: SessionDetailState,
+    messageActions: MessageActions,
+    sessionId: SessionId,
+    onTableExpand: (MarkdownBlock.Table) -> Unit,
+    onEvent: (EntryUiEvent) -> Unit,
+): ChatCallbacks =
+    remember(detail, messageActions, sessionId) {
+        ChatCallbacks(
+            actions = messageActions,
+            retryEnabled = detail.retryEnabled(chatCanSubmit(detail)),
+            onRetry = { runId: RunId -> onEvent(EntryUiEvent.RetryRunClicked(runId)) },
+            onTableExpand = onTableExpand,
+            onEvent = onEvent,
+        )
+    }
+
+@Composable
+private fun PinNewestTranscriptItem(
+    items: List<ChatTranscriptItem>,
+    transcriptScroll: TranscriptScroll,
+) {
+    LaunchedEffect(items) {
+        if (items.isEmpty()) return@LaunchedEffect
+        val newestIndex = items.lastIndex
+        repeat(PIN_ATTEMPTS) {
+            if (transcriptScroll.settleNewestItemPin(newestIndex)) return@LaunchedEffect
+            withFrameNanos { }
+        }
+    }
+}
 
 @Composable
 private fun ChatTopBar(
@@ -278,53 +297,6 @@ internal fun ChatEmptyState(
                 modifier = Modifier.padding(top = tokens.spacing.s),
             )
         }
-    }
-}
-
-/**
- * Whether the transcript follows its newest content. The follow stays on while the newest content
- * is on screen, turns off when a settled scroll leaves it out of view, and returns once the reader
- * settles back at the newest content.
- */
-@Composable
-internal fun rememberTranscriptFollow(
-    listState: LazyListState,
-    hiddenTail: Int = 0,
-): Boolean {
-    var follow by remember(listState) { mutableStateOf(true) }
-    LaunchedEffect(listState, hiddenTail) {
-        snapshotFlow { listState.isScrollInProgress }
-            .filter { inProgress -> !inProgress }
-            .collect {
-                val layoutInfo = listState.layoutInfo
-                if (layoutInfo.visibleItemsInfo.isNotEmpty()) {
-                    follow = layoutInfo.showsNewestContent(hiddenTail)
-                }
-            }
-    }
-    return follow
-}
-
-private fun LazyListLayoutInfo.showsNewestContent(hiddenTail: Int): Boolean {
-    val newestItem = visibleItemsInfo.lastOrNull()
-    val isNewest = newestItem != null && newestItem.index == totalItemsCount - 1
-    val newestIsOnScreen = isNewest && newestItem.offset < viewportEndOffset - hiddenTail
-    return totalItemsCount == 0 || newestIsOnScreen
-}
-
-private suspend fun LazyListState.pinNewestItemEnd(index: Int) {
-    repeat(PIN_ATTEMPTS) {
-        withFrameNanos { }
-        val info = layoutInfo
-        if (info.viewportEndOffset == 0) return@repeat
-        val item = info.visibleItemsInfo.firstOrNull { visible -> visible.index == index }
-        if (item == null) {
-            scrollToItem(index)
-            return@repeat
-        }
-        val distanceToEnd = item.offset + item.size - info.viewportEndOffset
-        if (distanceToEnd <= 0) return
-        scrollToItem(index, item.offset + distanceToEnd)
     }
 }
 

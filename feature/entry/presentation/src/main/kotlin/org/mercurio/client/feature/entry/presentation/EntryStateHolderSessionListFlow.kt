@@ -16,8 +16,8 @@ import org.mercurio.client.feature.entry.domain.SessionListRequest
 internal fun EntryStateHolder.refreshSessions() {
     val gateway = sessionGateway ?: return
     val job =
-        synchronized(sessionRequestLock) {
-            val sessionList = mutableUiState.value.sessionList ?: return@synchronized null
+        run {
+            val sessionList = mutableUiState.value.sessionList ?: return@run null
             if (sessionList.openedSession != null) {
                 refreshOpenedSession(gateway)
             } else {
@@ -30,8 +30,8 @@ internal fun EntryStateHolder.refreshSessions() {
 internal fun EntryStateHolder.refreshSessionList() {
     val gateway = sessionGateway ?: return
     val job =
-        synchronized(sessionRequestLock) {
-            val sessionList = mutableUiState.value.sessionList ?: return@synchronized null
+        run {
+            val sessionList = mutableUiState.value.sessionList ?: return@run null
             startFirstPageListLoad(gateway, sessionList)
         }
     job?.start()
@@ -53,6 +53,18 @@ internal fun EntryStateHolder.startFirstPageListLoad(
         )
     }
 
+/**
+ * Begins the first-page session-list load and applies its visible begin state directly.
+ *
+ * Most callers are synchronous session-list event paths (`RefreshSessionsClicked`,
+ * `RefreshSessionListClicked`, foreground resume) or pin/delete refreshes that already run
+ * inside state-change commands. The initial load does not use this function:
+ * `loadInitialSessions` routes its begin state through the consumer instead. The inbound
+ * link open-failure path (`showUnknownInboundLink` via `showLinkedSessionOpenFailure`) also
+ * reaches `refreshSessionList`, from `applyStateChange`, so every caller applies its begin
+ * state on the lane. The load's asynchronous result is applied on the consumer via
+ * `updateCurrentSessionRequest`.
+ */
 internal fun EntryStateHolder.createFirstPageLoadJob(
     gateway: SessionGatewayPort,
     query: String,
@@ -60,32 +72,18 @@ internal fun EntryStateHolder.createFirstPageLoadJob(
     isSearching: Boolean,
     preserveSessions: Boolean,
 ): Job? =
-    synchronized(sessionRequestLock) {
-        val current = mutableUiState.value.sessionList ?: return@synchronized null
+    run {
+        val current = mutableUiState.value.sessionList ?: return@run null
         val requestGeneration = beginSessionRequest()
         val request = SessionRequestContext(requestGeneration, query, offset = null)
         mutableUiState.value =
             mutableUiState.value.copy(
                 sessionList =
-                    current.copy(
-                        sessions = if (preserveSessions) current.sessions else emptyList(),
-                        isLoading = !isRefreshing,
+                    beginFirstPageLoad(
+                        current = current,
                         isRefreshing = isRefreshing,
                         isSearching = isSearching,
-                        isLoadingMore = false,
-                        isStale = if (preserveSessions) current.isStale else false,
-                        isCached = if (preserveSessions) current.isCached else false,
-                        isUnavailable = false,
-                        errorCategory = null,
-                        nextOffset = if (preserveSessions) current.nextOffset else null,
-                        sessionMutations =
-                            restoreUnresolvedSessionMutations(
-                                if (preserveSessions) {
-                                    unsentRenameDrafts(current.sessionMutations)
-                                } else {
-                                    emptyMap()
-                                },
-                            ),
+                        preserveSessions = preserveSessions,
                     ),
             )
         createSessionJob {
@@ -93,7 +91,30 @@ internal fun EntryStateHolder.createFirstPageLoadJob(
         }
     }
 
-internal fun EntryStateHolder.loadFirstPage(
+private fun EntryStateHolder.beginFirstPageLoad(
+    current: SessionListUiState,
+    isRefreshing: Boolean,
+    isSearching: Boolean,
+    preserveSessions: Boolean,
+): SessionListUiState =
+    current.copy(
+        sessions = if (preserveSessions) current.sessions else emptyList(),
+        isLoading = !isRefreshing,
+        isRefreshing = isRefreshing,
+        isSearching = isSearching,
+        isLoadingMore = false,
+        isStale = if (preserveSessions) current.isStale else false,
+        isCached = if (preserveSessions) current.isCached else false,
+        isUnavailable = false,
+        errorCategory = null,
+        nextOffset = if (preserveSessions) current.nextOffset else null,
+        sessionMutations =
+            restoreUnresolvedSessionMutations(
+                if (preserveSessions) unsentRenameDrafts(current.sessionMutations) else emptyMap(),
+            ),
+    )
+
+internal suspend fun EntryStateHolder.loadFirstPage(
     gateway: SessionGatewayPort,
     request: SessionRequestContext,
     preserveSessions: Boolean,
@@ -150,26 +171,23 @@ internal fun EntryStateHolder.sessionListRequest(offset: Int?): SessionListReque
         offset = offset ?: 0,
     )
 
-internal fun EntryStateHolder.beginSessionRequest(): Long {
-    return synchronized(sessionRequestLock) {
+internal fun EntryStateHolder.beginSessionRequest(): Long =
+    run {
         sessionRequestGeneration += 1
         sessionJob?.cancel()
         sessionRequestGeneration
     }
-}
 
 internal fun EntryStateHolder.createSessionJob(block: suspend CoroutineScope.() -> Unit): Job =
-    synchronized(sessionRequestLock) {
-        scope.launch(start = CoroutineStart.LAZY, block = block).also { sessionJob = it }
-    }
+    scope.launch(start = CoroutineStart.LAZY, block = block).also { sessionJob = it }
 
-internal fun EntryStateHolder.updateCurrentSessionRequest(
+internal suspend fun EntryStateHolder.updateCurrentSessionRequest(
     requestGeneration: Long,
     offset: Int? = null,
     transform: (SessionListUiState) -> SessionListUiState,
 ): Boolean =
-    synchronized(sessionRequestLock) {
-        val current = mutableUiState.value.sessionList ?: return@synchronized false
+    applyStateChange {
+        val current = mutableUiState.value.sessionList ?: return@applyStateChange false
         val offsetIsStale = offset != null && current.nextOffset != offset
         if (requestGeneration != sessionRequestGeneration || offsetIsStale) {
             false
@@ -179,7 +197,7 @@ internal fun EntryStateHolder.updateCurrentSessionRequest(
         }
     }
 
-internal fun EntryStateHolder.showSessionListFailure(
+internal suspend fun EntryStateHolder.showSessionListFailure(
     requestGeneration: Long,
     offset: Int?,
     preserveSessions: Boolean,

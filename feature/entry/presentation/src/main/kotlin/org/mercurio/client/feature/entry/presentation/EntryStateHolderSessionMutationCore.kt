@@ -77,19 +77,16 @@ internal fun EntryStateHolder.createMutationJob(
             try {
                 block()
             } finally {
-                synchronized(sessionRequestLock) {
-                    if (mutationJobs[request.sessionId] === job) {
-                        mutationJobs.remove(request.sessionId)
-                    }
-                    if (mutationOwners[request.sessionId]?.attemptId == request.attemptId) {
-                        mutationOwners.remove(request.sessionId)
-                    }
+                if (mutationJobs[request.sessionId] === job) {
+                    mutationJobs.remove(request.sessionId)
+                }
+                if (mutationOwners[request.sessionId]?.attemptId == request.attemptId) {
+                    mutationOwners.remove(request.sessionId)
                 }
             }
         }
-    synchronized(sessionRequestLock) {
-        mutationJobs[request.sessionId] = job
-    }
+    mutationJobs[request.sessionId] = job
+
     return job
 }
 
@@ -103,12 +100,15 @@ internal fun EntryStateHolder.createRunJob(
             try {
                 block()
             } finally {
-                synchronized(sessionRequestLock) {
-                    if (runJobs[sessionId] === job) {
-                        runJobs.remove(sessionId)
-                        val current = mutableUiState.value.sessionList
-                        val opened = current?.openedSession?.takeIf { it.session.id == sessionId }
-                        if (current != null && opened?.isSending == true) {
+                if (runJobs[sessionId] === job) {
+                    runJobs.remove(sessionId)
+                    submitStateChange {
+                        if (runJobs[sessionId] != null) return@submitStateChange
+                        val current = mutableUiState.value.sessionList ?: return@submitStateChange
+                        val opened =
+                            current.openedSession?.takeIf { it.session.id == sessionId }
+                                ?: return@submitStateChange
+                        if (opened.isSending) {
                             mutableUiState.value =
                                 mutableUiState.value.copy(
                                     sessionList = current.copy(openedSession = opened.copy(isSending = false)),
@@ -118,20 +118,20 @@ internal fun EntryStateHolder.createRunJob(
                 }
             }
         }
-    synchronized(sessionRequestLock) {
-        runJobs[sessionId] = job
-    }
+    runJobs[sessionId] = job
+
     return job
 }
 
-internal fun EntryStateHolder.applyConfirmedSession(
+internal suspend fun EntryStateHolder.applyConfirmedSession(
     session: Session,
     request: SessionMutationRequest,
 ) {
-    synchronized(sessionRequestLock) {
-        if (!isCurrentSessionMutation(request)) return
+    applyStateChange {
+        if (!isCurrentSessionMutation(request)) return@applyStateChange
         val current =
-            mutableUiState.value.sessionList?.takeIf { it.sessionForMutation(session.id) != null } ?: return
+            mutableUiState.value.sessionList?.takeIf { it.sessionForMutation(session.id) != null }
+                ?: return@applyStateChange
         val updated = session.toSessionItemUiState()
         mutableUiState.value =
             mutableUiState.value.copy(
@@ -157,6 +157,5 @@ internal fun EntryStateHolder.mutationMapAfter(
     sessionId: SessionId,
     mutation: SessionMutationUiState,
     mutations: Map<SessionId, SessionMutationUiState>,
-): Map<SessionId, SessionMutationUiState> {
-    return if (mutation.hasNoPendingWork()) mutations - sessionId else mutations + (sessionId to mutation)
-}
+): Map<SessionId, SessionMutationUiState> =
+    if (mutation.hasNoPendingWork()) mutations - sessionId else mutations + (sessionId to mutation)

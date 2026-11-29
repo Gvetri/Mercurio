@@ -12,56 +12,60 @@ import org.mercurio.client.feature.entry.domain.SessionGatewayPort
 import org.mercurio.client.feature.entry.domain.SessionHistory
 import org.mercurio.client.feature.entry.domain.SessionId
 
-internal fun EntryStateHolder.showOpenedSessionFailure(requestGeneration: Long) {
-    updateCurrentSessionRequest(requestGeneration) { current ->
-        current.openedSession?.let { openedSession ->
-            val cachedMessages =
-                openedSession.messages.ifEmpty { cachedTranscriptUiMessages(openedSession.session.id) }
-            current.copy(
-                openedSession =
-                    openedSession.copy(
-                        isRefreshing = false,
-                        isStale = true,
-                        isCached =
-                            openedSession.isCached ||
-                                (openedSession.messages.isEmpty() && cachedMessages.isNotEmpty()),
-                        messages = cachedMessages,
-                        errorCategory = SessionHistoryErrorCategory.GATEWAY_REQUEST_FAILED,
-                    ),
-            )
-        } ?: current
-    }
+internal fun EntryStateHolder.openSession(sessionId: SessionId) {
+    startSessionOpen(sessionId, linked = false)
 }
 
-internal fun EntryStateHolder.openSession(sessionId: SessionId) {
-    val gateway = sessionGateway ?: return
+internal fun EntryStateHolder.startSessionOpen(
+    sessionId: SessionId,
+    linked: Boolean,
+): Boolean {
+    val gateway = sessionGateway ?: return false
     val job =
-        synchronized(sessionRequestLock) {
+        run {
             val state = mutableUiState.value
-            val sessionList = state.sessionList ?: return@synchronized null
-            val sessionCanOpen = sessionList.sessions.any { it.id == sessionId }
-            val mutationPending = sessionList.sessionMutations[sessionId]?.pendingAction != null
-            if (sessionList.blocksSessionOpen() || !sessionCanOpen || mutationPending) {
-                return@synchronized null
+            val sessionList = state.sessionList
+            if (sessionList == null || !sessionList.allowsSessionOpen(sessionId, linked)) {
+                return@run null
             }
+            val interrupted = sessionList.interruptsListRequest()
+            inboundLinkListRequestInterrupted = linked && (interrupted || sessionList.isStale)
             val replacedSessionId = sessionList.openedSession?.session?.id?.takeIf { it != sessionId }
             val request =
-                SessionRequestContext(beginSessionRequest(), sessionList.searchQuery, offset = null)
+                SessionRequestContext(
+                    generation = beginSessionRequest(),
+                    query = sessionList.searchQuery,
+                    offset = null,
+                    linked = linked,
+                )
             val requestConnectionGeneration = connectionGeneration
             mutableUiState.value =
                 state.copy(
+                    inboundLinkNotice = null,
                     sessionList =
                         sessionList.copy(
                             openingSessionId = sessionId,
+                            isLoading = false,
+                            isRefreshing = false,
+                            isSearching = false,
+                            isLoadingMore = false,
+                            isStale = sessionList.isStale || (linked && interrupted),
                             errorCategory = null,
                             creationErrorCategory = null,
                         ),
                 )
             createSessionJob {
-                openSessionJob(gateway, request, requestConnectionGeneration, sessionId, replacedSessionId)
+                openSessionJob(
+                    gateway = gateway,
+                    request = request,
+                    requestConnectionGeneration = requestConnectionGeneration,
+                    sessionId = sessionId,
+                    replacedSessionId = replacedSessionId,
+                )
             }
-        } ?: return
-    job.start()
+        }
+    job?.start()
+    return job != null
 }
 
 internal suspend fun EntryStateHolder.openSessionJob(
@@ -102,9 +106,22 @@ internal suspend fun EntryStateHolder.openSessionJob(
     } catch (error: CancellationException) {
         throw error
     } catch (_: GatewayException) {
-        showSessionOpenFailure(request.generation, sessionId, openedSessionBeforeAttempt)
+        showOpenFailure(request.generation, sessionId, openedSessionBeforeAttempt, request.linked)
     } catch (_: Exception) {
-        showSessionOpenFailure(request.generation, sessionId, openedSessionBeforeAttempt)
+        showOpenFailure(request.generation, sessionId, openedSessionBeforeAttempt, request.linked)
+    }
+}
+
+private suspend fun EntryStateHolder.showOpenFailure(
+    requestGeneration: Long,
+    sessionId: SessionId,
+    openedSessionToRestore: OpenSessionUiState?,
+    linked: Boolean,
+) {
+    if (linked) {
+        showLinkedSessionOpenFailure(requestGeneration)
+    } else {
+        showSessionOpenFailure(requestGeneration, sessionId, openedSessionToRestore)
     }
 }
 
@@ -113,30 +130,25 @@ internal fun EntryStateHolder.applyOpenedSessionResult(
     openedSession: OpenedSession,
     sessionId: SessionId,
 ): SessionListUiState {
-    val authoritativeSession = openedSession.session.toSessionItemUiState()
     val knownRuns = rememberSessionRuns(sessionId, openedSession)
     val latestObservation = latestObservationState(sessionId, knownRuns)
     val recoveryLoadBlocksSession =
         recoveryLoadPending ||
             recoveryLoadFailed ||
             sessionId in connectionRecoverySessionCounts ||
-            sessionId in recoverySessionCounts
+            recoverySessionCounts.containsKey(sessionId)
     return current.copy(
         sessions =
-            current.sessions
-                .map { item ->
-                    if (item.id == sessionId) authoritativeSession else item
-                }
-                .orderedSessions(),
+            current.sessions.mergeAuthoritative(openedSession.session),
         sessionMutations = retainSessionMutation(current.sessionMutations, sessionId),
         openingSessionId = null,
-        isStale = false,
+        isStale = inboundLinkListRequestInterrupted,
         isUnavailable = false,
         openedSession =
             openedSession.toOpenSessionUiState(
                 OpenSessionOverlay(
                     messages = toMessageUiStates(openedSession.history),
-                    composerText = restoredSessionDraft(sessionId),
+                    composerText = sessionDraftForOpenedSession(sessionId),
                     sendErrorCategory = sendErrorCategoryFor(sessionId),
                     hasUnresolvedSubmission =
                         hasUnresolvedSubmission(sessionId) || recoveryLoadBlocksSession,
@@ -161,29 +173,26 @@ internal fun EntryStateHolder.applyOpenedSessionMetadata(
     session: Session,
     sessionId: SessionId,
 ): SessionListUiState {
-    val authoritativeSession = session.toSessionItemUiState()
     val knownRuns = sessionRuns[sessionId].orEmpty()
     val latestObservation = latestObservationState(sessionId, knownRuns)
     val recoveryLoadBlocksSession =
         recoveryLoadPending ||
             recoveryLoadFailed ||
             sessionId in connectionRecoverySessionCounts ||
-            sessionId in recoverySessionCounts
+            recoverySessionCounts.containsKey(sessionId)
     val sessionWithoutHistory =
         OpenedSession(session = session, history = SessionHistory(sessionId, emptyList()))
     return current.copy(
         sessions =
-            current.sessions
-                .map { item -> if (item.id == sessionId) authoritativeSession else item }
-                .orderedSessions(),
+            current.sessions.mergeAuthoritative(session),
         sessionMutations = retainSessionMutation(current.sessionMutations, sessionId),
-        isStale = false,
+        isStale = inboundLinkListRequestInterrupted,
         isUnavailable = false,
         openedSession =
             sessionWithoutHistory.toOpenSessionUiState(
                 OpenSessionOverlay(
                     messages = emptyList(),
-                    composerText = restoredSessionDraft(sessionId),
+                    composerText = sessionDraftForOpenedSession(sessionId),
                     sendErrorCategory = sendErrorCategoryFor(sessionId),
                     hasUnresolvedSubmission = hasUnresolvedSubmission(sessionId) || recoveryLoadBlocksSession,
                     isSending = runJobs.containsKey(sessionId),
@@ -203,7 +212,7 @@ internal suspend fun EntryStateHolder.applyOpenedSessionOutcome(
 ) {
     replacedSessionId?.let { releasedSessionId ->
         val released =
-            synchronized(sessionRequestLock) { releaseRunObservation(releasedSessionId) }
+            run { releaseRunObservation(releasedSessionId) }
         released.job?.cancel()
         released.observation?.close()
     }
@@ -215,7 +224,7 @@ internal suspend fun EntryStateHolder.applyOpenedSessionOutcome(
     )
 }
 
-internal fun EntryStateHolder.showSessionOpenFailure(
+internal suspend fun EntryStateHolder.showSessionOpenFailure(
     requestGeneration: Long,
     sessionId: SessionId,
     openedSessionToRestore: OpenSessionUiState?,
@@ -248,69 +257,46 @@ internal data class RunObservationRelease(
 internal fun EntryStateHolder.returnToSessionList() {
     var observationToClose: RunEventObservation? = null
     var observationJobToCancel: Job? = null
-    synchronized(sessionRequestLock) {
-        val current = mutableUiState.value.sessionList ?: return
-        if (current.createSession != null) {
-            if (!current.createSession.isSubmitting) {
-                mutableUiState.value =
-                    mutableUiState.value.copy(
-                        sessionList =
-                            current.copy(
-                                createSession = null,
-                                errorCategory = null,
-                                creationErrorCategory = null,
-                            ),
-                    )
-            }
-            return
+    val current = mutableUiState.value.sessionList ?: return
+    if (current.createSession != null) {
+        if (!current.createSession.isSubmitting) {
+            mutableUiState.value =
+                mutableUiState.value.copy(
+                    sessionList =
+                        current.copy(
+                            createSession = null,
+                            errorCategory = null,
+                            creationErrorCategory = null,
+                        ),
+                )
         }
-        current.openedSession?.session?.id?.let { sessionId ->
-            val released = releaseRunObservation(sessionId)
-            observationJobToCancel = released.job
-            observationToClose = released.observation
-        }
-        beginSessionRequest()
-        val retainedSession =
-            current.openedSession?.session?.takeIf { session ->
-                current.sessionMutations.containsKey(session.id) && current.sessions.none { it.id == session.id }
-            }
-        mutableUiState.value =
-            mutableUiState.value.copy(
-                sessionList =
-                    current.copy(
-                        sessions =
-                            retainedSession?.let { mergeSessions(current.sessions, listOf(it)) }
-                                ?: current.sessions,
-                        openedSession = null,
-                        openingSessionId = null,
-                        errorCategory = null,
-                        creationErrorCategory = null,
-                    ),
-            )
+        return
     }
+    current.openedSession?.session?.id?.let { sessionId ->
+        val released = releaseRunObservation(sessionId)
+        observationJobToCancel = released.job
+        observationToClose = released.observation
+    }
+    beginSessionRequest()
+    val retainedSession =
+        current.openedSession?.session?.takeIf { session ->
+            current.sessionMutations.containsKey(session.id) && current.sessions.none { it.id == session.id }
+        }
+    mutableUiState.value =
+        mutableUiState.value.copy(
+            inboundLinkNotice = null,
+            sessionList =
+                current.copy(
+                    sessions =
+                        retainedSession?.let { mergeSessions(current.sessions, listOf(it)) }
+                            ?: current.sessions,
+                    openedSession = null,
+                    openingSessionId = null,
+                    errorCategory = null,
+                    creationErrorCategory = null,
+                ),
+        )
+
     observationJobToCancel?.cancel()
     observationToClose?.close()
-}
-
-internal fun EntryStateHolder.updateComposerText(value: String) {
-    synchronized(sessionRequestLock) {
-        val current = mutableUiState.value.sessionList ?: return
-        val opened = current.openedSession ?: return
-        sessionDrafts[opened.session.id] = value
-        sessionDraftRevisions[opened.session.id] =
-            sessionDraftRevisions[opened.session.id]?.plus(1) ?: 1L
-        sessionDraftStore.write(sessionDraftKey(opened.session.id), value)
-        sessionSendErrors.remove(opened.session.id)
-        mutableUiState.value =
-            mutableUiState.value.copy(
-                sessionList =
-                    current.copy(
-                        openedSession =
-                            opened.copy(
-                                composerText = value,
-                                sendErrorCategory = sendErrorCategoryFor(opened.session.id),
-                            ),
-                    ),
-            )
-    }
 }

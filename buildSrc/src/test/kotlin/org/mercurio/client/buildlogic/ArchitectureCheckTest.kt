@@ -91,6 +91,11 @@ class ArchitectureCheckTest {
     }
 
     @Test
+    fun state_holder_sources_carry_no_monitor_lock() {
+        assertNoMonitorLocks(scopeOf(presentationSourceRoot))
+    }
+
+    @Test
     fun accepts_the_declared_inward_dependency_direction() {
         withFixtureScope(layerFixture()) { scope ->
             assertRuleAccepts(layerBoundaryRule) { assertLayerBoundaries(scope) }
@@ -414,6 +419,34 @@ class ArchitectureCheckTest {
     }
 
     @Test
+    fun rejects_a_public_mutable_property_on_a_state_holder_object() {
+        val violation =
+            fixturePath("presentation", "EntryStateHolder.kt") to
+                """
+                package org.mercurio.client.feature.entry.presentation
+
+                import kotlinx.coroutines.flow.MutableStateFlow
+                import kotlinx.coroutines.flow.StateFlow
+                import kotlinx.coroutines.flow.asStateFlow
+
+                internal object FixtureStateHolder {
+                    var requestPermission: (() -> Unit)? = null
+
+                    internal val mutableUiState = MutableStateFlow(EntryUiState(title = "fixture"))
+                    val uiState: StateFlow<EntryUiState> = mutableUiState.asStateFlow()
+
+                    fun onEvent(event: EntryUiEvent) {
+                        mutableUiState.value = mutableUiState.value.copy(title = event.toString())
+                    }
+                }
+                """
+
+        withFixtureScope(presentationFixture(violation)) { scope ->
+            assertRuleRejects(stateWriterRule, "requestPermission") { assertOneStateWriter(scope) }
+        }
+    }
+
+    @Test
     fun rejects_a_state_write_outside_the_state_holder_files() {
         val violation =
             fixturePath("presentation", "EntryScreen.kt") to
@@ -504,6 +537,33 @@ class ArchitectureCheckTest {
     @Test
     fun accepts_the_state_writes_of_the_state_holder() {
         withFixtureScope(presentationFixture()) { scope ->
+            assertRuleAccepts(stateWriterRule) { assertOneStateWriter(scope) }
+        }
+    }
+
+    @Test
+    fun accepts_a_comparison_of_the_state_flow_outside_the_state_holder_files() {
+        val accepted =
+            fixturePath("presentation", "EntryScreen.kt") to
+                """
+                package org.mercurio.client.feature.entry.presentation
+
+                import androidx.compose.runtime.Composable
+
+                @Composable
+                internal fun EntryScreen(
+                    state: EntryUiState,
+                    onEvent: (EntryUiEvent) -> Unit,
+                ): Boolean = mutableUiState.value == state
+
+                @Composable
+                internal fun EntryScreenDiffers(
+                    state: EntryUiState,
+                    onEvent: (EntryUiEvent) -> Unit,
+                ): Boolean = mutableUiState.value !== state
+                """
+
+        withFixtureScope(presentationFixture(accepted)) { scope ->
             assertRuleAccepts(stateWriterRule) { assertOneStateWriter(scope) }
         }
     }
@@ -605,6 +665,50 @@ class ArchitectureCheckTest {
     fun accepts_a_state_holder_with_one_event_entry() {
         withFixtureScope(presentationFixture()) { scope ->
             assertRuleAccepts(eventEntryRule) { assertOneEventEntry(scope) }
+        }
+    }
+
+    @Test
+    fun rejects_a_monitor_lock_in_a_state_holder_source() {
+        val violation =
+            fixturePath("presentation", "EntryStateHolderLocked.kt") to
+                """
+                package org.mercurio.client.feature.entry.presentation
+
+                internal class FixtureLocked {
+                    private val lock = Any()
+
+                    fun read(): String = synchronized(lock) { "value" }
+                }
+                """
+
+        withFixtureScope(presentationFixture(violation)) { scope ->
+            assertRuleRejects(monitorLockRule, "synchronized") { assertNoMonitorLocks(scope) }
+        }
+    }
+
+    @Test
+    fun rejects_a_synchronized_annotation_in_a_state_holder_source() {
+        val violation =
+            fixturePath("presentation", "EntryStateHolderLocked.kt") to
+                """
+                package org.mercurio.client.feature.entry.presentation
+
+                internal class FixtureLocked {
+                    @Synchronized
+                    fun read(): String = "value"
+                }
+                """
+
+        withFixtureScope(presentationFixture(violation)) { scope ->
+            assertRuleRejects(monitorLockRule, "Synchronized") { assertNoMonitorLocks(scope) }
+        }
+    }
+
+    @Test
+    fun accepts_a_state_holder_source_without_a_monitor_lock() {
+        withFixtureScope(presentationFixture()) { scope ->
+            assertRuleAccepts(monitorLockRule) { assertNoMonitorLocks(scope) }
         }
     }
 
@@ -762,7 +866,7 @@ class ArchitectureCheckTest {
         val writePatterns = stateFlows.flatMap(::stateWritePatternsOf)
 
         val exposedWriters =
-            scope.classes()
+            scope.classesAndObjects()
                 .filter { declaration -> declaration.name.endsWith(stateHolderTypeSuffix) }
                 .flatMap { declaration ->
                     declaration.properties()
@@ -842,12 +946,34 @@ class ArchitectureCheckTest {
         }
     }
 
+    private fun assertNoMonitorLocks(scope: KoScope) {
+        val holderFiles = scope.files.filter { file -> file.name.startsWith(stateHolderFilePrefix) }
+        require(holderFiles.isNotEmpty()) {
+            "$monitorLockRule failed. The declared scope resolved to no state-holder source."
+        }
+
+        val violations =
+            holderFiles.flatMap { file ->
+                file.text.lines().mapIndexedNotNull { index, line ->
+                    if (monitorLockPattern.containsMatchIn(line)) {
+                        "${file.path}:${index + 1}: a monitor lock in a state-holder source: $line"
+                    } else {
+                        null
+                    }
+                }
+            }
+
+        require(violations.isEmpty()) {
+            "$monitorLockRule failed. $monitorLockGuidance\n${violations.joinToString("\n")}"
+        }
+    }
+
     private fun KoParameterDeclaration.takesLayerHandle(portNames: Set<String>): Boolean =
         type.name.let { name -> name.endsWith(stateHolderTypeSuffix) || name in portNames }
 
     private fun stateWritePatternsOf(flow: String): List<Regex> =
         listOf(
-            Regex("""\b${Regex.escape(flow)}\s*\.\s*value\s*[-+]?="""),
+            Regex("""\b${Regex.escape(flow)}\s*\.\s*value\s*[-+]?=(?!=)"""),
             Regex("""\b${Regex.escape(flow)}\s*\.\s*update\s*[({]"""),
             Regex("""\b${Regex.escape(flow)}\s*\.\s*(?:getAndSet|compareAndSet)\b"""),
         )
@@ -1092,6 +1218,7 @@ class ArchitectureCheckTest {
         const val stateWriterRule = "udf/one-state-writer"
         const val immutableStateRule = "udf/immutable-state-types"
         const val eventEntryRule = "udf/one-event-entry"
+        const val monitorLockRule = "state-holder/no-monitor-locks"
 
         const val layerBoundaryGuidance =
             "The dependency direction is inward, so a domain or application declaration must not reach an outer layer."
@@ -1111,6 +1238,8 @@ class ArchitectureCheckTest {
             "A UI state type is immutable: every property is a val and every collection is a read-only type, so comparing two states means something."
         const val eventEntryGuidance =
             "Events enter the feature at exactly one function that is not private, so no second path can mutate state behind the state holder."
+        const val monitorLockGuidance =
+            "The rule scans EntryStateHolder*.kt sources: the holder's state changes are serialized on the state-change lane, so a monitor lock there guards nothing. Route a shared mutation through that consumer or a concurrent structure instead. A collaborator-owned store double is outside this file scope."
 
         const val composableAnnotation = "Composable"
         const val eventTypeName = "EntryUiEvent"
@@ -1123,6 +1252,7 @@ class ArchitectureCheckTest {
 
         val mutableCollectionTypePattern = Regex("""\bMutable[A-Za-z0-9]*""")
         val arrayCollectionTypePattern = Regex("""\bArray\s*<""")
+        val monitorLockPattern = Regex("""\bsynchronized\s*\(|@Synchronized\b""")
 
         const val domainSourceRoot = "feature/entry/domain/src/main/kotlin"
         const val applicationSourceRoot = "feature/entry/application/src/main/kotlin"

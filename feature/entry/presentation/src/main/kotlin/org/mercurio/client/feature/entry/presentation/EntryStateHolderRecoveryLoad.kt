@@ -1,109 +1,147 @@
 package org.mercurio.client.feature.entry.presentation
 
+import kotlinx.coroutines.CancellationException
 import org.mercurio.client.feature.entry.domain.RunRecoveryEntry
 import org.mercurio.client.feature.entry.domain.SessionGatewayPort
 import org.mercurio.client.feature.entry.domain.SessionId
+import java.util.concurrent.ConcurrentHashMap
 
+/**
+ * Begins the initial session-list load for the IO-reached recovery flow.
+ *
+ * `runVerification` calls this from the holder's IO scope, so the visible begin state routes
+ * through the state-change consumer instead of writing on the producing coroutine; the load's
+ * asynchronous result is applied on the consumer via `updateCurrentSessionRequest`.
+ */
 internal fun EntryStateHolder.loadInitialSessions(gateway: SessionGatewayPort) {
     val sessionList = mutableUiState.value.sessionList ?: return
-    createFirstPageLoadJob(
-        gateway = gateway,
-        query = sessionList.searchQuery,
-        isRefreshing = false,
-        isSearching = false,
-        preserveSessions = false,
-    )?.start()
-}
-
-internal fun EntryStateHolder.flushPendingRecoveryEntries(endpoint: String) {
-    val entries =
-        synchronized(sessionRequestLock) {
-            pendingDisconnectedRecoveryEntries.remove(endpoint).orEmpty().toList()
+    val requestGeneration = beginSessionRequest()
+    val expectedConnectionGeneration = connectionGeneration
+    val request = SessionRequestContext(requestGeneration, sessionList.searchQuery, offset = null)
+    submitStateChange {
+        if (
+            connectionGeneration != expectedConnectionGeneration ||
+            sessionRequestGeneration != requestGeneration
+        ) {
+            return@submitStateChange
         }
-    entries.forEach { entry -> persistOrQueueRecoveryEntry(endpoint, entry) }
+        val current = mutableUiState.value.sessionList ?: return@submitStateChange
+        mutableUiState.value =
+            mutableUiState.value.copy(
+                sessionList =
+                    current.copy(
+                        sessions = emptyList(),
+                        isLoading = true,
+                        isRefreshing = false,
+                        isSearching = false,
+                        isLoadingMore = false,
+                        isStale = false,
+                        isCached = false,
+                        isUnavailable = false,
+                        errorCategory = null,
+                        nextOffset = null,
+                        sessionMutations = restoreUnresolvedSessionMutations(emptyMap()),
+                    ),
+            )
+    }
+    createSessionJob {
+        loadFirstPage(gateway, request, preserveSessions = false)
+    }.start()
 }
 
-internal fun EntryStateHolder.persistOrQueueRecoveryEntry(
+internal suspend fun EntryStateHolder.flushPendingRecoveryEntries(endpoint: String) {
+    val entries =
+        pendingDisconnectedRecoveryEntries.remove(endpoint).orEmpty().toList()
+    entries.forEach { entry ->
+        if (persistOrQueueRecoveryEntry(endpoint, entry)) {
+            reconcilePersistedRecoveryEntryIfConnected(endpoint, entry)
+        }
+    }
+}
+
+internal suspend fun EntryStateHolder.persistOrQueueRecoveryEntry(
     endpoint: String,
     entry: RunRecoveryEntry,
 ): Boolean {
     val persistence =
-        synchronized(sessionRequestLock) {
-            persistRunRecoveryEntry to runRecoveryRegistry
-        }
+        persistRunRecoveryEntry to runRecoveryRegistry
     if (persistence.first == null && persistence.second == null) return true
     return try {
-        synchronized(recoveryPersistenceLock) {
-            persistence.first?.invoke(endpoint, entry)
-                ?: persistence.second?.save(entry)
-                ?: error("No endpoint-scoped recovery writer is configured.")
-        }
+        persistence.first?.invoke(endpoint, entry)
+            ?: persistence.second?.save(entry)
+            ?: error("No endpoint-scoped recovery writer is configured.")
+
         true
+    } catch (error: CancellationException) {
+        throw error
     } catch (_: Exception) {
-        synchronized(sessionRequestLock) {
-            pendingDisconnectedRecoveryEntries
-                .getOrPut(endpoint, ::mutableSetOf)
-                .add(entry)
-        }
+        pendingDisconnectedRecoveryEntries
+            .computeIfAbsent(endpoint) { ConcurrentHashMap.newKeySet() }
+            .add(entry)
+
         false
     }
 }
 
-internal fun EntryStateHolder.removeRecoveryEntry(
+internal suspend fun EntryStateHolder.removeRecoveryEntry(
     endpoint: String?,
     entry: RunRecoveryEntry,
-): Boolean {
-    return try {
-        synchronized(recoveryPersistenceLock) {
-            if (endpoint != null) {
-                removeRunRecoveryEntry?.invoke(endpoint, entry) ?: runRecoveryRegistry?.remove(entry)
-            } else {
-                runRecoveryRegistry?.remove(entry)
-            }
+): Boolean =
+    try {
+        if (endpoint != null) {
+            removeRunRecoveryEntry?.invoke(endpoint, entry) ?: runRecoveryRegistry?.remove(entry)
+        } else {
+            runRecoveryRegistry?.remove(entry)
         }
-        synchronized(sessionRequestLock) {
-            forgetPendingRecoveryEntry(endpoint, entry)
-        }
+
+        forgetPendingRecoveryEntry(endpoint, entry)
+
         true
+    } catch (error: CancellationException) {
+        throw error
     } catch (_: Exception) {
         false
     }
-}
 
 internal fun EntryStateHolder.beginRecoveryLoad(expectedConnectionGeneration: Long): Boolean =
-    synchronized(sessionRequestLock) {
+    run {
         if (connectionGeneration != expectedConnectionGeneration) {
             false
         } else {
             recoveryLoadPending = true
             recoveryLoadFailed = false
-            val current = mutableUiState.value.sessionList
-            val opened = current?.openedSession
-            if (current != null && opened != null) {
-                mutableUiState.value =
-                    mutableUiState.value.copy(
-                        sessionList =
-                            current.copy(
-                                openedSession =
-                                    opened.copy(
-                                        isRefreshing = true,
-                                        isReconciliationInProgress = true,
-                                        hasUnresolvedSubmission = true,
-                                    ),
-                            ),
-                    )
+            submitStateChange {
+                if (connectionGeneration != expectedConnectionGeneration || !recoveryLoadPending) {
+                    return@submitStateChange
+                }
+                val current = mutableUiState.value.sessionList
+                val opened = current?.openedSession
+                if (current != null && opened != null) {
+                    mutableUiState.value =
+                        mutableUiState.value.copy(
+                            sessionList =
+                                current.copy(
+                                    openedSession =
+                                        opened.copy(
+                                            isRefreshing = true,
+                                            isReconciliationInProgress = true,
+                                            hasUnresolvedSubmission = true,
+                                        ),
+                                ),
+                        )
+                }
             }
             true
         }
     }
 
-internal fun EntryStateHolder.finishRecoveryLoad(
+internal suspend fun EntryStateHolder.finishRecoveryLoad(
     expectedConnectionGeneration: Long,
     entries: List<RunRecoveryEntry>,
     failed: Boolean,
 ) {
-    synchronized(sessionRequestLock) {
-        if (connectionGeneration != expectedConnectionGeneration) return
+    applyStateChange {
+        if (connectionGeneration != expectedConnectionGeneration) return@applyStateChange
         recoveryLoadPending = false
         recoveryLoadFailed = failed
         val recoveredSessionIds = entries.mapTo(mutableSetOf()) { it.sessionId }
@@ -114,38 +152,47 @@ internal fun EntryStateHolder.finishRecoveryLoad(
         }
         val opened = current?.openedSession
         if (current != null && opened != null) {
-            val sessionId = opened.session.id
-            val recoveryInProgress =
-                sessionId in recoveredSessionIds ||
-                    sessionId in connectionRecoverySessionCounts ||
-                    sessionId in recoverySessionCounts ||
-                    sessionId in reconcilingSessions
             mutableUiState.value =
                 mutableUiState.value.copy(
                     sessionList =
                         current.copy(
-                            openedSession =
-                                opened.copy(
-                                    isRefreshing = if (failed) false else recoveryInProgress,
-                                    isReconciliationInProgress = if (failed) false else recoveryInProgress,
-                                    hasUnresolvedSubmission =
-                                        failed || hasUnresolvedSubmission(sessionId),
-                                    sendErrorCategory =
-                                        if (failed) {
-                                            MessageSendErrorCategory.UNCERTAIN
-                                        } else {
-                                            sendErrorCategoryFor(sessionId)
-                                        },
-                                ),
+                            openedSession = recoveredOpenedSession(opened, recoveredSessionIds, failed),
                         ),
                 )
         }
     }
 }
 
-internal fun EntryStateHolder.markRecoveryFailure(sessionId: SessionId) {
-    synchronized(sessionRequestLock) {
-        recoveryUnavailableSessions += sessionId
+private fun EntryStateHolder.recoveredOpenedSession(
+    opened: OpenSessionUiState,
+    recoveredSessionIds: Set<SessionId>,
+    failed: Boolean,
+): OpenSessionUiState {
+    val sessionId = opened.session.id
+    val recoveryInProgress =
+        !failed &&
+            (
+                sessionId in recoveredSessionIds ||
+                    sessionId in connectionRecoverySessionCounts ||
+                    recoverySessionCounts.containsKey(sessionId) ||
+                    sessionId in reconcilingSessions
+            )
+    return opened.copy(
+        isRefreshing = recoveryInProgress,
+        isReconciliationInProgress = recoveryInProgress,
+        hasUnresolvedSubmission = failed || hasUnresolvedSubmission(sessionId),
+        sendErrorCategory = if (failed) MessageSendErrorCategory.UNCERTAIN else sendErrorCategoryFor(sessionId),
+    )
+}
+
+internal fun EntryStateHolder.markRecoveryFailure(
+    sessionId: SessionId,
+    expectedConnectionGeneration: Long,
+) {
+    recoveryUnavailableSessions += sessionId
+
+    submitStateChange {
+        if (connectionGeneration != expectedConnectionGeneration) return@submitStateChange
         val current = mutableUiState.value.sessionList
         val opened = current?.openedSession?.takeIf { it.session.id == sessionId }
         if (current != null && opened != null) {
@@ -168,7 +215,7 @@ internal fun EntryStateHolder.markRecoveryFailure(sessionId: SessionId) {
 
 internal fun EntryStateHolder.hasPendingRecoveryWork(sessionId: SessionId): Boolean =
     sessionId in connectionRecoverySessionCounts ||
-        sessionId in recoverySessionCounts ||
+        recoverySessionCounts.containsKey(sessionId) ||
         sessionId in reconcilingSessions ||
         recoveryLoadPending
 
@@ -179,18 +226,21 @@ internal fun EntryStateHolder.openedSessionFor(sessionId: SessionId): Pair<Sessi
 
 internal fun EntryStateHolder.clearRecoveryUiIfIdle(sessionId: SessionId) {
     if (hasPendingRecoveryWork(sessionId)) return
-    val (current, opened) = openedSessionFor(sessionId) ?: return
-    mutableUiState.value =
-        mutableUiState.value.copy(
-            sessionList =
-                current.copy(
-                    openedSession =
-                        opened.copy(
-                            isRefreshing = false,
-                            isReconciliationInProgress = false,
-                            hasUnresolvedSubmission = hasUnresolvedSubmission(sessionId),
-                            sendErrorCategory = sendErrorCategoryFor(sessionId),
-                        ),
-                ),
-        )
+    submitStateChange {
+        if (hasPendingRecoveryWork(sessionId)) return@submitStateChange
+        val (current, opened) = openedSessionFor(sessionId) ?: return@submitStateChange
+        mutableUiState.value =
+            mutableUiState.value.copy(
+                sessionList =
+                    current.copy(
+                        openedSession =
+                            opened.copy(
+                                isRefreshing = false,
+                                isReconciliationInProgress = false,
+                                hasUnresolvedSubmission = hasUnresolvedSubmission(sessionId),
+                                sendErrorCategory = sendErrorCategoryFor(sessionId),
+                            ),
+                    ),
+            )
+    }
 }

@@ -11,13 +11,12 @@ import org.mercurio.client.feature.entry.domain.SessionId
 import org.mercurio.client.feature.entry.domain.isActive
 import org.mercurio.client.feature.entry.domain.isRunRetryEligible
 import org.mercurio.client.feature.entry.domain.runs
-import org.mercurio.client.feature.entry.domain.toRunPresentationState
 import java.util.UUID
 
 internal fun EntryStateHolder.retryUncertainSubmissionOrSend() {
     val retryContext =
-        synchronized(sessionRequestLock) {
-            val opened = mutableUiState.value.sessionList?.openedSession ?: return@synchronized null
+        run {
+            val opened = mutableUiState.value.sessionList?.openedSession ?: return@run null
             val sessionId = opened.session.id
             val key = pendingRunSubmissionKey(sessionId)
             if (!opened.hasUnresolvedSubmission ||
@@ -34,7 +33,7 @@ internal fun EntryStateHolder.retryUncertainSubmissionOrSend() {
             }
         }
     if (retryContext == null) {
-        sendMessage()
+        submitStateChange { sendMessage() }
         return
     }
     val (sessionId, requestConnectionGeneration, recovery) = retryContext
@@ -52,17 +51,18 @@ internal fun EntryStateHolder.retryUncertainSubmissionOrSend() {
             )
         if (reconciled) {
             val canRetry =
-                synchronized(sessionRequestLock) {
-                    !hasUnresolvedSubmission(sessionId)
-                }
-            if (canRetry) sendMessage()
+                !hasUnresolvedSubmission(sessionId)
+            if (canRetry) {
+                awaitStateChangesApplied()
+                submitStateChange { sendMessage() }
+            }
         }
     }
 }
 
 internal fun EntryStateHolder.sendMessage() {
     val input =
-        synchronized(sessionRequestLock) {
+        run {
             mutableUiState.value.sessionList?.openedSession?.composerText?.takeIf { it.isNotBlank() }
         } ?: return
     launchRunSubmission(input = input, recordDraft = true)
@@ -70,38 +70,12 @@ internal fun EntryStateHolder.sendMessage() {
 
 internal fun EntryStateHolder.dispatchSendMessage() {
     val retryPending =
-        synchronized(sessionRequestLock) {
-            mutableUiState.value.sessionList?.openedSession?.hasUnresolvedSubmission == true
-        }
+        mutableUiState.value.sessionList?.openedSession?.hasUnresolvedSubmission == true
     if (retryPending) {
         scope.launch { retryUncertainSubmissionOrSend() }
     } else {
         sendMessage()
     }
-}
-
-internal fun EntryStateHolder.retryRun(runId: RunId) {
-    val originalMessage =
-        synchronized(sessionRequestLock) {
-            val opened = mutableUiState.value.sessionList?.openedSession ?: return@synchronized null
-            val sessionId = opened.session.id
-            val failedState =
-                visibleSessionRuns(sessionId).lastOrNull { it.id == runId }?.toRunPresentationState()
-                    ?: observationStateFor(sessionId, runId)?.state
-                    ?: opened.messages.lastOrNull { it.runId == runId }?.runState
-                    ?: opened.messages
-                        .lastOrNull { it.runId == runId && it.isFailedRun }
-                        ?.let { RunPresentationState.FAILED }
-            val original =
-                submittedRunInputs[runId]
-                    ?: opened.messages
-                        .lastOrNull { it.runId == runId && it.role == "user" }
-                        ?.content
-                        ?.takeIf { it.isNotBlank() }
-            if (!isRunRetryEligible(failedState, original)) return@synchronized null
-            original
-        } ?: return
-    launchRunSubmission(input = originalMessage, recordDraft = false, rejectRunId = runId)
 }
 
 internal fun EntryStateHolder.latestRunRetryAvailable(
@@ -121,20 +95,25 @@ internal fun EntryStateHolder.launchRunSubmission(
     prepareRunSubmission(gateway, input, recordDraft, rejectRunId)?.start()
 }
 
+/**
+ * Prepares and starts a Run submission on the state-change lane. The guard, the `isSending` write
+ * and the job start share one command, so no other command can observe a half-started submission.
+ * The uncertain-send retry enqueues this function, because it runs on the retry coroutine.
+ */
 internal fun EntryStateHolder.prepareRunSubmission(
     gateway: RunGatewayPort,
     input: String,
     recordDraft: Boolean,
     rejectRunId: RunId?,
 ): Job? =
-    synchronized(sessionRequestLock) {
-        val current = mutableUiState.value.sessionList ?: return@synchronized null
-        val opened = current.openedSession ?: return@synchronized null
+    run {
+        val current = mutableUiState.value.sessionList ?: return@run null
+        val opened = current.openedSession ?: return@run null
         val sessionId = opened.session.id
         val requestConnectionGeneration = connectionGeneration
-        val (knownRuns, submissionState) = submissionRunsAndState(opened, sessionId)
-        if (!submissionState.canSubmit || current.hasPendingMutation || blocksRunSubmission(opened, sessionId)) {
-            return@synchronized null
+        val (knownRuns, _) = submissionRunsAndState(opened, sessionId)
+        if (blocksRunSubmissionNow(current, sessionId)) {
+            return@run null
         }
         mutableUiState.value =
             mutableUiState.value.copy(
@@ -180,9 +159,7 @@ internal fun EntryStateHolder.submissionPersisted(
     persistBeforeApply: Boolean,
     recoveryEntryPersisted: Boolean,
     submissionBindingSucceeded: Boolean,
-): Boolean {
-    return run.isActive() && persistBeforeApply && recoveryEntryPersisted && submissionBindingSucceeded
-}
+): Boolean = run.isActive() && persistBeforeApply && recoveryEntryPersisted && submissionBindingSucceeded
 
 internal fun EntryStateHolder.submissionRunsAndState(
     opened: OpenSessionUiState,
@@ -200,6 +177,18 @@ internal fun EntryStateHolder.submissionRunsAndState(
             isSubmissionPending = opened.isSending || runJobs.containsKey(sessionId),
         )
     return knownRuns to state
+}
+
+internal fun EntryStateHolder.blocksRunSubmissionNow(
+    current: SessionListUiState,
+    sessionId: SessionId,
+): Boolean {
+    val opened = current.openedSession?.takeIf { it.session.id == sessionId }
+    if (opened == null) return true
+    val (_, submissionState) = submissionRunsAndState(opened, sessionId)
+    return !submissionState.canSubmit ||
+        current.hasPendingMutation ||
+        blocksRunSubmission(opened, sessionId)
 }
 
 internal fun EntryStateHolder.recordSubmissionDraft(

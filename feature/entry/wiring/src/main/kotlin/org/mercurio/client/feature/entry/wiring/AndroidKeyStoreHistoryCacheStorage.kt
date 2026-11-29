@@ -10,13 +10,21 @@ import java.io.File
 import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.util.concurrent.locks.ReentrantLock
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
+import kotlin.concurrent.withLock
 
 /**
  * The Keystore-tier blob storage of the history cache: one AtomicFile under the
  * no-backup directory holding only ciphertext, protected by a cache-specific AES-256
  * key that never leaves the AndroidKeyStore and is never persisted alongside content.
+ *
+ * This port is synchronous and AtomicFile is not thread-safe, so every file operation, and the key
+ * deletion that accompanies a clear, serializes on one process-wide reentrant lock. A coroutine
+ * mutex needs a suspend boundary this port cannot offer, and a re-entrant call on the same thread
+ * cannot deadlock. [loadOrCreateKey] runs outside this lock because the cipher calls it from the
+ * cache's read and write paths; it touches only the AndroidKeyStore.
  */
 class AndroidKeyStoreHistoryCacheStorage(
     context: Context,
@@ -29,12 +37,12 @@ class AndroidKeyStoreHistoryCacheStorage(
     private val atomicFile = AtomicFile(cacheFile)
 
     override fun read(): ByteArray? =
-        synchronized(storageLock) {
+        storageLock.withLock {
             runCatching { atomicFile.readFully() }.getOrNull()
         }
 
     override fun write(bytes: ByteArray) {
-        synchronized(storageLock) {
+        storageLock.withLock {
             val stream =
                 try {
                     atomicFile.startWrite()
@@ -53,31 +61,42 @@ class AndroidKeyStoreHistoryCacheStorage(
     }
 
     override fun clear() {
-        synchronized(storageLock) {
-            val cacheFiles =
-                listOf(
-                    cacheFile,
-                    File("${cacheFile.path}.bak"),
-                    File("${cacheFile.path}.new"),
-                )
+        storageLock.withLock {
+            val cacheFiles = cacheFiles()
             val hasCacheRecord = cacheFiles.any(File::exists)
-            var failure: Throwable? = null
-            cacheFiles.forEach { file ->
-                if (file.exists() && !file.delete()) {
-                    failure = IllegalStateException("Could not remove the history cache record.")
-                }
-            }
-            try {
-                val keyStore = loadKeyStore()
-                if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
-            } catch (error: GeneralSecurityException) {
-                if (hasCacheRecord) failure = error
-            } catch (error: IOException) {
-                if (hasCacheRecord) failure = error
-            }
-            failure?.let { throw GatewayConnectionPersistenceException(it) }
+            val deletionFailure = deleteAll(cacheFiles)
+            val keyFailure = deleteKeyEntry(hasCacheRecord)
+            (keyFailure ?: deletionFailure)?.let { throw GatewayConnectionPersistenceException(it) }
         }
     }
+
+    private fun cacheFiles(): List<File> =
+        listOf(
+            cacheFile,
+            File("${cacheFile.path}.bak"),
+            File("${cacheFile.path}.new"),
+        )
+
+    private fun deleteAll(files: List<File>): Throwable? {
+        var failure: Throwable? = null
+        files.forEach { file ->
+            if (file.exists() && !file.delete()) {
+                failure = IllegalStateException("Could not remove the history cache record.")
+            }
+        }
+        return failure
+    }
+
+    private fun deleteKeyEntry(hasCacheRecord: Boolean): Throwable? =
+        try {
+            val keyStore = loadKeyStore()
+            if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
+            null
+        } catch (error: GeneralSecurityException) {
+            error.takeIf { hasCacheRecord }
+        } catch (error: IOException) {
+            error.takeIf { hasCacheRecord }
+        }
 
     fun loadOrCreateKey(): SecretKey =
         runCatching { createOrLoadKey() }.getOrElse { error ->
@@ -116,6 +135,6 @@ class AndroidKeyStoreHistoryCacheStorage(
 
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_SIZE_BITS = 256
-        private val storageLock = Any()
+        private val storageLock = ReentrantLock()
     }
 }

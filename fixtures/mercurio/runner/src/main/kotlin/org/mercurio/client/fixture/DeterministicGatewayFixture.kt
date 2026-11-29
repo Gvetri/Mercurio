@@ -156,23 +156,7 @@ class DeterministicGatewayFixture(
         } catch (expectedError: Throwable) {
             cleanupFailures += expectedError
         }
-
-        val activeProcess = process
-        if (activeProcess != null) {
-            var stopFailed = false
-            try {
-                activeProcess.stop()
-            } catch (expectedError: Throwable) {
-                stopFailed = true
-                cleanupFailures += expectedError
-            }
-            if (activeProcess.isRunning) {
-                cleanupFailures += IllegalStateException("Deterministic Gateway process did not stop.")
-            }
-            if (!stopFailed && !activeProcess.isRunning) {
-                process = null
-            }
-        }
+        stopActiveProcess(cleanupFailures)
         lifecycleState = FixtureLifecycleState.TORN_DOWN
 
         if (cleanupFailures.isNotEmpty()) {
@@ -180,9 +164,27 @@ class DeterministicGatewayFixture(
         }
     }
 
-    private fun requireProcess(): GatewayProcess {
-        return requireNotNull(process) { "Deterministic Gateway fixture is not started." }
+    private fun stopActiveProcess(cleanupFailures: MutableList<Throwable>) {
+        val activeProcess = process ?: return
+        var stopFailed = false
+        try {
+            activeProcess.stop()
+        } catch (expectedError: Throwable) {
+            stopFailed = true
+            cleanupFailures += expectedError
+        }
+        if (activeProcess.isRunning) {
+            cleanupFailures += IllegalStateException("Deterministic Gateway process did not stop.")
+        }
+        if (!stopFailed && !activeProcess.isRunning) {
+            process = null
+        }
     }
+
+    private fun requireProcess(): GatewayProcess =
+        requireNotNull(process) {
+            "Deterministic Gateway fixture is not started."
+        }
 
     private fun resetAndVerifySyntheticState() {
         syntheticState.reset()
@@ -199,8 +201,7 @@ class DeterministicGatewayFixture(
     }
 
     companion object {
-        fun fromDescriptor(descriptorFile: File): DeterministicGatewayFixture {
-            return DeterministicGatewayFixture(descriptorFile)
-        }
+        fun fromDescriptor(descriptorFile: File): DeterministicGatewayFixture =
+            DeterministicGatewayFixture(descriptorFile)
     }
 }

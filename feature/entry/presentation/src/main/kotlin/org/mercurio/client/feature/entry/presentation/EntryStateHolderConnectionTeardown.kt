@@ -9,11 +9,13 @@ internal fun EntryStateHolder.clearRecoveryState() {
     connectionRecoveryFailedSessions.clear()
     recoverySessionCounts.clear()
     recoveryClaims.clear()
+    recoveryReconciledRunIds.clear()
     recoveryHandledEntries.clear()
 }
 
 internal fun EntryStateHolder.clearSessionDraftAndRunState() {
     sessionDrafts.clear()
+    pendingSharedText = null
     sessionDraftRevisions.clear()
     sessionSendErrors.clear()
     pendingRunDrafts.clear()
@@ -24,7 +26,7 @@ internal fun EntryStateHolder.clearSessionDraftAndRunState() {
     authoritativeSessionRuns.clear()
 }
 
-internal fun EntryStateHolder.clearEndpointStores(endpoint: String) {
+internal suspend fun EntryStateHolder.clearEndpointStores(endpoint: String) {
     sessionDraftStore.clearEndpoint(endpoint)
     modelSelectionStore.clearEndpoint(endpoint)
     historyCacheStore.clearEndpoint(endpoint)
@@ -56,21 +58,20 @@ internal fun EntryStateHolder.releaseRecoverySessionCount(
     entry: RunRecoveryEntry,
     recoveryContext: RecoveryRunContext,
 ) {
-    val remaining = (connectionRecoverySessionCounts[entry.sessionId] ?: 1) - 1
-    if (remaining > 0) {
-        connectionRecoverySessionCounts[entry.sessionId] = remaining
-    } else {
-        connectionRecoverySessionCounts.remove(entry.sessionId)
-        val recoveryFailed = connectionRecoveryFailedSessions.remove(entry.sessionId)
-        if (
-            recoveryContext.updateVisibleUi &&
-            sessionRequestGeneration == recoveryContext.sessionGeneration
-        ) {
-            if (recoveryFailed) {
-                markRecoveryFailure(entry.sessionId)
-            } else {
-                clearRecoveryUiIfIdle(entry.sessionId)
-            }
+    val remaining =
+        connectionRecoverySessionCounts.compute(entry.sessionId) { _, count ->
+            ((count ?: 1) - 1).takeIf { it > 0 }
+        }
+    if (remaining != null) return
+    val recoveryFailed = connectionRecoveryFailedSessions.remove(entry.sessionId)
+    if (
+        recoveryContext.updateVisibleUi &&
+        sessionRequestGeneration == recoveryContext.sessionGeneration
+    ) {
+        if (recoveryFailed) {
+            markRecoveryFailure(entry.sessionId, recoveryContext.connectionGeneration)
+        } else {
+            clearRecoveryUiIfIdle(entry.sessionId)
         }
     }
 }

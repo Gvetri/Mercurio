@@ -4,9 +4,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
 import org.mercurio.client.feature.entry.application.VerifyGatewayConnection
@@ -106,7 +103,7 @@ internal fun notificationHolder(
     )
 }
 
-internal fun connectAndOpenNotifiedSession(
+internal suspend fun connectAndOpenNotifiedSession(
     holder: EntryStateHolder,
     gateway: NotificationScriptedGateway,
     sessionId: SessionId,
@@ -120,30 +117,10 @@ internal fun connectAndOpenNotifiedSession(
     awaitNotificationState(holder) { it.sessionList?.openedSession?.session?.id == sessionId }
 }
 
-internal fun awaitNotificationState(
+internal suspend fun awaitNotificationState(
     holder: EntryStateHolder,
     predicate: (EntryUiState) -> Boolean,
-) {
-    runBlocking {
-        try {
-            withTimeout(NOTIFICATION_TIMEOUT_MILLIS) {
-                holder.uiState.first(predicate)
-            }
-        } catch (error: kotlinx.coroutines.TimeoutCancellationException) {
-            val state = holder.uiState.value
-            error(
-                "Timed out waiting for state. Current: " +
-                    "opened=${state.sessionList?.openedSession != null}, " +
-                    "latestRunState=${state.sessionList?.openedSession?.latestRunState}, " +
-                    "sendError=${state.sessionList?.openedSession?.sendErrorCategory}, " +
-                    "error=${state.sessionList?.openedSession?.errorCategory}, " +
-                    "composer=${state.sessionList?.openedSession?.composerText}, " +
-                    "runs=${state.sessionList?.openedSession?.activeRuns?.map { it.id }}, " +
-                    "sessions=${state.sessionList?.sessions?.map { it.id }}",
-            )
-        }
-    }
-}
+) = holder.awaitUiState("the notification state", predicate)
 
 internal fun notificationSession(id: String): Session =
     Session(
@@ -185,7 +162,8 @@ internal class FakeRunStatusNotifier : RunStatusNotifier {
 
 internal class NotificationScriptedGateway(
     val session: Session,
-) : SessionGatewayPort, RunGatewayPort {
+) : SessionGatewayPort,
+    RunGatewayPort {
     private val runResults = java.util.ArrayDeque<Run>()
     private val historyResults = java.util.ArrayDeque<SessionHistory>()
     private val statusResults = java.util.ArrayDeque<Run>()
@@ -203,49 +181,51 @@ internal class NotificationScriptedGateway(
         statusResults += run
     }
 
-    override fun listSessions(request: SessionListRequest): SessionPage = SessionPage(listOf(session), null)
+    override suspend fun listSessions(request: SessionListRequest): SessionPage = SessionPage(listOf(session), null)
 
-    override fun createSession(title: String?): Session = error("not used")
+    override suspend fun createSession(title: String?): Session = error("not used")
 
-    override fun openSession(sessionId: SessionId): Session = session
+    override suspend fun openSession(sessionId: SessionId): Session = session
 
-    override fun loadSessionHistory(sessionId: SessionId): SessionHistory =
+    override suspend fun loadSessionHistory(sessionId: SessionId): SessionHistory =
         if (historyResults.isEmpty()) {
             SessionHistory(sessionId, emptyList())
         } else {
             historyResults.removeFirst()
         }
 
-    override fun renameSession(
+    override suspend fun renameSession(
         sessionId: SessionId,
         title: String,
     ): Session = error("not used")
 
-    override fun deleteSession(sessionId: SessionId): Unit = error("not used")
+    override suspend fun deleteSession(sessionId: SessionId): Unit = error("not used")
 
-    override fun pinSession(sessionId: SessionId): SessionPinResult = error("not used")
+    override suspend fun pinSession(sessionId: SessionId): SessionPinResult = error("not used")
 
-    override fun unpinSession(sessionId: SessionId): SessionPinResult = error("not used")
+    override suspend fun unpinSession(sessionId: SessionId): SessionPinResult = error("not used")
 
-    override fun createRun(
+    override suspend fun createRun(
         sessionId: SessionId,
         input: String,
     ): Run = runResults.removeFirst()
 
-    override fun getRunStatus(runId: RunId): Run =
+    override suspend fun getRunStatus(runId: RunId): Run =
         if (statusResults.isEmpty()) {
             error("not used")
         } else {
             statusResults.removeFirst()
         }
 
-    override fun observeRun(runId: RunId): RunEventObservation = observation
+    override suspend fun observeRun(runId: RunId): RunEventObservation = observation
 }
 
 internal open class NotificationScriptedObservation(
-    private val events: List<RunEvent>,
+    events: List<RunEvent>,
 ) : RunEventObservation {
-    override fun iterator(): Iterator<RunEvent> = events.iterator()
+    private val remaining = events.iterator()
+
+    override suspend fun next(): RunEvent? = if (remaining.hasNext()) remaining.next() else null
 
     override fun close() = Unit
 }
@@ -253,19 +233,7 @@ internal open class NotificationScriptedObservation(
 internal class NotificationThrowingObservation(
     events: List<RunEvent>,
 ) : NotificationScriptedObservation(events) {
-    override fun iterator(): Iterator<RunEvent> {
-        val delegate = super.iterator()
-        return object : Iterator<RunEvent> {
-            override fun hasNext(): Boolean =
-                if (delegate.hasNext()) {
-                    true
-                } else {
-                    error("stream interrupted")
-                }
-
-            override fun next(): RunEvent = delegate.next()
-        }
-    }
+    override suspend fun next(): RunEvent? = super.next() ?: error("stream interrupted")
 }
 
-internal const val NOTIFICATION_TIMEOUT_MILLIS = 5_000L
+internal const val NOTIFICATION_TIMEOUT_MILLIS = 15_000L

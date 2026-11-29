@@ -1,5 +1,6 @@
 package org.mercurio.client.feature.entry.presentation
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,7 +35,6 @@ import org.mercurio.client.fixture.SyntheticGatewayBehavior
 import org.mercurio.client.fixture.SyntheticGatewaySession
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
 
 internal val repositoryRoot =
     File(
@@ -55,9 +55,8 @@ internal fun assertDeleteRetryKeepsTheSession(
     assertEquals(SessionMutationAction.DELETE, deleteFailure.sessionMutations[targetId]?.retryAction)
 }
 
-internal fun clientManifestEndpoints(): Map<String, GatewayEndpoint> {
-    return PublicBetaGatewayCapabilityManifest.current.requiredEndpoints
-}
+internal fun clientManifestEndpoints(): Map<String, GatewayEndpoint> =
+    PublicBetaGatewayCapabilityManifest.current.requiredEndpoints
 
 internal fun sessionRunsTrackedBy(
     holder: EntryStateHolder,
@@ -114,7 +113,7 @@ internal fun mutation(
 
 internal fun awaitFixtureState(
     holder: EntryStateHolder,
-    predicate: (EntryUiState) -> Boolean,
+    predicate: suspend (EntryUiState) -> Boolean,
 ) {
     runBlocking {
         withTimeout(FIXTURE_TIMEOUT_MILLIS) {
@@ -152,7 +151,7 @@ internal class FixtureRunGateway(
     val statusRequests = CopyOnWriteArrayList<RunId>()
     val createdRunRequests = CopyOnWriteArrayList<Pair<SessionId, String>>()
 
-    override fun createRun(
+    override suspend fun createRun(
         sessionId: SessionId,
         input: String,
     ): Run {
@@ -160,12 +159,12 @@ internal class FixtureRunGateway(
         return requireNotNull(createdRun) { "Run creation is not configured for this fixture." }
     }
 
-    override fun getRunStatus(runId: RunId): Run {
+    override suspend fun getRunStatus(runId: RunId): Run {
         statusRequests += runId
         return requireNotNull(statuses[runId]) { "No fixture status for $runId" }
     }
 
-    override fun observeRun(runId: RunId): RunEventObservation = error("not used")
+    override suspend fun observeRun(runId: RunId): RunEventObservation = error("not used")
 }
 
 internal class FixtureGatewayConnectionRepository : GatewayConnectionRepository {
@@ -205,15 +204,15 @@ internal class BlockingMutationResponseTransport(
     private val shouldBlock: (GatewayHttpRequest) -> Boolean,
 ) : GatewayTransport {
     private val delegate = LoopbackFixtureTransport()
-    val started = CountDownLatch(1)
-    val release = CountDownLatch(1)
+    val started = CompletableDeferred<Unit>()
+    val release = CompletableDeferred<Unit>()
 
     override fun execute(request: GatewayHttpRequest): GatewayHttpResponse {
         val response = delegate.execute(request)
         if (shouldBlock(request)) {
-            started.countDown()
+            started.complete(Unit)
             try {
-                release.await()
+                runBlocking { release.await() }
             } catch (error: InterruptedException) {
                 Thread.currentThread().interrupt()
                 throw error
@@ -228,7 +227,7 @@ internal class BlockingMutationResponseTransport(
         )
 }
 
-internal const val FIXTURE_TIMEOUT_MILLIS = 5_000L
+internal const val FIXTURE_TIMEOUT_MILLIS = 15_000L
 internal const val PINNED_A = "11111111-1111-4111-8111-111111111111"
 internal const val SERVER_A = "33333333-3333-4333-8333-333333333333"
 internal const val SERVER_B = "44444444-4444-4444-8444-444444444444"

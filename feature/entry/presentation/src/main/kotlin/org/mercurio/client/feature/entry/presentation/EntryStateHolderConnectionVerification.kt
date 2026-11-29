@@ -17,11 +17,15 @@ import org.mercurio.client.feature.entry.domain.ModelGatewayPort
 import org.mercurio.client.feature.entry.domain.RunEventObservation
 import org.mercurio.client.feature.entry.domain.RunGatewayPort
 import org.mercurio.client.feature.entry.domain.SessionGatewayPort
-import org.mercurio.client.feature.entry.domain.supportsModelCatalog
+import org.mercurio.client.feature.entry.domain.modelCatalogSurface
+import java.time.LocalTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
-internal fun EntryUiState.blocksVerification(): Boolean {
-    return !connectionSetupRequested || isVerifying || isSaving || (isConnected && !isChangingCredential)
-}
+private val GATEWAY_FACTS_TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
+
+internal fun EntryUiState.blocksVerification(): Boolean =
+    !connectionSetupRequested || isVerifying || isSaving || (isConnected && !isChangingCredential)
 
 internal suspend fun EntryStateHolder.runVerification(
     verifier: VerifyGatewayConnection,
@@ -59,14 +63,14 @@ internal suspend fun EntryStateHolder.runVerification(
     }
 }
 
-internal fun EntryStateHolder.persistVerifiedCredential(
+internal suspend fun EntryStateHolder.persistVerifiedCredential(
     verifier: VerifyGatewayConnection,
     state: EntryUiState,
     requestConnectionGeneration: Long,
     normalizedEndpoint: String,
 ): Boolean {
     val canPersist =
-        synchronized(sessionRequestLock) {
+        applyStateChange {
             if (connectionGeneration == requestConnectionGeneration) {
                 mutableUiState.value = mutableUiState.value.copy(isVerifying = false, isSaving = true)
                 true
@@ -75,11 +79,9 @@ internal fun EntryStateHolder.persistVerifiedCredential(
             }
         }
     if (!canPersist) return false
-    return synchronized(connectionPersistenceLock) {
+    return run {
         val stillCurrent =
-            synchronized(sessionRequestLock) {
-                connectionGeneration == requestConnectionGeneration
-            }
+            connectionGeneration == requestConnectionGeneration
         if (!stillCurrent) {
             false
         } else {
@@ -92,13 +94,13 @@ internal fun EntryStateHolder.persistVerifiedCredential(
     }
 }
 
-internal fun EntryStateHolder.connectVerifiedGateway(
+internal suspend fun EntryStateHolder.connectVerifiedGateway(
     state: EntryUiState,
     normalizedEndpoint: String,
     requestConnectionGeneration: Long,
     capabilities: GatewayCapabilities,
 ): SessionGatewayPort? =
-    synchronized(sessionRequestLock) {
+    applyStateChange {
         if (connectionGeneration != requestConnectionGeneration) {
             null
         } else {
@@ -115,36 +117,51 @@ internal fun EntryStateHolder.connectVerifiedGateway(
                     state.bearerCredential,
                 ) ?: (gateway as? RunGatewayPort)
             catalogGateway = (runGateway as? ModelGatewayPort) ?: (gateway as? ModelGatewayPort)
-            mutableUiState.value =
-                mutableUiState.value.copy(
-                    endpoint = normalizedEndpoint,
-                    title = UiText.Resource(R.string.entry_title_connected),
-                    supportingText = UiText.Resource(R.string.entry_supporting_connected),
-                    actionLabel = UiText.Resource(R.string.entry_action_connected),
-                    isChangingCredential = false,
-                    isVerifying = false,
-                    isSaving = false,
-                    isConnected = true,
-                    isGatewayConnectionConfigured = true,
-                    errorCategory = null,
-                    sessionList =
-                        gateway?.let {
-                            SessionListUiState(
-                                isLoading = true,
-                                showFirstUseGuidance = true,
-                                modelPicker =
-                                    ModelPickerUiState(
-                                        capabilityKnown = true,
-                                        capabilityAdvertised = capabilities.supportsModelCatalog(),
-                                    ),
-                            )
-                        },
-                )
+            credentialBeforeRotation = null
+            applyConnectedGatewayState(normalizedEndpoint, capabilities, gateway)
             gateway
         }
     }
 
-internal fun EntryStateHolder.showFailure(
+private fun EntryStateHolder.applyConnectedGatewayState(
+    normalizedEndpoint: String,
+    capabilities: GatewayCapabilities,
+    gateway: SessionGatewayPort?,
+) {
+    mutableUiState.value =
+        mutableUiState.value.copy(
+            endpoint = normalizedEndpoint,
+            title = UiText.Resource(R.string.entry_title_connected),
+            supportingText = UiText.Resource(R.string.entry_supporting_connected),
+            actionLabel = UiText.Resource(R.string.entry_action_connected),
+            isChangingCredential = false,
+            isVerifying = false,
+            isSaving = false,
+            isConnected = true,
+            isGatewayConnectionConfigured = true,
+            gatewayFacts =
+                UiText.Resource(
+                    R.string.gateway_facts_verified,
+                    listOf(LocalTime.now().format(GATEWAY_FACTS_TIME_FORMAT)),
+                ),
+            errorCategory = null,
+            inboundLinkNotice = null,
+            sessionList =
+                gateway?.let {
+                    SessionListUiState(
+                        isLoading = true,
+                        showFirstUseGuidance = true,
+                        modelPicker =
+                            ModelPickerUiState(
+                                capabilityKnown = true,
+                                catalogSurface = capabilities.modelCatalogSurface(),
+                            ),
+                    )
+                },
+        )
+}
+
+internal suspend fun EntryStateHolder.showFailure(
     category: EntryErrorCategory,
     requestConnectionGeneration: Long,
 ) {
@@ -152,7 +169,7 @@ internal fun EntryStateHolder.showFailure(
         LocalDiagnosticEventType.GATEWAY_CONNECTION_VERIFICATION,
         LocalDiagnosticStatus.FAILED,
     )
-    synchronized(sessionRequestLock) {
+    applyStateChange {
         if (connectionGeneration == requestConnectionGeneration) {
             mutableUiState.value =
                 mutableUiState.value.copy(
@@ -172,32 +189,38 @@ internal fun EntryStateHolder.removeGatewayConnection() {
 
 internal fun EntryStateHolder.releaseGatewayConnection(): ReleasedConnectionState {
     val endpoint = mutableUiState.value.endpoint
+    credentialBeforeRotation = null
     val released =
-        synchronized(connectionPersistenceLock) {
-            val releasedState = releaseGatewayConnectionLocked()
+        run {
+            val releasedState = releaseGatewayConnectionState()
             updateRunRecoveryEndpoint?.invoke(null)
+            val current = mutableUiState.value
             mutableUiState.value =
                 EntryState()
                     .toUiState()
                     .copy(
-                        clientVersion = mutableUiState.value.clientVersion,
-                        runStatusNotifications = mutableUiState.value.runStatusNotifications,
+                        clientVersion = current.clientVersion,
+                        buildNumber = current.buildNumber,
+                        installSource = current.installSource,
+                        autoLoadImages = current.autoLoadImages,
+                        runStatusNotifications = current.runStatusNotifications,
+                        appLock = current.appLock,
                     )
             releasedState
         }
     val persistence =
         persistenceScope.launch(start = CoroutineStart.LAZY) {
-            runCatching { writePendingCreateMarkers(released.pendingCreates) }
-            runCatching { removeGatewayConnectionUseCase?.execute() }
-            runCatching { clearEndpointStores(endpoint) }
+            runCatchingSuspend { writePendingCreateMarkers(released.pendingCreates) }
+            runCatchingSuspend { removeGatewayConnectionUseCase?.execute() }
+            runCatchingSuspend { clearEndpointStores(endpoint) }
         }
     pendingRemovalJob = persistence
     persistence.start()
     return released
 }
 
-internal fun EntryStateHolder.releaseGatewayConnectionLocked(): ReleasedConnectionState =
-    synchronized(sessionRequestLock) {
+internal fun EntryStateHolder.releaseGatewayConnectionState(): ReleasedConnectionState =
+    run {
         rememberUnresolvedSessionMutations(mutableUiState.value.endpoint)
         sessionRequestGeneration += 1
         connectionGeneration += 1
@@ -205,7 +228,7 @@ internal fun EntryStateHolder.releaseGatewayConnectionLocked(): ReleasedConnecti
         verificationJob = null
         sessionJob = null
         recoveryJob = null
-        val pendingCreates = pendingCreateSnapshotLocked()
+        val pendingCreates = pendingCreateSnapshot()
         pendingCreateStarted.clear()
         pendingCreateSessions.clear()
         sessionGateway = null

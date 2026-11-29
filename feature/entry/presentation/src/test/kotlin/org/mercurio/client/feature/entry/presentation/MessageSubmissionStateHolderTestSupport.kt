@@ -1,13 +1,11 @@
 package org.mercurio.client.feature.entry.presentation
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
@@ -31,10 +29,6 @@ import org.mercurio.client.feature.entry.domain.SessionListRequest
 import org.mercurio.client.feature.entry.domain.SessionPage
 import org.mercurio.client.feature.entry.domain.SessionPinResult
 import java.util.ArrayDeque
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-
-private const val TEST_TIMEOUT_MILLIS = 5_000L
 
 internal fun holder(
     gateway: FakeGateway,
@@ -42,6 +36,7 @@ internal fun holder(
     repository: GatewayConnectionRepository =
         DefaultGatewayConnectionRepository(InMemoryGatewayConnectionDataSource()),
     uncertaintyStore: RunSubmissionUncertaintyStore = NoOpRunSubmissionUncertaintyStore,
+    onRunSubmissionSettled: (suspend () -> Unit)? = null,
 ): EntryStateHolder =
     EntryStateHolder(
         initialState = EntryState(isGatewayConnectionConfigured = false),
@@ -52,10 +47,18 @@ internal fun holder(
         scope = CoroutineScope(SupervisorJob() + dispatcher),
         sessionGatewayFactory = { _, _ -> gateway },
         runGatewayFactory = { _, _ -> gateway },
-        dependencies = submissionHolderDependencies(repository, uncertaintyStore, gateway.runFinished::countDown),
+        dependencies =
+            submissionHolderDependencies(
+                repository,
+                uncertaintyStore,
+                onRunSubmissionSettled = {
+                    gateway.runFinished.complete(Unit)
+                    onRunSubmissionSettled?.invoke()
+                },
+            ),
     )
 
-internal fun connect(
+internal suspend fun connect(
     holder: EntryStateHolder,
     gateway: FakeGateway,
 ) {
@@ -69,14 +72,22 @@ internal fun connect(
     }
 }
 
-internal fun open(
+/**
+ * Connects, then opens [sessionId] and waits for the settled open. The open applies in two
+ * stages (metadata, then full result); the second stage runs on the state-change consumer,
+ * so the caller must not observe (or mutate) before both have applied.
+ */
+internal suspend fun open(
     holder: EntryStateHolder,
     gateway: FakeGateway,
     sessionId: SessionId,
 ) {
     connect(holder, gateway)
     holder.onEvent(EntryUiEvent.SessionClicked(sessionId))
-    awaitState(holder) { it.sessionList?.openedSession?.session?.id == sessionId }
+    awaitState(holder) {
+        val opened = it.sessionList?.openedSession
+        opened?.session?.id == sessionId && !opened.isRefreshing
+    }
 }
 
 internal fun TestScope.connectWithVirtualTime(
@@ -108,16 +119,10 @@ internal fun TestScope.openWithVirtualTime(
     )
 }
 
-internal fun awaitState(
+internal suspend fun awaitState(
     holder: EntryStateHolder,
     predicate: (EntryUiState) -> Boolean,
-) {
-    runBlocking {
-        withTimeout(TEST_TIMEOUT_MILLIS) {
-            holder.uiState.first(predicate)
-        }
-    }
-}
+) = holder.awaitUiState("the submission state", predicate)
 
 internal fun session(id: String): Session =
     Session(
@@ -130,7 +135,7 @@ internal fun session(id: String): Session =
 internal fun submissionHolderDependencies(
     repository: GatewayConnectionRepository,
     uncertaintyStore: RunSubmissionUncertaintyStore,
-    onRunSubmissionSettled: () -> Unit,
+    onRunSubmissionSettled: suspend () -> Unit,
 ): EntryStateHolderDependencies =
     EntryStateHolderDependencies(
         removeGatewayConnectionUseCase = RemoveGatewayConnection(repository),
@@ -140,17 +145,19 @@ internal fun submissionHolderDependencies(
 
 internal class FakeGateway(
     val sessions: List<Session>,
-    private val histories: Map<SessionId, SessionHistory> = emptyMap(),
-    private val runStatuses: Map<RunId, Run> = emptyMap(),
-) : SessionGatewayPort, RunGatewayPort {
+    histories: Map<SessionId, SessionHistory> = emptyMap(),
+    runStatuses: Map<RunId, Run> = emptyMap(),
+) : SessionGatewayPort,
+    RunGatewayPort {
     private val mutableHistories = histories.toMutableMap()
     private val mutableRunStatuses = runStatuses.toMutableMap()
     val runRequests = mutableListOf<Pair<SessionId, String>>()
     private val runResults = ArrayDeque<Result<Run>>()
-    val runStarted = CountDownLatch(1)
-    val runFinished = CountDownLatch(1)
-    val releaseRun = CountDownLatch(1)
+    val runStarted = CompletableDeferred<Unit>()
+    val runFinished = CompletableDeferred<Unit>()
+    val releaseRun = CompletableDeferred<Unit>()
     var blockRunCreation = false
+    var onCreateRun: (suspend () -> Unit)? = null
 
     fun enqueueRun(run: Run) {
         runResults += Result.success(run)
@@ -168,49 +175,48 @@ internal class FakeGateway(
         mutableHistories[history.sessionId] = history
     }
 
-    override fun listSessions(request: SessionListRequest): SessionPage = SessionPage(sessions, null)
+    override suspend fun listSessions(request: SessionListRequest): SessionPage = SessionPage(sessions, null)
 
-    override fun createSession(title: String?): Session = error("not used")
+    override suspend fun createSession(title: String?): Session = error("not used")
 
-    override fun openSession(sessionId: SessionId): Session = sessions.single { it.id == sessionId }
+    override suspend fun openSession(sessionId: SessionId): Session = sessions.single { it.id == sessionId }
 
-    override fun loadSessionHistory(sessionId: SessionId): SessionHistory =
+    override suspend fun loadSessionHistory(sessionId: SessionId): SessionHistory =
         mutableHistories[sessionId] ?: SessionHistory(sessionId, emptyList())
 
-    override fun renameSession(
+    override suspend fun renameSession(
         sessionId: SessionId,
         title: String,
     ): Session = error("not used")
 
-    override fun deleteSession(sessionId: SessionId): Unit = error("not used")
+    override suspend fun deleteSession(sessionId: SessionId): Unit = error("not used")
 
-    override fun pinSession(sessionId: SessionId): SessionPinResult = error("not used")
+    override suspend fun pinSession(sessionId: SessionId): SessionPinResult = error("not used")
 
-    override fun unpinSession(sessionId: SessionId): SessionPinResult = error("not used")
+    override suspend fun unpinSession(sessionId: SessionId): SessionPinResult = error("not used")
 
-    override fun createRun(
+    override suspend fun createRun(
         sessionId: SessionId,
         input: String,
     ): Run {
         runRequests += sessionId to input
+        onCreateRun?.invoke()
         if (blockRunCreation) {
-            runStarted.countDown()
-            check(releaseRun.await(TEST_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS)) {
-                "Timed out waiting for Run release."
-            }
+            runStarted.complete(Unit)
+            releaseRun.await()
         }
         return runResults.removeFirst().getOrThrow()
     }
 
-    override fun getRunStatus(runId: RunId): Run = mutableRunStatuses[runId] ?: error("not used")
+    override suspend fun getRunStatus(runId: RunId): Run = mutableRunStatuses[runId] ?: error("not used")
 
-    override fun observeRun(runId: RunId) = error("not used")
+    override suspend fun observeRun(runId: RunId) = error("not used")
 }
 
 internal class FailingShutdownUncertaintyStore : RunSubmissionUncertaintyStore {
     private var addCount = 0
 
-    override fun add(
+    override suspend fun add(
         key: PendingRunSubmissionKey,
         knownRunIds: Set<RunId>,
         attemptId: String?,
@@ -220,7 +226,7 @@ internal class FailingShutdownUncertaintyStore : RunSubmissionUncertaintyStore {
         return true
     }
 
-    override fun remove(
+    override suspend fun remove(
         key: PendingRunSubmissionKey,
         attemptId: String?,
     ): Boolean = true

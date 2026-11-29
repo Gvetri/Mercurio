@@ -10,68 +10,34 @@ import org.mercurio.client.feature.entry.domain.isActive
 import org.mercurio.client.feature.entry.domain.runs
 import org.mercurio.client.feature.entry.domain.toRunPresentationState
 
-internal fun EntryStateHolder.applyReconciliationLocked(
+internal suspend fun EntryStateHolder.applyReconciliation(
     request: AuthoritativeReconciliationRequest,
     reconciliation: AuthoritativeRunReconciliation,
-): ReconciledRunApplication =
-    synchronized(sessionRequestLock) {
-        val requestIsCurrent =
-            connectionGeneration == request.connectionGeneration &&
-                (!request.updateVisibleUi || sessionRequestGeneration == request.sessionGeneration)
-        if (!requestIsCurrent) return@synchronized ReconciledRunApplication()
-        val shouldUpdateVisibleUi =
-            request.updateVisibleUi &&
-                request.sessionGeneration != null &&
-                sessionRequestGeneration == request.sessionGeneration
-        val run = reconciliation.run
-        val decision = reconciliation.decision
-        val terminalRunIds = terminalRunIdsFor(request.sessionId, reconciliation)
-        val session = visibleSessionTarget(request.sessionId, shouldUpdateVisibleUi)
-        if (decision == RunReconciliationDecision.CONFIRMED && !run.isActive()) {
-            recordTerminalPollReconciliation(request.sessionId, run)
-        }
-        if (historyGenerationMatches(request.sessionId, request.historyGeneration)) {
-            val release = recordReconciledRunState(request.sessionId, reconciliation, terminalRunIds)
-            if (decision == RunReconciliationDecision.CONFIRMED) {
-                val handles = confirmedRecoveryHandles(request, run)
-                val canClearSendState =
-                    clearConfirmedSubmissionState(request.sessionId, reconciliation, release.wasActivelyObserved)
-                updateConfirmedRunSessionUi(
-                    sessionId = request.sessionId,
-                    reconciliation = reconciliation,
-                    canClearSendState = canClearSendState,
-                    session = session,
-                )
-                ReconciledRunApplication(
-                    observationJobToCancel = release.job,
-                    observationToClose = release.observation,
-                    recoveryEntryToRemove = handles.first,
-                    recoveryEndpointToRemove = handles.second,
-                )
-            } else {
-                updateUnconfirmedRunSessionUi(
-                    sessionId = request.sessionId,
-                    run = run,
-                    session = session,
-                )
-                ReconciledRunApplication(
-                    observationJobToCancel = release.job,
-                    observationToClose = release.observation,
-                )
-            }
-        } else if (
-            decision == RunReconciliationDecision.CONFIRMED &&
-            !run.isActive() &&
-            historyConfirmsTerminalRun(request.sessionId, run.id)
-        ) {
-            ReconciledRunApplication(
-                recoveryEntryToRemove = RunRecoveryEntry(sessionId = request.sessionId, runId = run.id),
-                recoveryEndpointToRemove = mutableUiState.value.endpoint.takeIf(String::isNotBlank),
-            )
-        } else {
-            ReconciledRunApplication()
-        }
+): ReconciledRunApplication {
+    if (!isCurrentReconciliationRequest(request)) return ReconciledRunApplication()
+    val shouldUpdateVisibleUi =
+        request.updateVisibleUi && sessionRequestGeneration == request.sessionGeneration
+    val run = reconciliation.run
+    val confirmed = reconciliation.decision == RunReconciliationDecision.CONFIRMED
+    val confirmedTerminalRun = confirmed && !run.isActive()
+    val terminalRunIds = terminalRunIdsFor(request.sessionId, reconciliation)
+    val session = openedSessionFor(request.sessionId).takeIf { shouldUpdateVisibleUi }
+    if (confirmedTerminalRun) {
+        recordTerminalPollReconciliation(request.sessionId, run)
     }
+    val release =
+        if (historyGenerationMatches(request.sessionId, request.historyGeneration)) {
+            recordReconciledRunState(request.sessionId, reconciliation, terminalRunIds)
+        } else {
+            null
+        }
+    val terminalRun = confirmedTerminalRun && historyConfirmsTerminalRun(request.sessionId, run.id)
+    return if (release == null && !terminalRun) {
+        ReconciledRunApplication()
+    } else {
+        applyReconciledRelease(request, reconciliation, release, session, confirmed)
+    }
+}
 
 internal fun EntryStateHolder.confirmedRecoveryHandles(
     request: AuthoritativeReconciliationRequest,
@@ -82,16 +48,6 @@ internal fun EntryStateHolder.confirmedRecoveryHandles(
     } else {
         RunRecoveryEntry(sessionId = request.sessionId, runId = run.id) to
             mutableUiState.value.endpoint.takeIf(String::isNotBlank)
-    }
-
-internal fun EntryStateHolder.visibleSessionTarget(
-    sessionId: SessionId,
-    shouldUpdate: Boolean,
-): Pair<SessionListUiState, OpenSessionUiState>? =
-    if (!shouldUpdate) {
-        null
-    } else {
-        openedSessionFor(sessionId)
     }
 
 internal fun EntryStateHolder.terminalRunIdsFor(
@@ -158,7 +114,7 @@ internal fun EntryStateHolder.recordReconciledRunState(
     return ReconciledObservationRelease(wasActivelyObserved = wasActivelyObserved)
 }
 
-internal fun EntryStateHolder.clearConfirmedSubmissionState(
+internal suspend fun EntryStateHolder.clearConfirmedSubmissionState(
     sessionId: SessionId,
     reconciliation: AuthoritativeRunReconciliation,
     wasActivelyObserved: Boolean,
@@ -186,17 +142,16 @@ internal fun EntryStateHolder.clearConfirmedSubmissionState(
     return canClearSendState
 }
 
-internal fun EntryStateHolder.resolveBoundSubmission(
+internal suspend fun EntryStateHolder.resolveBoundSubmission(
     sessionId: SessionId,
     run: Run,
 ): Boolean {
     val pendingKey = pendingRunSubmissionKey(sessionId)
     val uncertaintySnapshot = runSubmissionUncertaintyStore.snapshot(pendingKey)
-    val unresolvedAttemptId =
-        unresolvedLocalRunAttempts[recoverySessionKey(sessionId)]?.get(run.id)
     val trackedAttemptId =
-        uncertainSubmissionAttemptIds[sessionId] ?: unresolvedAttemptId
-    val hasBoundSubmission =
+        uncertainSubmissionAttemptIds[sessionId]
+            ?: unresolvedLocalRunAttempts[recoverySessionKey(sessionId)]?.get(run.id)
+    val boundSubmission =
         uncertainSubmissionRunIds[sessionId] == run.id ||
             unresolvedLocalRunIds[recoverySessionKey(sessionId)]?.contains(run.id) == true ||
             uncertaintySnapshot?.boundRunId == run.id
@@ -204,15 +159,12 @@ internal fun EntryStateHolder.resolveBoundSubmission(
         trackedAttemptId == null ||
             uncertaintySnapshot == null ||
             uncertaintySnapshot.attemptId == trackedAttemptId
-    val isBoundSubmission = hasBoundSubmission && markerMatchesTrackedAttempt
-    val uncertaintyRemoved =
-        !isBoundSubmission ||
-            run.isActive() ||
-            uncertaintySnapshot == null ||
-            runCatching {
-                runSubmissionUncertaintyStore.removeIfSnapshotMatches(pendingKey, uncertaintySnapshot)
-            }.getOrDefault(false)
-    return isBoundSubmission && uncertaintyRemoved
+    if (!boundSubmission || !markerMatchesTrackedAttempt) return false
+    return run.isActive() ||
+        uncertaintySnapshot == null ||
+        runCatchingSuspend {
+            runSubmissionUncertaintyStore.removeIfSnapshotMatches(pendingKey, uncertaintySnapshot)
+        }.getOrDefault(false)
 }
 
 internal fun EntryStateHolder.updateConfirmedRunSessionUi(
@@ -242,3 +194,42 @@ internal fun EntryStateHolder.updateConfirmedRunSessionUi(
                 ),
         )
 }
+
+private fun EntryStateHolder.isCurrentReconciliationRequest(request: AuthoritativeReconciliationRequest): Boolean =
+    connectionGeneration == request.connectionGeneration &&
+        (!request.updateVisibleUi || sessionRequestGeneration == request.sessionGeneration)
+
+private suspend fun EntryStateHolder.applyReconciledRelease(
+    request: AuthoritativeReconciliationRequest,
+    reconciliation: AuthoritativeRunReconciliation,
+    release: ReconciledObservationRelease?,
+    session: Pair<SessionListUiState, OpenSessionUiState>?,
+    confirmed: Boolean,
+): ReconciledRunApplication =
+    when {
+        release == null ->
+            ReconciledRunApplication(
+                recoveryEntryToRemove =
+                    RunRecoveryEntry(sessionId = request.sessionId, runId = reconciliation.run.id),
+                recoveryEndpointToRemove = mutableUiState.value.endpoint.takeIf(String::isNotBlank),
+            )
+        !confirmed -> {
+            updateUnconfirmedRunSessionUi(request.sessionId, reconciliation.run, session)
+            ReconciledRunApplication(
+                observationJobToCancel = release.job,
+                observationToClose = release.observation,
+            )
+        }
+        else -> {
+            val handles = confirmedRecoveryHandles(request, reconciliation.run)
+            val canClearSendState =
+                clearConfirmedSubmissionState(request.sessionId, reconciliation, release.wasActivelyObserved)
+            updateConfirmedRunSessionUi(request.sessionId, reconciliation, canClearSendState, session)
+            ReconciledRunApplication(
+                observationJobToCancel = release.job,
+                observationToClose = release.observation,
+                recoveryEntryToRemove = handles.first,
+                recoveryEndpointToRemove = handles.second,
+            )
+        }
+    }

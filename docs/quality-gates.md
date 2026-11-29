@@ -21,9 +21,12 @@ trip the check before it measured anything (issue #238).
 
 ## Required checks
 
-`quality-gate` is the single required GitHub status. It fails unless every declared check below
-executed and passed for the event that triggered the run. A check the event routes out of the run
-must report `skipped`, and any other outcome fails the aggregate; see
+A pull request merges only when both required contexts pass: `quality-gate`, the aggregate of the
+checks below, and `pr-template`, the body check.
+[What a pull request must satisfy](agents/pull-request-checks.md) names what each verifies.
+`quality-gate` fails unless every declared check below executed and passed for the event that
+triggered the run. A check the event routes out of the run must report `skipped`, and any other
+outcome fails the aggregate; see
 [The protected main branch and the pull-request workflow](protected-main-workflow.md) for the routing.
 
 | GitHub status | Gradle entry point | Fails when |
@@ -39,13 +42,13 @@ must report `skipped`, and any other outcome fails the aggregate; see
 | `architecture-check` | `architectureRuleTests verifyNoMocks verifyDeterministicFakes` | An inward-dependency, untrusted-content, app-external file, unidirectional-data-flow, mock, or boundary-double rule is violated |
 | `compose-jvm-tests` | `:feature:entry:presentation:verifyRoborazziBaselineManifest :feature:entry:presentation:verifyRoborazziDebug` | A pinned Compose surface drifts from its approved baseline, or the baseline manifest and the snapshots disagree |
 | `coverage-mutation` | `coverageVerify mutationVerify` | Coverage or mutation evidence is missing, empty, stale, narrowed, below a declared threshold, or outside the declared production scope. Required on every `push` to `main`, on the nightly schedule, and on manual dispatch; skipped on every pull request, so a covered production change must regenerate and verify its evidence locally before it is reviewed |
-| `conformance` | `.github/scripts/verify-repository-conformance.py`, `.github/scripts/verify-public-documentation.py`, and `.github/scripts/release-signing.py` (`environment` and `nightly-environment`) | The protected-main contract drifts, the published documentation has a broken link or anchor, carries a credential, a real-looking endpoint example, a private infrastructure reference, or an instruction outside the supported product scope, or no longer states the approved user scope, standalone signing loses its required human reviewer, Nightly signing gains an approval/wait gate, or either signing environment enables administrator bypass, permits a ref other than the `main` branch, or cannot be verified |
+| `conformance` | `.github/scripts/verify-repository-conformance.py`, `.github/scripts/verify-public-documentation.py`, and `.github/scripts/release-signing.py` (`environment` and `nightly-environment`) | The protected-main contract drifts, the pull-request template job stops running unconditionally, declares a concurrency block at the workflow or job level, or stops handing the author and body to `.github/scripts/verify-pr-template.py`, that check stops exempting Dependabot or starts exempting another bot while still rejecting a body that misses the template sections, the published documentation has a broken link or anchor, carries a credential, a real-looking endpoint example, a private infrastructure reference, or an instruction outside the supported product scope, or no longer states the approved user scope, standalone signing loses its required human reviewer, Nightly signing gains an approval/wait gate, or either signing environment enables administrator bypass, permits a ref other than the `main` branch, or cannot be verified |
 | `commit-message` | `.github/scripts/verify-conventional-commits.py` | The squash-merge title or a commit of the pull request is not a Conventional Commit, or the commit list of the pull request is unavailable, empty, or truncated |
 | `draft-validation` | `formatCheck :app:lintDebug` | The head of a draft pull request is unformatted or fails Android lint |
 | `fork-guard` | `.github/workflows/quality-gate.yml` | Never on its own: it reports the handling of an external-fork pull request, and the aggregate requires it for every pull request, then fails closed for an external fork |
-| `ui-paths` | `dorny/paths-filter` (pinned revision) in `.github/workflows/quality-gate.yml` | The changed-file answer for the pull request is unavailable or the detector reports an unreadable decision: the emulator-lane routing fails closed. The detector declares the UI surface as `app/src/main/**`, `feature/entry/presentation/**`, `feature/entry/wiring/src/main/res/**`, and `fixtures/mercurio/journey/**`. The same job classifies a documentation-only head against the declared documentation surface, and an unreadable changed-file answer fails closed to the full gate |
+| `ui-paths` | `dorny/paths-filter` (pinned revision) in `.github/workflows/quality-gate.yml` | The changed-file answer for the pull request is unavailable or the detector reports an unreadable decision: the emulator-lane routing fails closed. On a main push an unreadable changed-file answer instead runs `buildsrc-contracts`, so the pushed range is still checked. The detector declares the UI surface as `app/src/main/**`, `feature/entry/presentation/**`, `feature/entry/wiring/src/main/res/**`, and `fixtures/mercurio/journey/**`. The same job classifies a documentation-only head against the declared documentation surface, and an unreadable pull-request changed-file answer fails closed to the full gate |
 | `api24-instrumentation` | `:app:verifyConnectedAndroidTests` | Instrumentation produced no tests, skipped a test, or reported a failure. Required on scheduled and manual runs and on a ready in-repository pull request that carries the `run-maestro` label or modifies a declared UI path; skipped on main pushes, drafts, external forks, and pull requests that carry neither |
-| `maestro-journeys` | `.github/scripts/journey-run.sh`, one partition per shard | A deterministic emulator journey fails against the controlled fake Gateway. The lane runs as three parallel shard jobs, each invoking `journey-run.sh <shard> 3` on its own partition of the pinned journeys, and a shard aggregate fails the lane when any shard fails; failure evidence is uploaded per shard. Required on scheduled and manual runs and on a ready in-repository pull request that carries the `run-maestro` label, after a passing `api24-instrumentation`; skipped on main pushes, drafts, external forks, and every pull request without the label, including one that modifies a declared UI path. [The journey suite](deterministic-emulator-journeys.md#requesting-the-journey-lane) lists the key areas that need the label |
+| `maestro-journeys` | `.github/scripts/journey-run.sh`, one partition per shard | A deterministic emulator journey fails against the controlled fake Gateway. The lane runs as three parallel shard jobs, each invoking `journey-run.sh <shard> 3` on its own partition of the pinned journeys, and a shard aggregate fails the lane when any shard fails; failure evidence is uploaded per shard. The shards start in parallel with `api24-instrumentation`, and the aggregate requires that device check to pass. Required on scheduled and manual runs and on a ready in-repository pull request that carries the `run-maestro` label; skipped on main pushes, drafts, external forks, and every pull request without the label, including one that modifies a declared UI path. [The journey suite](deterministic-emulator-journeys.md#requesting-the-journey-lane) lists the key areas that need the label |
 
 A documentation-only pull request takes a fast path: when the decision job reports that every
 changed file of the head is a Markdown file outside `.github/` or a file under `docs/**`, the heavy
@@ -63,28 +66,43 @@ and `buildsrc-contracts` while every core lane still runs, and the `run-maestro`
 precedence over the emulator lanes there too. On every pull request the aggregate also expects
 `coverage-mutation` to report `skipped`: the lane is a main-line and nightly signal, and the label
 does not revive it.
-Every classifier answer must be exactly `true` or `false`: an unreadable changed-file answer fails
-closed to the full gate, and the aggregate re-validates each decision guard before trusting the
-routing. The classification is deliberately conservative: code, resources, and especially
-`.github/**` route the full gate, and a push, a nightly schedule, and a manual dispatch never
-consult the decision, so the release chain always re-verifies the exact `main` tip with the
-complete gate.
+Every classifier answer must be exactly `true` or `false`: on a pull request, an unreadable
+changed-file answer fails closed to the full gate, and on a push, an unreadable changed-file answer
+runs the `buildsrc-contracts` check; the aggregate re-validates each decision guard before trusting
+the routing. The classification is deliberately conservative: code, resources, and especially
+`.github/**` route the full gate. A push consults the decision only for the `buildsrc-contracts`
+lane: a push that changes a `.github/**` or `buildSrc/**` file runs the buildSrc self-test, and an
+app-only push skips it. A nightly schedule and a manual dispatch never consult the decision, so the
+release chain always re-verifies the exact `main` tip with the complete gate.
 
 The aggregate job compares `.github/quality-gate/required-checks.txt` (plus the `buildsrc_contracts`
 support job) with its own `needs` list, so a check can neither be dropped from the declaration
 silently nor added without updating the declaration. Support jobs such as `buildsrc_contracts` are
-not declared GitHub statuses; the aggregate `quality-gate` remains the single required status. The
+not declared GitHub statuses; the required statuses are `quality-gate` and `pr-template`. The
 workflow contracts are self-tested in
 `buildSrc/src/test/kotlin/org/mercurio/client/buildlogic/QualityGateConfigurationTest.kt`, the
 verifications themselves in `CoverageEvidenceTest`, `MutationEvidenceTest`, `BoundaryDoubleVerifierTest`,
 and `ReportEvidenceTest`, the fail-closed behaviour of the real tasks in
 `QualityVerificationFailClosedTest`, and the architecture rules in `ArchitectureCheckTest`. The
-documentation check is covered by
-`.github/scripts/tests/test_public_documentation.py`, and the published-release artifact check by
-`.github/scripts/tests/test_release_artifacts.py`; `QualityGateConfigurationTest` runs both. The six
+fail-closed suites inject their fixtures into a temporary copy of the repository and discard it, so an
+interrupted run cannot leave fixture code in the checkout. The documentation check is covered by
+`.github/scripts/tests/test_public_documentation.py`, the published-release artifact check by
+`.github/scripts/tests/test_release_artifacts.py`, and the pull-request template check by
+`.github/scripts/tests/test_pr_template.py`; `QualityGateConfigurationTest` runs all three. The six
 workflow-contract classes (`QualityGateConfigurationTest`, `QualityVerificationFailClosedTest`,
 `CoverageEvidenceTest`, `MutationEvidenceTest`, `BoundaryDoubleVerifierTest`, and
-`ReportEvidenceTest`) run in the `buildsrc-contracts` job, and the architecture rules in
+`ReportEvidenceTest`) run as three parallel shards behind the `buildsrc-contracts` umbrella job.
+Shard 1 runs the four most expensive `QualityGateConfigurationTest` suites plus six of the eight
+detekt-fixture fail-closed cases; shard 2 runs the remaining `QualityGateConfigurationTest` tests and
+the mutation, coverage, and committed-baseline tests of `QualityVerificationFailClosedTest`; shard 3
+runs the remaining fail-closed groups, including the clean-tree analysis and the private-function
+fixture, plus the four verification classes. Each shard keeps a 30-minute
+budget, because a loaded runner measured 15 to 20 minutes for the same selection. Every test is selected exactly once, no
+assertion is removed, and the shards run on exactly the events where the umbrella runs. The
+umbrella keeps the `buildsrc-contracts` key and name, remains the only result the aggregate reads,
+and fails when any shard fails. A cold measurement before the split took 25 minutes for the six
+classes in one invocation (29m51s for the CI step); the delivering pull request records the shard
+timings, and the critical-path target is 12 minutes or less. The architecture rules in
 `ArchitectureCheckTest` run in the `architecture-check` job, so a rule only exists if a check
 enforces it and CI executes that check.
 
@@ -137,9 +155,9 @@ detected count next to the status breakdown.
 
 | Module | Mutants | Mutated classes | Mutation score | Test strength |
 | --- | --- | --- | --- | --- |
-| `:feature:entry:domain` | 185 (measured 197) | 32 (measured 34) | 46% (measured 48.2%) | 82% (measured 85.6%) |
-| `:feature:entry:application` | 115 (measured 121) | 10 (measured 11) | 78% (measured 81.0%) | 82% (measured 85.2%) |
-| `:feature:entry:data` | 480 (measured 503) | 31 (measured 33) | 70% (measured 76.1%) | 82% (measured 86.7%) |
+| `:feature:entry:domain` | 185 (measured 301) | 32 (measured 68) | 46% (measured 55.8%) | 82% (measured 90.8%) |
+| `:feature:entry:application` | 115 (measured 247) | 10 (measured 28) | 78% (measured 79.0%) | 82% (measured 84.1%) |
+| `:feature:entry:data` | 480 (measured 1429) | 31 (measured 82) | 68% (measured 69.1%) | 81% (measured 82.0%) |
 
 `./gradlew mutationVerify` runs the mutation task for each module, then re-reads each report and
 fails unless the report exists, is at least as new as the compiled classes it measures, analyses at
@@ -181,8 +199,9 @@ runs through the Konsist architecture assertion, and the reference and unidirect
 read the declared scopes through Konsist's declaration model. The declared rules are `architecture/layer-boundaries`,
 `architecture/domain-application-references`, `architecture/presentation-untrusted-content`,
 `architecture/app-external-file-boundary`, `architecture/module-dependency-declarations`,
-`udf/composables-take-state-and-events`, `udf/one-state-writer`, `udf/immutable-state-types`, and
-`udf/one-event-entry`; see [Architecture boundaries](architecture.md) for what each one rejects.
+`udf/composables-take-state-and-events`, `udf/one-state-writer`, `udf/immutable-state-types`,
+`udf/one-event-entry`, and `state-holder/no-monitor-locks`; see [Architecture boundaries](architecture.md)
+for what each one rejects.
 
 Every rule also runs against a synthetic scope that carries one deliberate violation, and the suite
 asserts that the rule names itself and reports the violation, so a rule that stopped rejecting a
@@ -195,18 +214,18 @@ rule suite's test classpath. Konsist parses Kotlin sources, not Gradle Kotlin sc
 build scripts are read directly by the one rule that owns them.
 
 `QualityGateConfigurationTest` pins the wiring: the pinned Konsist version, the test-classpath
-declaration, the entry point the `architecture-check` job runs, the nine rule names, and the
+declaration, the entry point the `architecture-check` job runs, the ten rule names, and the
 deliberate-violation evidence of every rule.
 
 ### Detekt
 
 detekt is pinned in `gradle/libs.versions.toml` and every Kotlin module applies it. The root build
 script declares the strict policy once: `config/detekt/detekt.yml` is layered on detekt's default
-config (`buildUponDefaultConfig`), `build.maxIssues: 0` fails the analysis on any reported finding,
-and the rules the gate relies on are enabled explicitly, so a detekt upgrade cannot quietly turn one
-of them off — `ReturnCount`, `ElseCaseInsteadOfExhaustiveWhen`, `CommentOverPrivateFunction`, and
-`CommentOverPrivateProperty`. The configuration file carries no comments; its exemptions are
-deliberate, each with its reason here:
+config (`buildUponDefaultConfig`), the analysis fails on any reported finding, and the rules the gate
+relies on are enabled explicitly, so a detekt upgrade cannot quietly turn one of them off —
+`ReturnCount`, `ForbiddenMethodCall`, `ForbiddenAnnotation`, `ElseCaseInsteadOfExhaustiveWhen`,
+`DocumentationOverPrivateFunction`, and `DocumentationOverPrivateProperty`. The configuration file
+carries no comments; its exemptions are deliberate, each with its reason here:
 
 - `FunctionNaming` keeps `functionPattern: '[a-zA-Z][a-zA-Z0-9]*'`, because Compose functions are
   PascalCase by convention and the pinned rule cannot exempt annotated functions, so the pattern
@@ -220,6 +239,39 @@ deliberate, each with its reason here:
 - `InjectDispatcher` excludes test sources only, because a test chooses the dispatcher it drives the
   subject with and dispatcher injection is a production-wiring concern; the rule stays enforced in
   production sources.
+- The complexity ratchet applies to production sources only, and it is declared with its value:
+
+  | Rule | Value | Measured on 2026-11-25 |
+  | --- | --- | --- |
+  | `CyclomaticComplexMethod` | `allowedComplexity: 10` | zero findings at 10 |
+  | `CognitiveComplexMethod` | `allowedComplexity: 15` | zero findings at 15 |
+  | `LongMethod` | `allowedLines: 50` | zero findings at 50 |
+  | `LargeClass` | `allowedLines: 300` | zero findings at 300 |
+
+  Every finding is refactored rather than suppressed, because no baseline exists to absorb it. The
+  test-source exclusion is deliberate: a test may build a long scenario or a wide branch
+  table without making the production code harder to read, and the rules above the threshold keep
+  the production sources measurable. Two defaults shape the refactor: `TooManyFunctions` counts the
+  functions of a class and of a file separately, so a helper moved to the top level still has a home,
+  and `MagicNumber` reports an array index written as a literal, so a decode table names its part
+  indexes as constants.
+
+`ForbiddenMethodCall` forbids the Kotlin `synchronized` function and `ForbiddenAnnotation` forbids
+`kotlin.jvm.Synchronized`, so a monitor cannot return to a module that detekt analyzes. Each replacement
+states its own model: the presentation uncertainty store serializes its mutations on one coroutine
+`Mutex` and publishes an immutable record map through an atomic reference, so its non-suspending
+reads take no lock and the record type itself is immutable; the two Keystore stores keep a synchronous
+port, so each serializes its non-thread-safe `AtomicFile` on one process-wide `ReentrantLock`. The
+listener re-entry that #403 cites belongs to the persistent data store's `SharedPreferences` storage:
+an `OnSharedPreferenceChangeListener` can run on the thread that commits the write, so a removal
+issued from the listener could re-enter the writer. #564 already moved that store to a `Mutex`, and
+`SharedPreferencesRunSubmissionUncertaintyStoreTest` pins the contract by removing from another
+dispatcher after the writer's `add` returns. The in-memory presentation store holds no storage and no
+callback, so no such listener exists for it. A mutation also cannot run inside the presentation
+store's critical section at all: `Mutex.withLock` takes a non-suspending action and every mutating
+method is `suspend`.
+`state-holder/no-monitor-locks` still pins the state-holder files, and these two rules cover every
+module source set that detekt analyzes.
 
 `./gradlew detekt` runs the type-resolution tasks (`detektMain` and `detektTest` for every module),
 so a rule that needs binding executes instead of silently skipping. The plain, non-type-resolving
@@ -233,13 +285,16 @@ per-module tasks exist but stay disabled, and the aggregate never runs them.
   source-set-specific `baseline-*.xml` files are gone, so a finding can never be absorbed silently
   again.
 
-A finding must be fixed, not baselined: there is no committed baseline, and `maxIssues: 0` fails the
+A finding must be fixed, not baselined: there is no committed baseline, and the analysis fails the
 build on every reported finding.
 
 The detekt contracts are self-tested as well: `QualityGateConfigurationTest` pins the workflow job,
 the declaration, and the configuration, and `QualityVerificationFailClosedTest` runs the real tasks
-against a deliberate violation of each of the four rules, a clean tree, a committed baseline file,
-and a skipped detekt verification.
+against a deliberate violation of `ReturnCount`, `CyclomaticComplexMethod`,
+`ElseCaseInsteadOfExhaustiveWhen`, `DocumentationOverPrivateFunction`,
+`DocumentationOverPrivateProperty`, `ForbiddenMethodCall`, and `ForbiddenAnnotation`, then checks a
+clean tree, a committed baseline file, and a skipped detekt verification. The rules without a
+violation fixture are pinned through the configuration instead.
 
 ### Comments
 
@@ -254,8 +309,11 @@ the first code, and the generated or vendored files the class table excludes pas
 A violation reports the file, the line, the comment kind, and the remedy: delete the comment, or move
 its constraint into a test, a check, or `docs/` first. The verifier fails closed on its own scope too:
 a tracked file whose class it does not know fails instead of passing, so a new file class is decided in
-[Coding guidelines](coding-guidelines.md#scope) in the same change that adds it, and a scope that
-resolves to no in-scope file fails rather than reporting a clean tree.
+[Coding guidelines](coding-guidelines.md#scope) in the same change that adds it, and a sweep of the
+whole repository that resolves to no in-scope file fails rather than reporting a clean tree. A caller
+that names its own scope with `--files` is judged on exactly that scope, so the optional pre-commit
+hook names the staged files and passes when none of them is in scope; `--staged` reads those files as
+the index holds them, which is what the hook judges.
 
 `QualityGateConfigurationTest` pins the wiring, and `.github/scripts/tests/test_verify_comments.py`
 pins the tricky readings: comment markers inside strings, URLs, YAML block scalars, heredocs,
@@ -277,6 +335,35 @@ rides the checks that already exist:
   result is recorded in the code issue.
 - The contract document itself is checked by the `conformance` job, which resolves its links and
   anchors and applies the public documentation safety rules like every other page under `docs/`.
+
+## Test thread coordination
+
+A test source carries no `Thread.sleep`, no `CountDownLatch`, and no `CompletableFuture`, unless it is
+declared here. It also carries no `synchronized` block: `ForbiddenMethodCall` and
+`ForbiddenAnnotation` carry no test-source exclusion, which `QualityGateConfigurationTest` pins, so a
+test double that must serialise uses a coroutine `Mutex` or a gate instead. A test that observes a
+flow and a test that mixes suspend work waits through `runTest`, the scheduler (`runCurrent`,
+`advanceUntilIdle`), Turbine, and `CompletableDeferred` or `Channel` gates, so a wait is a scheduler
+step that can fail rather than a wall-clock interval that cannot.
+
+The declarations below keep a real thread or a real process, because a virtual clock cannot produce
+what they measure: a `Mutex` contends only across two threads, and a socket or a child process
+advances only in real time.
+
+| Test source | What it keeps | Why |
+| --- | --- | --- |
+| `feature/entry/data/.../DefaultRunSubmissionUncertaintyStoreTest.kt` | two real threads and their start and read gates | the claim is that one process-wide `Mutex` serializes read-modify-write across a blocking datasource; a single-threaded scheduler cannot interleave inside a blocking call |
+| `feature/entry/data/.../DefaultRunRecoveryRegistryTest.kt` | two real threads and a slow save | same claim for the recovery registry and its shared storage transaction |
+| `feature/entry/data/.../EndpointScopedRunRecoveryRegistryTest.kt` | two real threads and a slow load | same claim for two endpoint-scoped registries over one storage |
+| `feature/entry/data/.../GatewayTransportTest.kt` | a loopback server, a blocking reader thread, and its gates | the claim is that closing an open event stream cancels without draining a socket body |
+| `feature/entry/data/.../RollingLocalDiagnosticsBufferFailureTest.kt` | a real writer blocked inside a blocking storage write | the claim is that a coroutine cancelled while it waits for the buffer's `Mutex` is not reported as a record failure, and only a second thread can hold that `Mutex` across a blocking call |
+| `feature/entry/data/.../RunEventStreamIdleGapTest.kt` | the keep-alive gap itself | the parser measures a real quiet interval between socket frames |
+| `fixtures/mercurio/runner/.../JourneyGatewayProcessTest.kt`, `JourneyTestSupport.kt` | the waits for the gateway child process | the fixture runner drives a real subprocess and reads its output |
+| `buildSrc/.../QualityGateConfigurationTest.kt` | the quiet window after a timed-out child exits | the claim is that a killed descendant stops writing its evidence file |
+
+A source fixture in `buildSrc/.../ArchitectureCheckTest.kt` carries a `synchronized` call as a
+string: it is the deliberate violation the `state-holder/no-monitor-locks` rule must reject, not a
+wait.
 
 ## Changing a declared value
 

@@ -114,7 +114,7 @@ class SelectedMarkdownVisualRegressionTest {
         darkTheme: Boolean,
         port: MessageImagePort,
     ) {
-        val services = MessageImageServices(port::fetch, MarkdownImageDecoder())
+        val services = MessageImageServices(port::fetch, MarkdownImageDecoder(), autoLoad = true)
         composeTestRule.setContent {
             HermesTheme(darkTheme = darkTheme) {
                 CompositionLocalProvider(LocalMessageImageServices provides services) {
@@ -229,15 +229,13 @@ private class MarkdownImageSuspendingPort : MessageImagePort {
 }
 
 private class MarkdownImageRefusedPort : MessageImagePort {
-    override suspend fun fetch(destination: String): MessageImageFetch {
-        return MessageImageFetch.Refused(MessageImageRefusal.NETWORK)
-    }
+    override suspend fun fetch(destination: String): MessageImageFetch =
+        MessageImageFetch.Refused(MessageImageRefusal.NETWORK)
 }
 
 private class MarkdownImageLoadedPort : MessageImagePort {
-    override suspend fun fetch(destination: String): MessageImageFetch {
-        return MessageImageFetch.Fetched(byteArrayOf(1, 2, 3), "image/png")
-    }
+    override suspend fun fetch(destination: String): MessageImageFetch =
+        MessageImageFetch.Fetched(byteArrayOf(1, 2, 3), "image/png")
 }
 
 private class MarkdownImageDecoder : MessageImageDecoder {

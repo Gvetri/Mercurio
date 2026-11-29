@@ -303,6 +303,7 @@ class LocalDiagnosticsStateHolderTest {
 
         try {
             holder.onEvent(EntryUiEvent.OpenLocalDiagnosticsClicked)
+            dispatcher.runNext()
 
             val opening = holder.uiState.value.localDiagnostics
             assertTrue(opening.isOpen)
@@ -443,7 +444,7 @@ class LocalDiagnosticsStateHolderTest {
         var exportCalls = 0
         var clearCalls = 0
 
-        override fun record(event: LocalDiagnosticEvent) {
+        override suspend fun record(event: LocalDiagnosticEvent) {
             if (failRecording) error("diagnostics storage unavailable")
             records += event
         }
@@ -453,7 +454,7 @@ class LocalDiagnosticsStateHolderTest {
             return records.size
         }
 
-        override fun clear() {
+        override suspend fun clear() {
             clearCalls += 1
             if (failClear) error("diagnostics storage unavailable")
             recordsClearedWith = records.toList()
@@ -479,6 +480,10 @@ class LocalDiagnosticsStateHolderTest {
 
         fun runPending() {
             while (pending.isNotEmpty()) pending.removeFirst().run()
+        }
+
+        fun runNext() {
+            pending.removeFirst().run()
         }
     }
 

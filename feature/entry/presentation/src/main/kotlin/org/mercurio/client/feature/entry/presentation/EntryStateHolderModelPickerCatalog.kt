@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.mercurio.client.feature.entry.domain.GatewayException
 import org.mercurio.client.feature.entry.domain.ModelCatalog
+import org.mercurio.client.feature.entry.domain.ModelCatalogSurface
 
 /**
  * Fetches the model catalog once the picker becomes relevant on an advertised row:
@@ -11,15 +12,16 @@ import org.mercurio.client.feature.entry.domain.ModelCatalog
  * re-verified connection re-arms it — and any failure lands as
  * [ModelPickerUiState.catalogFetchFailed] — control hidden, connection untouched.
  */
-internal fun EntryStateHolder.maybeFetchModelCatalog() {
+internal suspend fun EntryStateHolder.maybeFetchModelCatalog() {
     val request =
-        synchronized(sessionRequestLock) {
+        applyStateChange {
             val state = mutableUiState.value
             val picker = state.sessionList?.modelPicker
-            if (picker?.catalogFetchNeeded != true) {
+            val surface = picker?.catalogSurface
+            if (picker?.catalogFetchNeeded != true || surface == null) {
                 null
             } else {
-                claimModelCatalogFetch(state.endpoint)
+                claimModelCatalogFetch(state.endpoint, surface)
             }
         }
     if (request != null) {
@@ -27,20 +29,23 @@ internal fun EntryStateHolder.maybeFetchModelCatalog() {
     }
 }
 
-private fun EntryStateHolder.claimModelCatalogFetch(endpoint: String): ModelCatalogFetchRequest? {
+private fun EntryStateHolder.claimModelCatalogFetch(
+    endpoint: String,
+    surface: ModelCatalogSurface,
+): ModelCatalogFetchRequest? {
     val port = catalogGateway
     if (port == null) {
-        updateModelPickerLocked { it.copy(catalogFetchFailed = true) }
+        updateModelPicker { it.copy(catalogFetchFailed = true) }
         return null
     }
-    updateModelPickerLocked { it.copy(isFetchingCatalog = true) }
-    return ModelCatalogFetchRequest(port, endpoint, connectionGeneration)
+    updateModelPicker { it.copy(isFetchingCatalog = true) }
+    return ModelCatalogFetchRequest(port, endpoint, surface, connectionGeneration)
 }
 
-internal fun EntryStateHolder.runModelCatalogFetch(request: ModelCatalogFetchRequest) {
+internal suspend fun EntryStateHolder.runModelCatalogFetch(request: ModelCatalogFetchRequest) {
     val catalog =
         try {
-            request.port.fetchModelCatalog()
+            request.port.fetchModelCatalog(request.surface)
         } catch (error: CancellationException) {
             throw error
         } catch (_: GatewayException) {
@@ -51,17 +56,17 @@ internal fun EntryStateHolder.runModelCatalogFetch(request: ModelCatalogFetchReq
     applyModelCatalogResult(request, catalog)
 }
 
-internal fun EntryStateHolder.applyModelCatalogResult(
+internal suspend fun EntryStateHolder.applyModelCatalogResult(
     request: ModelCatalogFetchRequest,
     catalog: ModelCatalog?,
 ) {
-    synchronized(sessionRequestLock) {
+    applyStateChange {
         val state = mutableUiState.value
         if (connectionGeneration == request.connectionGeneration && state.endpoint == request.endpoint) {
-            updateModelPickerLocked {
+            updateModelPicker {
                 ModelPickerUiState(
                     capabilityKnown = true,
-                    capabilityAdvertised = true,
+                    catalogSurface = request.surface,
                     catalog = catalog,
                     catalogFetchFailed = catalog == null,
                     selection = modelSelectionStore.read(request.endpoint),
@@ -74,10 +79,11 @@ internal fun EntryStateHolder.applyModelCatalogResult(
 }
 
 /**
- * Applies a picker-state transform under the session lock. Callers either hold the lock
- * themselves or arrive through the fetch path, which re-checks the generation.
+ * Applies a picker-state transform. Every caller runs on the state-change lane: the picker events
+ * arrive through `onEvent`, and the catalog-fetch path claims and applies its result inside
+ * `applyStateChange`.
  */
-internal fun EntryStateHolder.updateModelPickerLocked(transform: (ModelPickerUiState) -> ModelPickerUiState) {
+internal fun EntryStateHolder.updateModelPicker(transform: (ModelPickerUiState) -> ModelPickerUiState) {
     val state = mutableUiState.value
     val sessionList = state.sessionList ?: return
     mutableUiState.value = state.copy(sessionList = sessionList.copy(modelPicker = transform(sessionList.modelPicker)))

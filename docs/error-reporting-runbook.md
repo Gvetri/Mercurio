@@ -24,7 +24,35 @@ The value is read only by the adapter in the wiring layer, and it never enters t
 domain layers.
 
 A DSN the SDK rejects is treated the same way: the backend does not install, no event is ever sent,
-and the app runs normally. Only a working DSN turns reporting on.
+and the app runs normally. Only a working DSN turns reporting on, and only together with a stored
+granted answer to the consent question below.
+
+## Consent
+
+The first screen of a fresh install asks once whether the client may send crash, error and
+not-responding reports to Sentry. Nothing is sent before the answer. Accept stores `Granted` and
+decline stores `Declined` on the device; a stored answer means the question never appears again.
+Settings › Diagnostics (issue #456) draws the same answer as a switch row and is where the answer
+changes.
+
+The backend is inert until consent: without a stored `Granted` answer the Sentry SDK is not
+installed, no backend is initialised, and no report call is made. A user who declines sends
+nothing for as long as that answer stands, and a supplied DSN does not override it. The composition
+root reads the stored answer once, before the backend is built, and the Sentry SDK installs at most
+once per process, so an answer that turns reporting on while the app runs applies from the next
+process start; the declined sentence on the question states the consequence, because that screen
+shows once. An answer that turns reporting off stops every event at the next send, including crash
+and not-responding events, because the before-send hook reads the stored answer too.
+
+### Checking the gate in the field
+
+1. On a device whose stored answer is `Declined`, raise a report through the debug probe described
+   below. No event arrives in Sentry, because the backend is not installed.
+2. Change the answer to `Granted` in Settings › Diagnostics, restart the app, and raise the same
+   report. Exactly one event arrives, carrying no session, transaction, span, breadcrumb, user
+   identity, or request data.
+3. A report that arrives after a declined answer is a consent-read defect, not a network question:
+   check the stored answer the composition root reads before you inspect the DSN.
 
 ### Release builds
 
@@ -47,15 +75,17 @@ Prove real delivery from a real build once per backend change; the deterministic
 recording sink and deliberately prove nothing about the network.
 
 1. Build a debug APK with the DSN, as above, and install it.
-2. Raise one deliberate report through the debug probe:
+2. Open the app once and accept the consent question: a fresh install stores no answer, and the
+   probe reports nothing while the answer is missing or declined.
+3. Raise one deliberate report through the debug probe:
 
 ```text
 adb shell am start -a android.intent.action.VIEW -d 'mercurio-journey://error-reporting?live=1'
 ```
 
-3. The probe screen reports `Live error report raised` once the port has taken the report. Without
+4. The probe screen reports `Live error report raised` once the port has taken the report. Without
    the `live` argument the same deep link binds the recording sink and delivers nothing.
-4. In Sentry, open the project's issues and confirm one `Unexpected client failure` event whose
+5. In Sentry, open the project's issues and confirm one `Unexpected client failure` event whose
    release is the installed build and whose environment is the build type. If it does not arrive,
    check the DSN value before assuming an app defect.
 
@@ -71,6 +101,9 @@ It does not scan free text: an exception message or stack frame that embeds a Ga
 reported as written, and `contexts` is left intact for device and OS detail. Generated failure
 messages must therefore stay free of endpoints and of Session content — the reporting port's own
 contract already carries nothing but release and environment.
+
+A not-responding (ANR) event carries the app's thread stacks and no message content, and the same
+scrubbing callback runs before it leaves the device, so the rules above apply to it unchanged.
 
 ## Watching consumption
 
@@ -113,14 +146,14 @@ Until then the free plan is the intended operating point.
 
 ## Changing the backend
 
-Moving to an existing GlitchTip instance is a DSN change plus one toggle:
+Moving to an existing GlitchTip instance is a DSN change:
 
 1. Set the build to the GlitchTip DSN with `-Pmercurio.sentryDsn=<glitchtip DSN>`. A released build
    reads `MERCURIO_SENTRY_DSN`, so the variable changes and the next Nightly carries it.
 2. Disable the Sentry client key once a Nightly carrying the GlitchTip DSN is published. Every build
    already shipped still holds the old key, so leaving it enabled keeps accepting events that nobody
    reads.
-3. Turn session tracking off, because GlitchTip does not implement it.
+3. Keep session tracking off. It is already off, and GlitchTip does not implement it.
 4. Rebuild the alert rules by hand; they do not migrate.
 5. Accept that historical events do not move — the free plan retains 30 days and nothing is
    dual-shipped.

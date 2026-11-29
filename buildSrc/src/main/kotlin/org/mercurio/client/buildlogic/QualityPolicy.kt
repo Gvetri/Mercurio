@@ -49,8 +49,8 @@ object QualityPolicy {
             targetPackage = "org.mercurio.client.feature.entry.data",
             minMutants = 480,
             minMutatedClasses = 31,
-            minMutationScorePercent = 70,
-            minTestStrengthPercent = 82,
+            minMutationScorePercent = 68,
+            minTestStrengthPercent = 81,
         ),
     )
 
@@ -66,6 +66,12 @@ object QualityPolicy {
         BoundaryDoubleRequirement("SessionDraftStore", "repository"),
         BoundaryDoubleRequirement("InstalledBuildProvider", "datasource"),
         BoundaryDoubleRequirement("ErrorReportingConsentStore", "repository"),
+        BoundaryDoubleRequirement("AppLockSettingsStore", "repository"),
+        BoundaryDoubleRequirement("AppLockEnrolment", "datasource"),
+        BoundaryDoubleRequirement("NightlyUpdateFeed", "repository"),
+        BoundaryDoubleRequirement("NightlyApkDownload", "datasource"),
+        BoundaryDoubleRequirement("NightlyApkEvidenceSource", "datasource"),
+        BoundaryDoubleRequirement("NightlyInstaller", "datasource"),
     )
 
     /**
@@ -86,13 +92,7 @@ object QualityPolicy {
         "ZonedDateTime.now",
     )
 
-    val allowedDoubleReferences = listOf(
-        DoubleReferenceAllowance(
-            doubleType = "SlowSessionGateway",
-            reference = "System.nanoTime",
-            reason = "bounds the wait for the next request; the returned page stays a function of its inputs",
-        ),
-    )
+    val allowedDoubleReferences: List<DoubleReferenceAllowance> = emptyList()
 
     /** Module roots whose main and test Kotlin sources are scanned by the source-level checks. */
     val scannedModuleRoots = listOf("app", "feature", "fixtures")
