@@ -1232,7 +1232,7 @@ class QualityGateConfigurationTest {
         listOf("detekt", "detektVerify").forEach { entry ->
             assertTrue("Documentation must name the $entry entry point.", documentation.contains(entry))
         }
-        listOf("ForbiddenMethodCall", "ForbiddenAnnotation").forEach { rule ->
+        listOf("ForbiddenMethodCall", "ForbiddenAnnotation", "ForbiddenImport").forEach { rule ->
             assertTrue("Documentation must record the $rule rule.", documentation.contains(rule))
         }
         listOf("ForbiddenMethodCall:", "ForbiddenAnnotation:").forEach { rule ->
@@ -1245,6 +1245,41 @@ class QualityGateConfigurationTest {
                 block.none { line -> line.contains("excludes") },
             )
         }
+        val testConfiguration = repositoryRoot.resolve("config/detekt/detekt-test.yml").readText()
+        listOf(
+            "ForbiddenMethodCall:",
+            "java.lang.Thread.sleep",
+            "ForbiddenImport:",
+            "java.util.concurrent.CountDownLatch",
+            "java.util.concurrent.CompletableFuture",
+        ).forEach { declaration ->
+            assertTrue(
+                "The test-source detekt configuration must declare $declaration.",
+                testConfiguration.contains(declaration),
+            )
+        }
+        listOf(
+            "DefaultRunSubmissionUncertaintyStoreTest",
+            "DefaultRunRecoveryRegistryTest",
+            "EndpointScopedRunRecoveryRegistryTest",
+            "GatewayTransportTest",
+            "RollingLocalDiagnosticsBufferFailureTest",
+        ).forEach { exemption ->
+            assertTrue(
+                "The test-source detekt configuration must declare the $exemption exemption.",
+                testConfiguration.contains(exemption),
+            )
+        }
+        assertTrue(
+            "The detekt test analysis must layer the test-source configuration on the strict configuration.",
+            buildScript.contains("config/detekt/detekt-test.yml") &&
+                buildScript.contains("if (name == \"detektTest\")"),
+        )
+        assertTrue(
+            "Documentation must record the test-source detekt configuration and the fixture-runner exemption.",
+            documentation.contains("config/detekt/detekt-test.yml") &&
+                documentation.contains("fixture runner's fake-server"),
+        )
     }
 
     @Test

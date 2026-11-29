@@ -46,6 +46,7 @@ class RunEventStreamIdleGapTest {
                         body.flush()
                     }
 
+                    @Suppress("ForbiddenMethodCall")
                     fun quietGap(comment: String) {
                         Thread.sleep(KEEPALIVE_GAP_MILLIS)
                         emit(comment)

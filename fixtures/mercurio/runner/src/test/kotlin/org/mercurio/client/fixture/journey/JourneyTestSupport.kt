@@ -111,6 +111,7 @@ internal fun abortStream(
     connection.disconnect()
 }
 
+@Suppress("ForbiddenMethodCall")
 internal fun awaitRunStatus(
     endpoint: URI,
     runId: String,

@@ -459,6 +459,7 @@ class JourneyGatewayProcessTest {
         }
     }
 
+    @Suppress("ForbiddenMethodCall")
     @Test
     fun held_create_response_is_recorded_before_the_bounded_release() {
         val revision = pinnedDescriptor.provenance.value
@@ -534,6 +535,7 @@ class JourneyGatewayProcessTest {
         assertFalse(process.isRunning)
     }
 
+    @Suppress("ForbiddenMethodCall")
     private fun awaitCondition(predicate: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 5_000
         while (!predicate() && System.currentTimeMillis() < deadline) {
