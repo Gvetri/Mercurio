@@ -1950,22 +1950,37 @@ class QualityGateConfigurationTest {
             assertTrue("Shard $shard must keep the CI --no-daemon shape.", shardJob.contains("--no-daemon"))
             assertEquals("Shard $shard must keep a timeout above the 12-minute target.", "30", jobValue(shardJob, "timeout-minutes"))
         }
-        val selections =
-            shardJobs.flatMap { shardJob ->
+        val selectionsByShard =
+            shardJobs.map { shardJob ->
                 Regex("--tests org\\.mercurio\\.client\\.buildlogic\\.([A-Za-z0-9]+)(?:\\.([A-Za-z0-9_]+))?")
                     .findAll(shardJob)
                     .map { match -> match.groupValues[1] to match.groupValues[2] }
                     .toList()
             }
-        val classSelections = selections.filter { it.second.isEmpty() }.map { it.first }
-        listOf(
-            "CoverageEvidenceTest",
-            "MutationEvidenceTest",
-            "BoundaryDoubleVerifierTest",
-            "ReportEvidenceTest",
-        ).forEach { testClass ->
+        fun classSelectionsOf(shardSelections: List<Pair<String, String>>): List<String> =
+            shardSelections.filter { selection -> selection.second.isEmpty() }.map { selection -> selection.first }
+        val selections = selectionsByShard.flatten()
+        val classSelections = classSelectionsOf(selections)
+        val heavyVerificationClasses =
+            listOf(
+                "CoverageEvidenceTest",
+                "MutationEvidenceTest",
+                "BoundaryDoubleVerifierTest",
+                "ReportEvidenceTest",
+            )
+        heavyVerificationClasses.forEach { testClass ->
             assertEquals("$testClass must be selected exactly once across the shards.", 1, classSelections.count { it == testClass })
         }
+        assertEquals(
+            "Shard 1 must carry the four heavy verification classes so shard 3 stays inside its cap.",
+            heavyVerificationClasses.sorted(),
+            classSelectionsOf(selectionsByShard[0]).filter { testClass -> testClass in heavyVerificationClasses }.sorted(),
+        )
+        assertEquals(
+            "Shard 3 must not carry a heavy verification class.",
+            emptyList<String>(),
+            classSelectionsOf(selectionsByShard[2]).filter { testClass -> testClass in heavyVerificationClasses },
+        )
         listOf("QualityGateConfigurationTest", "QualityVerificationFailClosedTest").forEach { splitClass ->
             assertTrue("$splitClass must be split by test group, not selected as one class.", splitClass !in classSelections)
             val source =

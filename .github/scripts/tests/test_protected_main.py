@@ -140,7 +140,7 @@ class TestProtectedMainWorkflow(unittest.TestCase):
         self.assertNotIn("./gradlew -p buildSrc test", contracts)
         self.assertIn("SHARD_RESULTS: ${{ needs.buildsrc_contracts_shard_1.result }}", contracts)
         shards = [job_block(self.workflow, f"buildsrc_contracts_shard_{shard}") for shard in range(1, 4)]
-        selections = []
+        selections_by_shard = []
         for shard, shard_job in enumerate(shards, start=1):
             self.assertEqual(f"buildsrc-contracts-shard-{shard}-of-3", job_key(shard_job, "name"))
             self.assertEqual("[ui_paths]", job_key(shard_job, "needs"))
@@ -151,20 +151,40 @@ class TestProtectedMainWorkflow(unittest.TestCase):
             )
             self.assertIn("./gradlew -p buildSrc test", shard_job)
             self.assertIn("--no-daemon", shard_job)
-            selections.extend(
+            selections_by_shard.append(
                 re.findall(
                     r"--tests org\.mercurio\.client\.buildlogic\.([A-Za-z0-9]+)(?:\.([A-Za-z0-9_]+))?",
                     shard_job,
                 )
             )
+        selections = [selection for shard_selections in selections_by_shard for selection in shard_selections]
         class_selections = [test_class for test_class, method in selections if not method]
-        for test_class in (
+        heavy_verification_classes = (
             "CoverageEvidenceTest",
             "MutationEvidenceTest",
             "BoundaryDoubleVerifierTest",
             "ReportEvidenceTest",
-        ):
+        )
+        for test_class in heavy_verification_classes:
             self.assertEqual(1, class_selections.count(test_class), f"{test_class} must run exactly once across the shards")
+        self.assertEqual(
+            sorted(heavy_verification_classes),
+            sorted(
+                test_class
+                for test_class, method in selections_by_shard[0]
+                if not method and test_class in heavy_verification_classes
+            ),
+            "shard 1 must carry the four heavy verification classes so shard 3 stays inside its cap",
+        )
+        self.assertEqual(
+            [],
+            [
+                test_class
+                for test_class, method in selections_by_shard[2]
+                if not method and test_class in heavy_verification_classes
+            ],
+            "shard 3 must not carry a heavy verification class",
+        )
         for split_class in ("QualityGateConfigurationTest", "QualityVerificationFailClosedTest"):
             self.assertNotIn(
                 split_class,
