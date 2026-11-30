@@ -28,6 +28,8 @@ checks below, and `pr-template`, the body check.
 triggered the run. A check the event routes out of the run must report `skipped`, and any other
 outcome fails the aggregate; see
 [The protected main branch and the pull-request workflow](protected-main-workflow.md) for the routing.
+A run that a newer run supersedes publishes `quality-gate` as `cancelled`, so the superseding run
+owns the required check for that head.
 
 | GitHub status | Gradle entry point | Fails when |
 | --- | --- | --- |

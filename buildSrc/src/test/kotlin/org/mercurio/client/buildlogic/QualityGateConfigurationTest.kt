@@ -2030,4 +2030,69 @@ class QualityGateConfigurationTest {
             documentation.contains("three parallel shards") && documentation.contains("12 minutes"),
         )
     }
+
+    @Test
+    fun a_superseded_run_publishes_the_aggregate_gate_as_cancelled() {
+        val workflow = repositoryRoot.resolve(".github/workflows/quality-gate.yml").readText()
+        val aggregate = workflow.substringAfter("\n  quality-gate:\n")
+        val gateCondition =
+            aggregate
+                .lineSequence()
+                .first { it.startsWith("    if: ") }
+                .removePrefix("    if: ")
+        assertEquals(
+            "A superseded run must record its aggregate as cancelled, so cancellation is the job's only stop " +
+                "condition: a second condition that is false records skipped, and always() starts the job after " +
+                "the cancel and records failure on a head that the superseding run owns.",
+            "\${{ !cancelled() }}",
+            gateCondition,
+        )
+        val verifier = extractWorkflowStepScript(workflow, "Verify declared checks and results")
+        val liveRun =
+            listOf(
+                "FORMATTING_RESULT",
+                "STATIC_ANALYSIS_RESULT",
+                "DETEKT_RESULT",
+                "UNIT_TESTS_RESULT",
+                "FIXTURE_DESCRIPTOR_RESULT",
+                "FIXTURE_LIFECYCLE_RESULT",
+                "FIXTURE_CONTRACT_RESULT",
+                "ANDROID_BUILD_RESULT",
+                "ARCHITECTURE_CHECK_RESULT",
+                "COMPOSE_TEST_RESULT",
+                "CONFORMANCE_RESULT",
+                "COVERAGE_MUTATION_RESULT",
+                "BUILDSRC_CONTRACTS_RESULT",
+                "API24_INSTRUMENTATION_RESULT",
+                "MAESTRO_JOURNEYS_RESULT",
+            ).associateWith { "success" } +
+                mapOf(
+                    "EVENT_NAME" to "schedule",
+                    "COMMIT_MESSAGE_RESULT" to "skipped",
+                    "FORK_GUARD_RESULT" to "skipped",
+                    "DRAFT_VALIDATION_RESULT" to "skipped",
+                    "UI_PATHS_RESULT" to "skipped",
+                )
+        assertEquals(
+            "Every lane that reports the routed result on a live run must pass the aggregate.",
+            0,
+            runWorkflowShell(verifier, repositoryRoot, liveRun).exitCode,
+        )
+        val cancelledLane = runWorkflowShell(verifier, repositoryRoot, liveRun + ("UNIT_TESTS_RESULT" to "cancelled"))
+        assertNotEquals(
+            "A lane that is cancelled in a live run must still fail the aggregate.",
+            0,
+            cancelledLane.exitCode,
+        )
+        assertTrue(
+            "The aggregate must name the cancelled lane.",
+            cancelledLane.output.contains("Required quality check result: cancelled"),
+        )
+        val failedLane = runWorkflowShell(verifier, repositoryRoot, liveRun + ("UNIT_TESTS_RESULT" to "failure"))
+        assertNotEquals(
+            "A lane that fails in a live run must still fail the aggregate.",
+            0,
+            failedLane.exitCode,
+        )
+    }
 }
