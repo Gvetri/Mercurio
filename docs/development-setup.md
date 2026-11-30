@@ -9,6 +9,19 @@ JDK 21, Android SDK Platform 35, and Build Tools 35.0.0 — the toolchain the
 [README build requirements](../README.md#build) declare. The Gradle wrapper is checked in, so no separate
 Gradle install is needed.
 
+## Toolchain versions
+
+| Component | Version | Change in the Gradle 9.9.0 step |
+| --- | --- | --- |
+| Gradle wrapper | 9.9.0 | 8.14.5 → 9.9.0 |
+| Android Gradle plugin | 8.8.2 | unchanged |
+| Kotlin | 2.4.21 | unchanged |
+| Compose BOM | 2024.12.01 | unchanged |
+| compileSdk / targetSdk / minSdk | 35 / 35 / 24 | unchanged |
+| Build Tools | 35.0.0 | unchanged |
+| Android SDK Platform | 35 | unchanged |
+| JDK | 21 | unchanged |
+
 ## The SDK location a clone does not carry
 
 `local.properties` is listed in `.gitignore`, so a clone has no SDK location, and the first Android
