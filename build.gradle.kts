@@ -357,7 +357,15 @@ tasks.register("verifyDeterministicFakes") {
 tasks.register("formatCheck") {
     group = "verification"
     description = "Runs the repository formatter for every Kotlin module."
-    dependsOn(subprojects.map { it.tasks.matching { task -> task.name == "ktlintCheck" } })
+}
+
+subprojects {
+    pluginManager.withPlugin("org.jlleitschuh.gradle.ktlint") {
+        val ktlintCheck = tasks.named("ktlintCheck")
+        rootProject.tasks.named("formatCheck").configure {
+            dependsOn(ktlintCheck)
+        }
+    }
 }
 
 val requiredUnitTestTasks = listOf(
