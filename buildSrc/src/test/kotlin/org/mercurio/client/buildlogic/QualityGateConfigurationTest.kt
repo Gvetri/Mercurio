@@ -220,7 +220,7 @@ class QualityGateConfigurationTest {
                 ?.substringAfter('=')
 
         assertEquals(
-            "6f74b601422d6d6fc4e1f9a1ab6522f642c2fdcbc15ae33ebd30ba3d7198e854",
+            "0b00b0ffe07c4d4789c12d4935a44a7057d55774b7540bd4a3f76f336deb177a",
             checksum,
         )
     }
