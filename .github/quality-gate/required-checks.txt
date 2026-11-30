@@ -2,6 +2,7 @@ formatting
 static_analysis
 detekt
 unit_tests
+entry_async_determinism
 fixture_descriptor
 fixture_lifecycle
 fixture_contract

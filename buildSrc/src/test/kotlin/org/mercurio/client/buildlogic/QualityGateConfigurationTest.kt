@@ -1387,7 +1387,7 @@ class QualityGateConfigurationTest {
         }
         val immutableReference = Regex("[0-9a-fA-F]{40}")
 
-        assertEquals("The workflow must keep all twenty-three checkout steps explicit.", 23, checkoutStepIndices.size)
+        assertEquals("The workflow must keep all twenty-four checkout steps explicit.", 24, checkoutStepIndices.size)
         checkoutStepIndices.forEach { index ->
             val reference = lines[index].trim().substringAfter("actions/checkout@")
             assertTrue(
@@ -1638,6 +1638,126 @@ class QualityGateConfigurationTest {
             assertTrue("quality-gates.md must declare the docs-only rule $declared.", documentation.contains(declared))
             assertTrue("protected-main-workflow.md must declare the docs-only rule $declared.", routing.contains(declared))
         }
+    }
+
+    @Test
+    fun entry_async_determinism_repeats_every_changed_entry_test_class_at_two_cpu_counts() {
+        val workflow = repositoryRoot.resolve(".github/workflows/quality-gate.yml").readText()
+        val requiredChecks = repositoryRoot.resolve(".github/quality-gate/required-checks.txt").readLines()
+        val documentation = repositoryRoot.resolve("docs/quality-gates.md").readText()
+        val routing = repositoryRoot.resolve("docs/protected-main-workflow.md").readText()
+        val determinismScript = repositoryRoot.resolve(".github/scripts/entry-async-determinism.py")
+        val uiPathsJob = workflow.substringAfter("  ui_paths:\n").substringBefore("  api24_instrumentation:\n")
+        val job = workflow.substringAfter("  entry_async_determinism:\n").substringBefore("  fixture_descriptor:\n")
+        val aggregate = workflow.substringAfter("  quality-gate:\n")
+
+        runPythonSuite(".github/scripts/tests/test_entry_async_determinism.py")
+
+        assertTrue("The aggregate declaration must include entry_async_determinism.", requiredChecks.contains("entry_async_determinism"))
+        assertTrue("The determinism gate must exist as a job with its own status name.", workflow.contains("  entry_async_determinism:\n    name: entry-async-determinism\n"))
+        assertTrue("The determinism gate must read the pull-request decisions.", job.contains("    needs: [ui_paths]\n"))
+        assertEquals(
+            "The determinism gate must run only for a ready in-repository pull request that changes an entry async test, and stay skipped otherwise.",
+            "\${{ always() && (github.event.action != 'labeled' || github.event.label.name == 'run-maestro') && " +
+                "(github.event_name == 'pull_request' && !github.event.pull_request.draft && " +
+                "!github.event.pull_request.head.repo.fork && needs.ui_paths.outputs.entry_async_tests_changed == 'true') }}",
+            job.lineSequence().first { line -> line.startsWith("    if: ") }.removePrefix("    if: "),
+        )
+        assertTrue("The determinism gate must keep a bounded timeout.", job.contains("    timeout-minutes: 30\n"))
+        assertTrue(
+            "The determinism gate must expose both decisions from the changed-file detector.",
+            uiPathsJob.contains("      entry_async_tests_changed: \${{ steps.entry_async.outputs.entry_async_tests_changed }}\n") &&
+                uiPathsJob.contains("      entry_async_test_targets: \${{ steps.entry_async.outputs.entry_async_test_targets }}\n"),
+        )
+        assertTrue(
+            "The detector step must read the pull-request changed-file answer with the declared script.",
+            uiPathsJob.contains("      - name: Resolve the changed entry async tests\n") &&
+                uiPathsJob.contains("          CHANGED_FILES: \${{ steps.changed_files.outputs.all_files }}\n") &&
+                uiPathsJob.contains(".github/scripts/entry-async-determinism.py plan --changed-files \"\$CHANGED_FILES\""),
+        )
+        assertTrue(
+            "The determinism gate must run the declared script on the detected targets.",
+            job.contains("          ENTRY_ASYNC_TEST_TARGETS: \${{ needs.ui_paths.outputs.entry_async_test_targets }}\n") &&
+                job.contains(".github/scripts/entry-async-determinism.py run --targets \"\$ENTRY_ASYNC_TEST_TARGETS\""),
+        )
+        assertTrue("The determinism script must exist.", determinismScript.isFile)
+        val script = determinismScript.readText()
+        assertTrue("The determinism script must select the entry test sources.", script.contains("feature/entry/"))
+        assertTrue("The determinism loop must repeat every attempt ten times.", script.contains("REPETITIONS = 10"))
+        assertTrue("The determinism loop must restrict the test worker with taskset.", script.contains("taskset"))
+        assertTrue("The determinism loop must re-execute the selected task instead of reusing an up-to-date result.", script.contains("--rerun"))
+        assertTrue("The determinism loop must run each attempt in a fresh JVM so the CPU restriction applies to it.", script.contains("--no-daemon"))
+        assertTrue(
+            "The aggregate must read the determinism result and the selection decision.",
+            aggregate.contains("ENTRY_ASYNC_DETERMINISM_RESULT: \${{ needs.entry_async_determinism.result }}") &&
+                aggregate.contains("ENTRY_ASYNC_TESTS_CHANGED: \${{ needs.ui_paths.outputs.entry_async_tests_changed }}"),
+        )
+        assertTrue(
+            "The aggregate must fail closed on an unreadable entry async test decision.",
+            aggregate.contains("require_decision 'Entry async test detection' \"\$entry_async_tests_decision\""),
+        )
+        assertTrue(
+            "The aggregate must require the determinism gate exactly when a ready pull request changes an entry async test.",
+            aggregate.contains(
+                "if [ \"\$EVENT_DRAFT\" != true ] && [ \"\$entry_async_tests_decision\" = true ]; then\n" +
+                    "              test \"\$ENTRY_ASYNC_DETERMINISM_RESULT\" = success\n" +
+                    "            else\n" +
+                    "              test \"\$ENTRY_ASYNC_DETERMINISM_RESULT\" = skipped\n" +
+                    "            fi",
+            ),
+        )
+        assertTrue(
+            "The aggregate must expect the determinism gate to skip on every non-pull-request event.",
+            aggregate.contains("expect entry_async_determinism \"\$ENTRY_ASYNC_DETERMINISM_RESULT\" skipped"),
+        )
+        listOf("entry-async-determinism", "entry_async_determinism", "feature/entry/*/src/test/**").forEach { declared ->
+            assertTrue("quality-gates.md must declare the determinism gate rule $declared.", documentation.contains(declared))
+        }
+        assertTrue("protected-main-workflow.md must declare the determinism gate.", routing.contains("entry-async-determinism"))
+
+        val output = Files.createTempFile("entry-async-determinism-output", ".txt")
+        Files.delete(output)
+        val resolver = extractWorkflowStepScript(workflow, "Resolve the changed entry async tests")
+        val changedTest = runWorkflowShell(
+            resolver,
+            repositoryRoot,
+            mapOf(
+                "CHANGED_FILES" to
+                    "[\"feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/RunReconciliationObservationTest.kt\"]",
+                "GITHUB_OUTPUT" to output.toString(),
+            ),
+        )
+        assertEquals("A changed entry test must select the determinism step.", 0, changedTest.exitCode)
+        val changedOutput = Files.readAllLines(output)
+        assertTrue("The detector must report the selection.", changedOutput.contains("entry_async_tests_changed=true"))
+        assertTrue(
+            "The detector must hand the changed class and its module task to the determinism gate.",
+            changedOutput.any { line ->
+                line.startsWith("entry_async_test_targets=") &&
+                    line.contains("\"task\":\":feature:entry:presentation:testDebugUnitTest\"") &&
+                    line.contains("\"test_class\":\"org.mercurio.client.feature.entry.presentation.RunReconciliationObservationTest\"")
+            },
+        )
+        Files.delete(output)
+        val unchangedHead = runWorkflowShell(
+            resolver,
+            repositoryRoot,
+            mapOf("CHANGED_FILES" to "[\"docs/quality-gates.md\"]", "GITHUB_OUTPUT" to output.toString()),
+        )
+        assertEquals("An unchanged head must not fail the detector.", 0, unchangedHead.exitCode)
+        assertEquals(
+            "An unchanged head must skip the determinism gate.",
+            listOf("entry_async_tests_changed=false", "entry_async_test_targets=[]"),
+            Files.readAllLines(output),
+        )
+        Files.delete(output)
+        val unreadable = runWorkflowShell(
+            resolver,
+            repositoryRoot,
+            mapOf("CHANGED_FILES" to "not-json", "GITHUB_OUTPUT" to output.toString()),
+        )
+        assertNotEquals("An unreadable changed-file answer must fail the detector closed.", 0, unreadable.exitCode)
+        Files.deleteIfExists(output)
     }
 
     @Test
@@ -2072,6 +2192,7 @@ class QualityGateConfigurationTest {
                     "FORK_GUARD_RESULT" to "skipped",
                     "DRAFT_VALIDATION_RESULT" to "skipped",
                     "UI_PATHS_RESULT" to "skipped",
+                    "ENTRY_ASYNC_DETERMINISM_RESULT" to "skipped",
                 )
         assertEquals(
             "Every lane that reports the routed result on a live run must pass the aggregate.",

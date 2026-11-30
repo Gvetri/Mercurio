@@ -1272,7 +1272,8 @@ redact_file "$runner_output" || status=$?
         )[1].split("        run: |\n", 1)[1]
         script = textwrap.dedent(block)
         required = [
-            "FORMATTING", "STATIC_ANALYSIS", "DETEKT", "UNIT_TESTS", "FIXTURE_DESCRIPTOR",
+            "FORMATTING", "STATIC_ANALYSIS", "DETEKT", "UNIT_TESTS", "ENTRY_ASYNC_DETERMINISM",
+            "FIXTURE_DESCRIPTOR",
             "FIXTURE_LIFECYCLE", "FIXTURE_CONTRACT", "ANDROID_BUILD",
             "ARCHITECTURE_CHECK", "COVERAGE_MUTATION", "COMPOSE_TEST",
             "BUILDSRC_CONTRACTS", "CONFORMANCE", "COMMIT_MESSAGE", "DRAFT_VALIDATION",
@@ -1280,6 +1281,7 @@ redact_file "$runner_output" || status=$?
         ]
         for event in ("pull_request", "push", "schedule", "workflow_dispatch"):
             expected = {job: "success" for job in required}
+            expected["ENTRY_ASYNC_DETERMINISM"] = "skipped"
             if event == "pull_request":
                 expected["API24_INSTRUMENTATION"] = "skipped"
                 expected["MAESTRO_JOURNEYS"] = "skipped"
@@ -1303,6 +1305,7 @@ redact_file "$runner_output" || status=$?
                 env["EVENT_LABELS"] = "[]"
             if event in ("pull_request", "push"):
                 env["UI_PATHS_CHANGED"] = "false"
+                env["ENTRY_ASYNC_TESTS_CHANGED"] = "false"
                 env["DOCS_ONLY_CHANGED"] = "false"
                 env["DEPENDENCY_ONLY_CHANGED"] = "false"
                 env["CI_FILES_CHANGED"] = "false"
@@ -1344,6 +1347,8 @@ redact_file "$runner_output" || status=$?
             "UI_PATHS_RESULT": "success",
             "UI_PATHS_CHANGED": "false",
             "DOCS_ONLY_CHANGED": "false",
+            "ENTRY_ASYNC_TESTS_CHANGED": "false",
+            "ENTRY_ASYNC_DETERMINISM_RESULT": "skipped",
             "DEPENDENCY_ONLY_CHANGED": "false",
             "CI_FILES_CHANGED": "false",
             "BUILD_LOGIC_CHANGED": "false",
@@ -1421,6 +1426,8 @@ redact_file "$runner_output" || status=$?
             "UI_PATHS_RESULT": "success",
             "UI_PATHS_CHANGED": "false",
             "DOCS_ONLY_CHANGED": "false",
+            "ENTRY_ASYNC_TESTS_CHANGED": "false",
+            "ENTRY_ASYNC_DETERMINISM_RESULT": "skipped",
             "DEPENDENCY_ONLY_CHANGED": "false",
             "COVERAGE_MUTATION_RESULT": "success",
             "API24_INSTRUMENTATION_RESULT": "skipped",
@@ -1486,6 +1493,8 @@ redact_file "$runner_output" || status=$?
             "UI_PATHS_RESULT": "success",
             "UI_PATHS_CHANGED": "false",
             "DOCS_ONLY_CHANGED": "false",
+            "ENTRY_ASYNC_TESTS_CHANGED": "false",
+            "ENTRY_ASYNC_DETERMINISM_RESULT": "skipped",
             "DEPENDENCY_ONLY_CHANGED": "false",
             "CI_FILES_CHANGED": "false",
             "BUILD_LOGIC_CHANGED": "false",
@@ -1562,6 +1571,8 @@ redact_file "$runner_output" || status=$?
             "UI_PATHS_RESULT": "success",
             "UI_PATHS_CHANGED": "false",
             "DOCS_ONLY_CHANGED": "false",
+            "ENTRY_ASYNC_TESTS_CHANGED": "false",
+            "ENTRY_ASYNC_DETERMINISM_RESULT": "skipped",
             "DEPENDENCY_ONLY_CHANGED": "false",
             "CI_FILES_CHANGED": "false",
             "BUILD_LOGIC_CHANGED": "false",
@@ -1576,6 +1587,8 @@ redact_file "$runner_output" || status=$?
         docs_only = {
             **ready,
             "DOCS_ONLY_CHANGED": "true",
+            "ENTRY_ASYNC_TESTS_CHANGED": "false",
+            "ENTRY_ASYNC_DETERMINISM_RESULT": "skipped",
             **{f"{job}_RESULT": "skipped" for job in core if job != "CONFORMANCE"},
             "CONFORMANCE_RESULT": "success",
         }
@@ -1618,6 +1631,8 @@ redact_file "$runner_output" || status=$?
             "EVENT_DRAFT": "false",
             "EVENT_LABELS": '["ready-for-agent", "run-maestro"]',
             "DOCS_ONLY_CHANGED": "true",
+            "ENTRY_ASYNC_TESTS_CHANGED": "false",
+            "ENTRY_ASYNC_DETERMINISM_RESULT": "skipped",
             "DEPENDENCY_ONLY_CHANGED": "false",
             "CI_FILES_CHANGED": "false",
             "BUILD_LOGIC_CHANGED": "false",
@@ -1677,6 +1692,8 @@ redact_file "$runner_output" || status=$?
             "UI_PATHS_RESULT": "success",
             "UI_PATHS_CHANGED": "false",
             "DOCS_ONLY_CHANGED": "false",
+            "ENTRY_ASYNC_TESTS_CHANGED": "false",
+            "ENTRY_ASYNC_DETERMINISM_RESULT": "skipped",
             "DEPENDENCY_ONLY_CHANGED": "false",
             "CI_FILES_CHANGED": "false",
             "BUILD_LOGIC_CHANGED": "false",
@@ -1712,6 +1729,8 @@ redact_file "$runner_output" || status=$?
         docs_only_unlabeled = {
             **unlabeled,
             "DOCS_ONLY_CHANGED": "true",
+            "ENTRY_ASYNC_TESTS_CHANGED": "false",
+            "ENTRY_ASYNC_DETERMINISM_RESULT": "skipped",
             **{f"{job}_RESULT": "skipped" for job in core if job != "CONFORMANCE"},
             "CONFORMANCE_RESULT": "success",
         }
