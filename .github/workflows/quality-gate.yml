@@ -339,6 +339,7 @@ jobs:
           --tests org.mercurio.client.buildlogic.QualityGateConfigurationTest.local_quality_gate_script_runs_one_module_gate_in_the_ci_order
           --tests org.mercurio.client.buildlogic.QualityGateConfigurationTest.local_quality_gate_documentation_states_the_ordering_and_staleness_recipe
           --tests org.mercurio.client.buildlogic.QualityGateConfigurationTest.gradle_caching_is_declared_and_the_buildsrc_self_tests_stay_sharded_and_fresh
+          --tests org.mercurio.client.buildlogic.QualityGateConfigurationTest.a_superseded_run_publishes_the_aggregate_gate_as_cancelled
           --no-daemon
 
   buildsrc_contracts_shard_3:
@@ -1104,7 +1105,7 @@ jobs:
 
   quality-gate:
     name: quality-gate
-    if: ${{ always() }}
+    if: ${{ !cancelled() }}
     needs:
       - fork_guard
       - draft_validation

@@ -629,9 +629,10 @@ class TestProtectedMainWorkflow(unittest.TestCase):
     def test_the_aggregate_gate_runs_on_non_maestro_label_runs_and_mirrors_the_last_completed_gate(self):
         aggregate = job_block(self.workflow, "quality-gate")
         self.assertEqual(
-            "${{ always() }}",
+            "${{ !cancelled() }}",
             job_key(aggregate, "if"),
-            "the aggregate must also run on non-maestro label runs so it can re-report the last completed gate",
+            "the aggregate must also run on non-maestro label runs so it can re-report the last completed gate, "
+            "and it must stop on a cancelled run so a superseded run never publishes failure",
         )
         self.assertIn(
             "    permissions:\n      contents: read\n      checks: read\n",
@@ -657,6 +658,35 @@ class TestProtectedMainWorkflow(unittest.TestCase):
             aggregate,
             "the declared-check verification stays a real-run step",
         )
+
+    def test_a_superseded_run_publishes_the_aggregate_gate_as_cancelled(self):
+        aggregate = job_block(self.workflow, "quality-gate")
+        condition = job_key(aggregate, "if") or ""
+        self.assertEqual(
+            "${{ !cancelled() }}",
+            condition,
+            "a superseded run must record its aggregate as cancelled: cancellation is the only "
+            "condition that may stop the job, because a condition of its own that is false records "
+            "skipped, and always() starts the job after the cancel and records failure",
+        )
+        self.assertNotIn(
+            "&&",
+            condition,
+            "cancellation must stay the job's only stop condition: a second condition that is false "
+            "records skipped, and always() starts the job after the cancel and records failure",
+        )
+        cancelled = self.mirror_decision([self.check_run(7, conclusion="cancelled", run_id=39027891206)])
+        self.assertEqual(1, cancelled.returncode, cancelled.stderr)
+        self.assertIn("concluded 'cancelled'", cancelled.stderr)
+        self.assertIn("the head is not validated", cancelled.stderr)
+        superseded_with_a_newer_run_in_flight = self.mirror_decision(
+            [
+                self.check_run(7, conclusion="cancelled", run_id=39027891206),
+                self.check_run(8, status="in_progress", run_id=39027900483),
+            ]
+        )
+        self.assertEqual(1, superseded_with_a_newer_run_in_flight.returncode, superseded_with_a_newer_run_in_flight.stderr)
+        self.assertIn("concluded 'cancelled'", superseded_with_a_newer_run_in_flight.stderr)
 
     def mirror_python(self):
         aggregate = job_block(self.workflow, "quality-gate")

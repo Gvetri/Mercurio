@@ -58,7 +58,10 @@ Results are published per check, and `quality-gate` is a required status. On a r
 head, the aggregate fails unless every check declared in `.github/quality-gate/required-checks.txt`
 reports the outcome the event expects; on a non-maestro label run it instead fails unless the newest
 completed `quality-gate` check run on the same head carries a pass conclusion, so a no-op result is
-never more permissive than the gate it mirrors.
+never more permissive than the gate it mirrors. A run that a newer run supersedes publishes its
+aggregate as `cancelled`, not as `failure`: the aggregate job runs only while the workflow is not
+cancelled, so the superseding run owns the required check for that head. A cancelled run never
+satisfies the mirror, because `cancelled` is not a pass conclusion.
 
 | Run | Checks that execute | Checks that stay skipped |
 | --- | --- | --- |
