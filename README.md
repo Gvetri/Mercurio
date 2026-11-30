@@ -27,7 +27,7 @@ The [user guide](docs/user-guide.md) documents the Android 8.0 or later baseline
 Requirements:
 
 - JDK 21.
-- Android SDK Platform 35 and Build Tools 35.
+- Android SDK Platform 35 and Build Tools 36.
 - A network connection for the first Gradle dependency download.
 
 A fresh clone carries neither the SDK location nor the environment the release-script suites read;
