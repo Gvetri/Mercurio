@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.ViewTreeObserver
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,9 +18,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import org.mercurio.client.feature.entry.domain.MessageImagePort
 import org.mercurio.client.feature.entry.presentation.EntryScreen
 import org.mercurio.client.feature.entry.presentation.EntryStateHolder
@@ -28,12 +31,14 @@ import org.mercurio.client.feature.entry.presentation.HermesTheme
 import org.mercurio.client.feature.entry.presentation.MessageImageProvider
 import org.mercurio.client.feature.entry.wiring.EntryHostActions
 import org.mercurio.client.feature.entry.wiring.EntryWiring
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.system.exitProcess
 import org.mercurio.client.feature.entry.presentation.R as PresentationR
 
 class MainActivity : FragmentActivity() {
     private val notificationPermissionRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val appUnlockRequests = Channel<Unit>(Channel.CONFLATED)
+    private val isStartupApplied = AtomicBoolean(false)
     private lateinit var entryStateHolder: EntryStateHolder
     private lateinit var messageImagePort: MessageImagePort
 
@@ -54,6 +59,7 @@ class MainActivity : FragmentActivity() {
         messageImagePort = EntryWiring.createMessageImagePort()
         applyInboundLink(intent)
         applySharedText(intent)
+        holdStartingWindowUntilStartupApplies()
         setContent {
             val notificationPermissionLauncher =
                 rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -99,6 +105,24 @@ class MainActivity : FragmentActivity() {
     override fun onDestroy() {
         entryStateHolder.close()
         super.onDestroy()
+    }
+
+    private fun holdStartingWindowUntilStartupApplies() {
+        val decorView = window.decorView
+        val hold =
+            object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    if (!isStartupApplied.get()) return false
+                    decorView.viewTreeObserver?.removeOnPreDrawListener(this)
+                    return true
+                }
+            }
+        decorView.viewTreeObserver.addOnPreDrawListener(hold)
+        lifecycleScope.launch {
+            entryStateHolder.awaitStartupApplied()
+            isStartupApplied.set(true)
+            decorView.invalidate()
+        }
     }
 
     private fun applyInboundLink(inbound: Intent?) {

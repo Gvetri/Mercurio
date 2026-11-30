@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -174,7 +175,11 @@ class EntryWiringErrorReportingTest {
     fun a_fresh_install_asks_the_question_and_the_answer_survives_a_restart() {
         val first = EntryWiring.createEntryStateHolder(context = context)
         try {
-            assertTrue(first.uiState.value.isErrorReportingConsentRequired)
+            runBlocking {
+                withTimeout(BOUNDED_AWAIT_TIMEOUT_MILLIS) {
+                    first.uiState.first { state -> state.isErrorReportingConsentRequired }
+                }
+            }
             first.onEvent(EntryUiEvent.ErrorReportingConsentDeclined)
             runBlocking {
                 withTimeout(BOUNDED_AWAIT_TIMEOUT_MILLIS) {
@@ -194,7 +199,11 @@ class EntryWiringErrorReportingTest {
 
         val restarted = EntryWiring.createEntryStateHolder(context = context)
         try {
-            assertFalse(restarted.uiState.value.isErrorReportingConsentRequired)
+            runBlocking {
+                withTimeout(BOUNDED_AWAIT_TIMEOUT_MILLIS) {
+                    restarted.uiState.first { state -> !state.isErrorReportingConsentRequired }
+                }
+            }
         } finally {
             restarted.close()
         }
