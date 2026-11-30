@@ -201,7 +201,11 @@ class EntryWiringErrorReportingTest {
         try {
             runBlocking {
                 withTimeout(BOUNDED_AWAIT_TIMEOUT_MILLIS) {
-                    restarted.uiState.first { state -> !state.isErrorReportingConsentRequired }
+                    val restartFrame =
+                        restarted.uiState.first { state ->
+                            state.errorReportingConsent == ErrorReportingConsent.Declined
+                        }
+                    assertFalse(restartFrame.isErrorReportingConsentRequired)
                 }
             }
         } finally {

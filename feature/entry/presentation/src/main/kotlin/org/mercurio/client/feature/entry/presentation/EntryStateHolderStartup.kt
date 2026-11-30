@@ -19,9 +19,9 @@ internal fun EntryStateHolder.restoredUiState(
         )
 
 internal suspend fun EntryStateHolder.applyStartupState() {
-    val loadStartupEntryState = loadEntryState ?: return
     try {
-        val restored = runCatching { loadStartupEntryState() }.getOrDefault(initialState)
+        val loadStartupEntryState = loadEntryState ?: return
+        val restored = runCatchingSuspend { loadStartupEntryState() }.getOrDefault(initialState)
         val consent = errorReportingConsentStore?.read()
         updateRunRecoveryEndpoint?.invoke(restored.configuredEndpoint)
         errorReportingFactory?.let { factory ->
