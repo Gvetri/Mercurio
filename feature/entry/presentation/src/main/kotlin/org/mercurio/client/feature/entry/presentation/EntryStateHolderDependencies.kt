@@ -3,9 +3,11 @@ package org.mercurio.client.feature.entry.presentation
 import kotlinx.coroutines.CoroutineDispatcher
 import org.mercurio.client.feature.entry.application.CheckForNightlyUpdate
 import org.mercurio.client.feature.entry.application.DownloadNightlyUpdate
+import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.application.ErrorReporting
 import org.mercurio.client.feature.entry.application.InstallNightlyUpdate
 import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
+import org.mercurio.client.feature.entry.domain.ErrorReportingConsent
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsentStore
 import org.mercurio.client.feature.entry.domain.HistoryCacheStore
 import org.mercurio.client.feature.entry.domain.ImageLoadingSettingsStore
@@ -22,6 +24,8 @@ import org.mercurio.client.feature.entry.domain.RunSubmissionUncertaintyStore
 import org.mercurio.client.feature.entry.domain.SessionDraftStore
 
 data class EntryStateHolderDependencies(
+    val loadEntryState: (suspend () -> EntryState)? = null,
+    val errorReportingFactory: ((ErrorReportingConsent) -> ErrorReporting)? = null,
     val runRecoveryRegistry: RunRecoveryRegistry? = null,
     val updateRunRecoveryEndpoint: ((String?) -> Unit)? = null,
     val persistRunRecoveryEntry: (suspend (String, RunRecoveryEntry) -> Unit)? = null,

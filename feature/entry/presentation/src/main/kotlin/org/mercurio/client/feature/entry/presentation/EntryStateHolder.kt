@@ -1,5 +1,6 @@
 package org.mercurio.client.feature.entry.presentation
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -12,7 +13,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.application.VerifyGatewayConnection
-import org.mercurio.client.feature.entry.domain.ErrorReportingConsent
 import org.mercurio.client.feature.entry.domain.ModelGatewayPort
 import org.mercurio.client.feature.entry.domain.ModelSelection
 import org.mercurio.client.feature.entry.domain.NightlyArtifact
@@ -37,6 +37,9 @@ class EntryStateHolder(
     internal val runGatewayFactory: ((endpoint: String, bearerCredential: String) -> RunGatewayPort)? = null,
     dependencies: EntryStateHolderDependencies = EntryStateHolderDependencies(),
 ) {
+    internal val initialState = initialState
+    internal val loadEntryState = dependencies.loadEntryState
+    internal val errorReportingFactory = dependencies.errorReportingFactory
     internal val runRecoveryRegistry = dependencies.runRecoveryRegistry
     internal val updateRunRecoveryEndpoint = dependencies.updateRunRecoveryEndpoint
     internal val persistRunRecoveryEntry = dependencies.persistRunRecoveryEntry
@@ -54,7 +57,7 @@ class EntryStateHolder(
     internal val runStatusNotificationPermission = dependencies.runStatusNotificationPermission
     internal val runStatusNotifier = dependencies.runStatusNotifier
     internal val localDiagnostics = dependencies.localDiagnostics
-    internal val errorReporting = dependencies.errorReporting
+    internal var errorReporting = dependencies.errorReporting
     internal val errorReportingConsentStore = dependencies.errorReportingConsentStore
     internal val isErrorReportingConfigured = dependencies.isErrorReportingConfigured
     internal val appLock = dependencies.appLock
@@ -66,7 +69,7 @@ class EntryStateHolder(
     internal val sendTimeoutMillis = dependencies.sendTimeoutMillis
     internal val stateChangeDispatcher = dependencies.stateChangeDispatcher
 
-    private val storedErrorReportingConsent: ErrorReportingConsent? = errorReportingConsentStore?.read()
+    internal val startupApplied = CompletableDeferred<Unit>()
 
     init {
         require(sendTimeoutMillis > 0) { "sendTimeoutMillis must be positive." }
@@ -74,16 +77,11 @@ class EntryStateHolder(
 
     internal var mutableUiState: MutableStateFlow<EntryUiState> =
         MutableStateFlow(
-            initialState
-                .toUiState()
-                .copy(
-                    runStatusNotifications = restoredRunStatusNotificationState(),
-                    autoLoadImages = imageLoadingSettingsStore?.loadEnabled() ?: true,
-                    isErrorReportingConsentRequired = storedErrorReportingConsent == ErrorReportingConsent.Undecided,
-                    errorReportingConsent = storedErrorReportingConsent ?: ErrorReportingConsent.Undecided,
-                    isErrorReportingConfigured = isErrorReportingConfigured,
-                    appLock = restoredAppLockState(),
-                ),
+            if (loadEntryState == null) {
+                restoredUiState(initialState, errorReportingConsentStore?.read())
+            } else {
+                initialState.toUiState()
+            },
         )
     val uiState: StateFlow<EntryUiState> = mutableUiState.asStateFlow()
 
@@ -164,6 +162,11 @@ class EntryStateHolder(
     internal val stateChangeCommands = Channel<StateChangeCommand>(Channel.UNLIMITED)
 
     init {
+        if (loadEntryState == null) {
+            startupApplied.complete(Unit)
+        } else {
+            submitStateChange { applyStartupState() }
+        }
         val marker = StateChangeConsumerMarker()
         val stateChangeContext = stateChangeDispatcher?.let { dispatcher -> marker + dispatcher } ?: marker
         scope.launch(stateChangeContext) { consumeStateChanges() }
@@ -236,6 +239,10 @@ class EntryStateHolder(
      */
     fun close() {
         submitStateChange { releaseForClose() }
+    }
+
+    suspend fun awaitStartupApplied() {
+        startupApplied.await()
     }
 
     private fun releaseForClose() {

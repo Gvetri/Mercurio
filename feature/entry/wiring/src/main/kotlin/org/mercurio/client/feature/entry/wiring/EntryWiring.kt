@@ -20,6 +20,7 @@ import org.mercurio.client.feature.entry.data.EndpointScopedRunRecoveryRegistry
 import org.mercurio.client.feature.entry.data.HttpMessageImagePort
 import org.mercurio.client.feature.entry.data.RollingLocalDiagnosticsBuffer
 import org.mercurio.client.feature.entry.data.defaultMessageImageHttpTransport
+import org.mercurio.client.feature.entry.domain.ErrorReportingConsent
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsentStore
 import org.mercurio.client.feature.entry.domain.GatewayConnectionRepository
 import org.mercurio.client.feature.entry.domain.InstalledBuildProvider
@@ -40,13 +41,15 @@ object EntryWiring {
         overrides: EntryWiringOverrides = EntryWiringOverrides(),
         hostActions: EntryHostActions = EntryHostActions(),
     ): EntryStateHolder {
-        val dataSource = SharedPreferencesGatewayConnectionDataSource(context)
+        val dataSource =
+            overrides.gatewayConnectionDataSource ?: SharedPreferencesGatewayConnectionDataSource(context)
         val credentialStore = overrides.credentialStore ?: AndroidKeyStoreGatewayCredentialStore(context)
         val repository = DefaultGatewayConnectionRepository(dataSource, credentialStore)
-        val recoveryEndpoint = AtomicReference(dataSource.loadEndpoint())
+        val recoveryEndpoint = AtomicReference<String?>(null)
         val runRecoveryRegistry = buildRunRecoveryRegistry(context, recoveryEndpoint)
-        val (installedBuildProvider, initialState) = loadEntryStartup(context, overrides, repository)
-        val clientVersion = initialState.clientVersion
+        val installedBuildProvider = resolveInstalledBuildProvider(context, overrides)
+        val installedBuild = installedBuildProvider.installedBuild()
+        val clientVersion = installedBuild.versionNameOr(UNKNOWN_CLIENT_VERSION)
         val verifyGatewayConnection = buildVerifyGatewayConnection(repository, overrides)
         val runSubmissionUncertaintyStore = SharedPreferencesRunSubmissionUncertaintyStore(context)
         val sessionDraftStore = SharedPreferencesSessionDraftStore(context)
@@ -56,13 +59,28 @@ object EntryWiring {
         val errorReportingConsentStore =
             overrides.errorReportingConsentStore ?: SharedPreferencesErrorReportingConsentStore(context)
         return EntryStateHolder(
-            initialState = initialState,
+            initialState =
+                EntryState(
+                    clientVersion = clientVersion,
+                    buildNumber = installedBuild.versionCode,
+                    installSource = installedBuild.installSource,
+                ),
             verifyGatewayConnection = verifyGatewayConnection,
             scope = entryScope(overrides.coroutineScope),
             sessionGatewayFactory = overrides.sessionGatewayFactory ?: ::newGatewayClient,
             runGatewayFactory = overrides.runGatewayFactory ?: ::newGatewayClient,
             dependencies =
                 EntryStateHolderDependencies(
+                    loadEntryState = { LoadEntryState(repository, installedBuildProvider).execute() },
+                    errorReportingFactory = { consent ->
+                        buildErrorReporting(
+                            context = context,
+                            overrides = overrides,
+                            clientVersion = clientVersion,
+                            consentStore = errorReportingConsentStore,
+                            consent = consent,
+                        )
+                    },
                     runRecoveryRegistry = runRecoveryRegistry,
                     updateRunRecoveryEndpoint = recoveryEndpoint::set,
                     persistRunRecoveryEntry = { endpoint, entry ->
@@ -83,15 +101,15 @@ object EntryWiring {
                             endpoint?.let { historyCacheStore.clearEndpoint(it) }
                         },
                     localDiagnostics = buildDiagnosticsPorts(context, localDiagnosticsBuffer, clientVersion),
-                    errorReporting = buildErrorReporting(context, overrides, clientVersion, errorReportingConsentStore),
                     errorReportingConsentStore = errorReportingConsentStore,
                     isErrorReportingConfigured = resolvedSentryDsn(overrides.sentryDsn).isNotBlank(),
                     runSubmissionUncertaintyStore = runSubmissionUncertaintyStore,
                     sessionDraftStore = sessionDraftStore,
                     modelSelectionStore = modelSelectionStore,
                     historyCacheStore = historyCacheStore,
-                    runStatusNotificationSettingsStore = SharedPreferencesRunStatusNotificationSettingsStore(context),
-                    imageLoadingSettingsStore = SharedPreferencesImageLoadingSettingsStore(context),
+                    runStatusNotificationSettingsStore =
+                        resolvedRunStatusNotificationSettingsStore(context, overrides),
+                    imageLoadingSettingsStore = resolvedImageLoadingSettingsStore(context, overrides),
                     runStatusNotificationPermission = AndroidRunStatusNotificationPermission(context),
                     runStatusNotifier = SystemRunStatusNotifier(context),
                     requestRunStatusNotificationPermission = hostActions.requestRunStatusNotificationPermission,
@@ -110,17 +128,20 @@ object EntryWiring {
     fun createErrorReporting(
         context: Context,
         overrides: EntryWiringOverrides = EntryWiringOverrides(),
-    ): ErrorReporting =
-        buildErrorReporting(
+    ): ErrorReporting {
+        val consentStore =
+            overrides.errorReportingConsentStore ?: SharedPreferencesErrorReportingConsentStore(context)
+        return buildErrorReporting(
             context = context,
             overrides = overrides,
             clientVersion =
                 resolveInstalledBuildProvider(context, overrides)
                     .installedBuild()
                     .versionNameOr(UNKNOWN_CLIENT_VERSION),
-            consentStore =
-                overrides.errorReportingConsentStore ?: SharedPreferencesErrorReportingConsentStore(context),
+            consentStore = consentStore,
+            consent = consentStore.read(),
         )
+    }
 
     private fun entryScope(
         coroutineScope: CoroutineScope?,
@@ -133,23 +154,6 @@ object EntryWiring {
     ): CoroutineDispatcher =
         coroutineScope?.coroutineContext?.get(ContinuationInterceptor) as? CoroutineDispatcher
             ?: confinedDispatcher
-}
-
-private data class EntryStartup(
-    val installedBuildProvider: InstalledBuildProvider,
-    val entryState: EntryState,
-)
-
-private fun loadEntryStartup(
-    context: Context,
-    overrides: EntryWiringOverrides,
-    repository: GatewayConnectionRepository,
-): EntryStartup {
-    val installedBuildProvider = resolveInstalledBuildProvider(context, overrides)
-    return EntryStartup(
-        installedBuildProvider = installedBuildProvider,
-        entryState = LoadEntryState(repository, installedBuildProvider).execute(),
-    )
 }
 
 private fun resolveInstalledBuildProvider(
@@ -179,11 +183,12 @@ private fun buildErrorReporting(
     overrides: EntryWiringOverrides,
     clientVersion: String,
     consentStore: ErrorReportingConsentStore,
+    consent: ErrorReportingConsent,
 ): ErrorReporting {
     val config =
         sentryReportingConfig(
             clientVersion = clientVersion,
-            consent = consentStore.read(),
+            consent = consent,
             dsn = overrides.sentryDsn,
         )
     val backend = overrides.sentryBackend ?: defaultSentryBackend
