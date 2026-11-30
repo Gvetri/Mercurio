@@ -133,6 +133,27 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  entry_async_determinism:
+    name: entry-async-determinism
+    needs: [ui_paths]
+    if: ${{ always() && (github.event.action != 'labeled' || github.event.label.name == 'run-maestro') && (github.event_name == 'pull_request' && !github.event.pull_request.draft && !github.event.pull_request.head.repo.fork && needs.ui_paths.outputs.entry_async_tests_changed == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+      - name: Repeat every changed entry async test class ten times at the runner default and ten times at one CPU
+        timeout-minutes: 25
+        env:
+          ENTRY_ASYNC_TEST_TARGETS: ${{ needs.ui_paths.outputs.entry_async_test_targets }}
+        run: python3 .github/scripts/entry-async-determinism.py run --targets "$ENTRY_ASYNC_TEST_TARGETS"
+
   fixture_descriptor:
     name: fixture-descriptor
     needs: [ui_paths]
@@ -340,6 +361,7 @@ jobs:
           --tests org.mercurio.client.buildlogic.QualityGateConfigurationTest.local_quality_gate_documentation_states_the_ordering_and_staleness_recipe
           --tests org.mercurio.client.buildlogic.QualityGateConfigurationTest.gradle_caching_is_declared_and_the_buildsrc_self_tests_stay_sharded_and_fresh
           --tests org.mercurio.client.buildlogic.QualityGateConfigurationTest.a_superseded_run_publishes_the_aggregate_gate_as_cancelled
+          --tests org.mercurio.client.buildlogic.QualityGateConfigurationTest.entry_async_determinism_repeats_every_changed_entry_test_class_at_two_cpu_counts
           --no-daemon
 
   buildsrc_contracts_shard_3:
@@ -485,6 +507,8 @@ jobs:
       dependency_files_changed: ${{ steps.lane_decisions.outputs.dependency_only }}
       ci_files_changed: ${{ steps.lane_decisions.outputs.ci_files }}
       build_logic_changed: ${{ steps.lane_decisions.outputs.build_logic }}
+      entry_async_tests_changed: ${{ steps.entry_async.outputs.entry_async_tests_changed }}
+      entry_async_test_targets: ${{ steps.entry_async.outputs.entry_async_test_targets }}
     steps:
       - name: Check out the pushed history
         if: ${{ github.event_name == 'push' }}
@@ -594,6 +618,14 @@ jobs:
           print("build_logic=%s" % str(build_logic).lower())
           ')"
           printf '%s\n' "$decisions" >> "$GITHUB_OUTPUT"
+      - name: Resolve the changed entry async tests
+        id: entry_async
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          CHANGED_FILES: ${{ steps.changed_files.outputs.all_files }}
+        run: |
+          set -euo pipefail
+          python3 .github/scripts/entry-async-determinism.py plan --changed-files "$CHANGED_FILES" >> "$GITHUB_OUTPUT"
       - name: Report the UI path decision
         run: |
           printf '%s\n' "UI paths changed: ${{ steps.ui_paths.outputs.ui_paths }}."
@@ -1113,6 +1145,7 @@ jobs:
       - static_analysis
       - detekt
       - unit_tests
+      - entry_async_determinism
       - fixture_descriptor
       - fixture_lifecycle
       - fixture_contract
@@ -1179,6 +1212,7 @@ jobs:
           STATIC_ANALYSIS_RESULT: ${{ needs.static_analysis.result }}
           DETEKT_RESULT: ${{ needs.detekt.result }}
           UNIT_TESTS_RESULT: ${{ needs.unit_tests.result }}
+          ENTRY_ASYNC_DETERMINISM_RESULT: ${{ needs.entry_async_determinism.result }}
           FIXTURE_DESCRIPTOR_RESULT: ${{ needs.fixture_descriptor.result }}
           FIXTURE_LIFECYCLE_RESULT: ${{ needs.fixture_lifecycle.result }}
           FIXTURE_CONTRACT_RESULT: ${{ needs.fixture_contract.result }}
@@ -1195,6 +1229,7 @@ jobs:
           CONFORMANCE_RESULT: ${{ needs.conformance.result }}
           UI_PATHS_RESULT: ${{ needs.ui_paths.result }}
           UI_PATHS_CHANGED: ${{ needs.ui_paths.outputs.ui_paths_changed }}
+          ENTRY_ASYNC_TESTS_CHANGED: ${{ needs.ui_paths.outputs.entry_async_tests_changed }}
           DOCS_ONLY_CHANGED: ${{ needs.ui_paths.outputs.docs_only_changed }}
           DEPENDENCY_ONLY_CHANGED: ${{ needs.ui_paths.outputs.dependency_files_changed }}
           CI_FILES_CHANGED: ${{ needs.ui_paths.outputs.ci_files_changed }}
@@ -1211,6 +1246,7 @@ jobs:
           static_analysis
           detekt
           unit_tests
+          entry_async_determinism
           fixture_descriptor
           fixture_lifecycle
           fixture_contract
@@ -1267,6 +1303,8 @@ jobs:
             require_decision 'CI-file detection' "$ci_files_decision"
             build_logic_decision="$BUILD_LOGIC_CHANGED"
             require_decision 'Build-logic detection' "$build_logic_decision"
+            entry_async_tests_decision="$ENTRY_ASYNC_TESTS_CHANGED"
+            require_decision 'Entry async test detection' "$entry_async_tests_decision"
             if [ "$EVENT_FORK" = true ]; then
               expect draft_validation "$DRAFT_VALIDATION_RESULT" skipped
               expect commit_message "$COMMIT_MESSAGE_RESULT" skipped
@@ -1322,6 +1360,11 @@ jobs:
             else
               test "$MAESTRO_JOURNEYS_RESULT" = skipped
             fi
+            if [ "$EVENT_DRAFT" != true ] && [ "$entry_async_tests_decision" = true ]; then
+              test "$ENTRY_ASYNC_DETERMINISM_RESULT" = success
+            else
+              test "$ENTRY_ASYNC_DETERMINISM_RESULT" = skipped
+            fi
           else
             for result in \
               "$FORMATTING_RESULT" \
@@ -1343,6 +1386,7 @@ jobs:
             expect commit_message "$COMMIT_MESSAGE_RESULT" skipped
             expect fork_guard "$FORK_GUARD_RESULT" skipped
             expect draft_validation "$DRAFT_VALIDATION_RESULT" skipped
+            expect entry_async_determinism "$ENTRY_ASYNC_DETERMINISM_RESULT" skipped
             expect coverage_mutation "$COVERAGE_MUTATION_RESULT" success
             if [ "$EVENT_NAME" = push ]; then
               require ui_paths "$UI_PATHS_RESULT"
