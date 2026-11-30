@@ -516,6 +516,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Check out the pull request head
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
       - name: Detect modified UI paths
         id: ui_paths
         if: ${{ github.event_name == 'pull_request' }}
