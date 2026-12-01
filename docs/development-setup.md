@@ -5,22 +5,22 @@ git-ignored, the other lives in the shell.
 
 ## Prerequisites
 
-JDK 21, Android SDK Platform 35, and Build Tools 36.0.0 — the toolchain the
+JDK 21, Android SDK Platform 37, and Build Tools 36.0.0 — the toolchain the
 [README build requirements](../README.md#build) declare. The Gradle wrapper is checked in, so no separate
 Gradle install is needed.
 
 ## Toolchain versions
 
-| Component | Version | Change in the AGP 9.5.1 step |
+| Component | Version | Change in the Compose BOM 2026.09.00 step |
 | --- | --- | --- |
-| Gradle wrapper | 9.9.0 | confirmed |
-| Android Gradle plugin | 9.5.1 | 8.8.2 → 9.5.1 |
+| Gradle wrapper | 9.9.0 | unchanged |
+| Android Gradle plugin | 9.5.1 | unchanged |
 | Kotlin | 2.4.21 | unchanged |
-| Compose BOM | 2024.12.01 | unchanged |
-| compileSdk / targetSdk / minSdk | 35 / 35 / 24 | unchanged |
-| Build Tools | 36.0.0 | 35.0.0 → 36.0.0 |
-| Android SDK Platform | 35 | unchanged |
-| JDK | 21 | confirmed |
+| Compose BOM | 2026.09.00 | 2024.12.01 → 2026.09.00 |
+| compileSdk / targetSdk / minSdk | 37 / 35 / 24 | 35 → 37 (compileSdk) |
+| Build Tools | 36.0.0 | unchanged |
+| Android SDK Platform | 37 | 35 → 37 |
+| JDK | 21 | unchanged |
 
 ## The SDK location a clone does not carry
 
@@ -33,7 +33,7 @@ setting the sdk.dir path in your project's local properties file at '<checkout>/
 ```
 
 Create the file in the checkout root and point it at the directory on this machine that holds
-`platforms/android-35` and `build-tools/36.0.0`:
+`platforms/android-37.0` and `build-tools/36.0.0`:
 
 ```properties
 sdk.dir=<Android SDK directory>

@@ -15,7 +15,7 @@ The [user guide](docs/user-guide.md) documents the Android 8.0 or later baseline
 ## Current baseline
 
 - Android phones and tablets.
-- `minSdk 24`, `targetSdk 35`, and `compileSdk 35`.
+- `minSdk 24`, `targetSdk 35`, and `compileSdk 37`.
 - JVM and Kotlin toolchain 21.
 - Core-library desugaring for API 24 and API 25.
 - ARM64 device and x86_64 emulator/CI ABI support.
@@ -27,7 +27,7 @@ The [user guide](docs/user-guide.md) documents the Android 8.0 or later baseline
 Requirements:
 
 - JDK 21.
-- Android SDK Platform 35 and Build Tools 36.
+- Android SDK Platform 37 and Build Tools 36.
 - A network connection for the first Gradle dependency download.
 
 A fresh clone carries neither the SDK location nor the environment the release-script suites read;
