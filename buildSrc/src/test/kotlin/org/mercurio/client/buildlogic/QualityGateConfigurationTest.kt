@@ -202,7 +202,7 @@ class QualityGateConfigurationTest {
 
         assertTrue(
             "The catalog must map okhttp to the okhttp-jvm artifact: the `okhttp` redirect stub resolves " +
-                "to okhttp-android, whose AAR metadata requires compileSdk 37 while this repository is on 35.",
+                "to okhttp-android, an Android-specific artifact whose AAR metadata requires compileSdk 37.",
             catalog.contains("okhttp = { module = \"com.squareup.okhttp3:okhttp-jvm\", version.ref = \"okhttp\" }"),
         )
         assertTrue(

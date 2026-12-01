@@ -20,11 +20,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.password
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -90,6 +93,11 @@ private fun GatewayAddressHint(
     )
 }
 
+private val CredentialMask =
+    VisualTransformation { text ->
+        TransformedText(AnnotatedString("•".repeat(text.length)), OffsetMapping.Identity)
+    }
+
 @Composable
 internal fun GatewayCredentialField(
     state: EntryUiState,
@@ -108,12 +116,15 @@ internal fun GatewayCredentialField(
                 onEvent(EntryUiEvent.BearerCredentialChanged(value.text))
             }
         },
-        modifier = Modifier.fillMaxWidth(),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .semantics { if (!credentialVisible) password() },
         enabled = !pending,
         isError = rejected,
         singleLine = true,
         shape = tokens.shapes.small,
-        visualTransformation = if (credentialVisible) VisualTransformation.None else PasswordVisualTransformation(),
+        visualTransformation = if (credentialVisible) VisualTransformation.None else CredentialMask,
         placeholder = { CredentialPlaceholder(change = change) },
         label = {
             Text(

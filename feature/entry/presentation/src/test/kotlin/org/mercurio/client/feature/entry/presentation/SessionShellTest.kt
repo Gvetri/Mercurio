@@ -15,7 +15,6 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -25,7 +24,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
@@ -602,6 +600,7 @@ class SessionShellTest {
     @Test
     @Config(qualifiers = "w891dp-h288dp")
     fun very_short_list_pane_keeps_the_create_action_reachable() {
+        val events = mutableListOf<EntryUiEvent>()
         composeTestRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
                 HermesTheme {
@@ -612,14 +611,15 @@ class SessionShellTest {
                                     sessions = listOf(session("first", "First Session")),
                                 ),
                             ),
-                        onEvent = {},
+                        onEvent = events::add,
                     )
                 }
             }
         }
 
-        composeTestRule.onNodeWithTag("session-list").performScrollToNode(hasTestTag("new-session-row"))
         composeTestRule.onNodeWithTag("new-session-row").assertIsDisplayed()
+        composeTestRule.onNodeWithText("new session").assertHasClickAction().performClick()
+        assertEquals(listOf(EntryUiEvent.CreateSessionClicked), events)
     }
 
     @Test
@@ -636,7 +636,6 @@ class SessionShellTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("session-list").performScrollToNode(hasTestTag("new-session-row"))
         composeTestRule.onNodeWithTag("new-session-row").assertIsDisplayed()
     }
 

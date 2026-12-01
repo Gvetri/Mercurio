@@ -1,6 +1,8 @@
 package org.mercurio.client.feature.entry.presentation
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -187,22 +189,19 @@ class SessionShellNavigationTest {
 
     @Test
     fun search_ime_keeps_the_status_strip_above_the_keyboard() {
+        val imeInset = 320
+        val insets =
+            WindowInsetsCompat
+                .Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeInset))
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+                .build()
         setContent(
             entryState(SessionListUiState(sessions = listOf(session("first", "First Session")))),
             {},
+            windowInsets = insets,
         )
-        val imeInset = 320
         composeTestRule.onNodeWithContentDescription("Search Sessions").performClick()
-
-        composeTestRule.runOnUiThread {
-            val insets =
-                WindowInsetsCompat
-                    .Builder()
-                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeInset))
-                    .setVisible(WindowInsetsCompat.Type.ime(), true)
-                    .build()
-            composeTestRule.activity.window.decorView.dispatchApplyWindowInsets(insets.toWindowInsets())
-        }
         composeTestRule.waitForIdle()
 
         val keyboardTop = composeTestRule.activity.window.decorView.height - imeInset + 1
@@ -213,10 +212,19 @@ class SessionShellNavigationTest {
     private fun setContent(
         state: EntryUiState,
         onEvent: (EntryUiEvent) -> Unit,
+        windowInsets: WindowInsetsCompat? = null,
     ) {
         composeTestRule.setContent {
-            HermesTheme {
-                EntryScreen(state = state, onEvent = onEvent)
+            if (windowInsets == null) {
+                HermesTheme {
+                    EntryScreen(state = state, onEvent = onEvent)
+                }
+            } else {
+                DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(windowInsets)) {
+                    HermesTheme {
+                        EntryScreen(state = state, onEvent = onEvent)
+                    }
+                }
             }
         }
     }

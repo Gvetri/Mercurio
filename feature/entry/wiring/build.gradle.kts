@@ -12,7 +12,7 @@ require(sentryDsn.none { it == '"' || it == '\\' || it == '\n' || it == '\r' }) 
 
 android {
     namespace = "org.mercurio.client.feature.entry.wiring"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         minSdk = 24

@@ -4,6 +4,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.DeviceConfigurationOverride
+import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
@@ -82,25 +84,24 @@ class ConversationKeyboardScreenTest {
                     composerText = (1..20).joinToString("\n") { "Draft line $it" },
                 ),
             )
+        val windowHeight = composeTestRule.activity.window.decorView.height
+        val imeInset = windowHeight / 2
+        val insets =
+            WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeInset))
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+                .build()
         composeTestRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
-                HermesTheme {
-                    EntryScreen(entryState(SessionListUiState(openedSession = conversation.value)), onEvent = {})
+            DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(insets)) {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                    HermesTheme {
+                        EntryScreen(entryState(SessionListUiState(openedSession = conversation.value)), onEvent = {})
+                    }
                 }
             }
         }
         composeTestRule.onNodeWithTag("conversation-message-input").performScrollTo().performClick()
-        val windowHeight = composeTestRule.activity.window.decorView.height
-        val imeInset = windowHeight / 2
-        composeTestRule.runOnUiThread {
-            val insets =
-                WindowInsetsCompat.Builder()
-                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeInset))
-                    .setVisible(WindowInsetsCompat.Type.ime(), true)
-                    .build()
-            composeTestRule.activity.window.decorView.dispatchApplyWindowInsets(insets.toWindowInsets())
-        }
         composeTestRule.waitForIdle()
         val send = composeTestRule.onNodeWithText("[ send ]").performScrollTo().assertIsDisplayed()
         val before = send.fetchSemanticsNode().boundsInWindow.bottom
