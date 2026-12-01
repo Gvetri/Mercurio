@@ -26,7 +26,7 @@ require(nightlySourceSha == null || nightlySourceSha.matches(Regex("[0-9a-f]{40}
 
 android {
     namespace = "org.mercurio.client"
-    compileSdk = 35
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "org.mercurio.client"

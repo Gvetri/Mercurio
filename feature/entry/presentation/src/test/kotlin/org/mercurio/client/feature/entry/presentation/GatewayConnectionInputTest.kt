@@ -9,7 +9,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.WindowInsets
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -139,25 +141,24 @@ class GatewayConnectionInputTest {
     @Config(qualifiers = "w411dp-h480dp")
     fun verification_and_recovery_scroll_into_view_at_large_font_scale() {
         val state = mutableStateOf(setupState())
+        val windowHeight = composeTestRule.activity.window.decorView.height
+        val imeInset = windowHeight / 2
+        val insets =
+            WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeInset))
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+                .build()
         composeTestRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
-                HermesTheme {
-                    EntryScreen(state = state.value, onEvent = {})
+            DeviceConfigurationOverride(DeviceConfigurationOverride.WindowInsets(insets)) {
+                val density = LocalDensity.current
+                CompositionLocalProvider(LocalDensity provides Density(density.density, 2f)) {
+                    HermesTheme {
+                        EntryScreen(state = state.value, onEvent = {})
+                    }
                 }
             }
         }
         composeTestRule.onNodeWithText("Gateway credential", substring = true).performScrollTo().performClick()
-        val windowHeight = composeTestRule.activity.window.decorView.height
-        val imeInset = windowHeight / 2
-        composeTestRule.runOnUiThread {
-            val insets =
-                WindowInsetsCompat.Builder()
-                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, imeInset))
-                    .setVisible(WindowInsetsCompat.Type.ime(), true)
-                    .build()
-            composeTestRule.activity.window.decorView.dispatchApplyWindowInsets(insets.toWindowInsets())
-        }
         composeTestRule.waitForIdle()
 
         fun assertAboveKeyboard(text: String) {

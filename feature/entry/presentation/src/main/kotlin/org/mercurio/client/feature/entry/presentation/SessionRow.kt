@@ -112,6 +112,7 @@ private fun SessionRowContent(
                     enabled = row.enabled && row.mutation?.pendingAction == null && !inlineRename,
                     onClick = row.onClick,
                     onLongClick = openActions,
+                    hapticFeedbackEnabled = false,
                 )
                 .sessionRowSemantics(row.selected, inlineRename, showActionsLabel, onLongPress)
                 .padding(horizontal = tokens.spacing.m, vertical = tokens.spacing.s),
