@@ -24,7 +24,7 @@ robolectric = "4.17"
 roborazzi = "1.78.0"
 konsist = "0.17.3"
 sentry = "8.61.1"
-coil = "3.0.4"
+coil = "3.6.3"
 jlatexmathAndroid = "0.2.0"
 
 [plugins]
