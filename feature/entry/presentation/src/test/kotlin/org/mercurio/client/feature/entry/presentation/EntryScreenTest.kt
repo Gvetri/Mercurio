@@ -23,6 +23,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -85,9 +86,9 @@ class EntryScreenTest {
             .assertHasClickAction()
             .performClick()
 
-        composeTestRule.runOnIdle {
-            assertTrue(stateHolder.uiState.value.connectionSetupRequested)
-        }
+        runBlocking { stateHolder.awaitStateChangesApplied() }
+
+        assertTrue(stateHolder.uiState.value.connectionSetupRequested)
     }
 
     @Test
