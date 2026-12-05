@@ -22,6 +22,9 @@ data class OpenSessionUiState(
     val activeResponse: SessionMessageUiState? = null,
     val isReconciliationInProgress: Boolean = false,
     val composerFocusRequestId: Long = 0,
+    val isStopping: Boolean = false,
+    val pendingControlPhases: Map<String, PendingControlPhase> = emptyMap(),
+    val clarificationSelections: Map<String, Set<String>> = emptyMap(),
 )
 
 /** A Run owns the screen: its answer streams, or its state is still starting or completing. */

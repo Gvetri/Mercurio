@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import org.mercurio.client.feature.entry.domain.ApprovalAnswerResult
 import org.mercurio.client.feature.entry.domain.GatewayEndpoint
 import org.mercurio.client.feature.entry.domain.GatewayErrorCategory
 import org.mercurio.client.feature.entry.domain.GatewayException
@@ -14,6 +15,7 @@ import org.mercurio.client.feature.entry.domain.ModelCatalog
 import org.mercurio.client.feature.entry.domain.ModelCatalogEntry
 import org.mercurio.client.feature.entry.domain.ModelCatalogSurface
 import org.mercurio.client.feature.entry.domain.ModelEffortOptions
+import org.mercurio.client.feature.entry.domain.PendingControl
 import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunEvent
 import org.mercurio.client.feature.entry.domain.RunEventType
@@ -22,6 +24,7 @@ import org.mercurio.client.feature.entry.domain.Session
 import org.mercurio.client.feature.entry.domain.SessionHistory
 import org.mercurio.client.feature.entry.domain.SessionId
 import org.mercurio.client.feature.entry.domain.SessionPage
+import org.mercurio.client.feature.entry.domain.StopRunResult
 import java.math.BigDecimal
 import java.time.Instant
 
@@ -154,6 +157,7 @@ internal object GatewayJsonParser {
             id = RunId(GatewayJsonFields.requiredNonBlankString(root, "run_id", operation)),
             sessionId = SessionId(GatewayJsonFields.requiredNonBlankString(root, "session_id", operation)),
             status = GatewayJsonFields.requiredNonBlankString(root, "status", operation),
+            pendingControls = GatewayJsonElements.parsePendingControls(root, operation),
         )
     }
 
@@ -226,6 +230,47 @@ internal object GatewayJsonParser {
     }
 }
 
+internal object GatewayRunControlParser {
+    fun parseStopRunResponse(
+        operation: String,
+        root: JsonObject,
+        expectedRunId: RunId,
+    ): StopRunResult {
+        requireRunIdentity(operation, root, expectedRunId)
+        val status = GatewayJsonFields.requiredNonBlankString(root, "status", operation)
+        return StopRunResult.Accepted(status)
+    }
+
+    fun parseApprovalAnswerResponse(
+        operation: String,
+        root: JsonObject,
+        expectedRunId: RunId,
+        expectedChoice: String,
+    ): ApprovalAnswerResult {
+        GatewayJsonFields.requiredNonBlankString(root, "object", operation)
+        requireRunIdentity(operation, root, expectedRunId)
+        if (!GatewayJsonFields.requiredBoolean(root, "resolved", operation)) {
+            invalid(operation, "field 'resolved' must confirm the prompt resolved")
+        }
+        val choice = GatewayJsonFields.requiredNonBlankString(root, "choice", operation)
+        if (choice != expectedChoice) {
+            invalid(operation, "field 'choice' does not match the answered prompt")
+        }
+        return ApprovalAnswerResult.Resolved
+    }
+
+    private fun requireRunIdentity(
+        operation: String,
+        root: JsonObject,
+        expectedRunId: RunId,
+    ) {
+        val runId = GatewayJsonFields.requiredNonBlankString(root, "run_id", operation)
+        if (runId != expectedRunId.value) {
+            invalid(operation, "field 'run_id' does not match the requested Run")
+        }
+    }
+}
+
 private object GatewayJsonElements {
     fun eventTypeFor(eventName: String): RunEventType? =
         when (eventName) {
@@ -235,10 +280,65 @@ private object GatewayJsonElements {
             "run.cancelled" -> RunEventType.CANCELLED
             "run.stopping" -> RunEventType.COMPLETING
             "tool.started", "tool.completed", "reasoning.available", "subagent.start",
-            "subagent.complete", "approval.request", "approval.responded", "run.steered",
+            "subagent.complete", "run.steered",
             -> RunEventType.RUNNING
+            "approval.request" -> RunEventType.APPROVAL_REQUEST
+            "approval.responded" -> RunEventType.APPROVAL_RESPONDED
             else -> null
         }
+
+    fun parsePendingControls(
+        root: JsonObject,
+        operation: String,
+    ): List<PendingControl> {
+        val value = root["pending_controls"]
+        if (value == null || value == JsonNull) return emptyList()
+        val entries = value as? JsonArray ?: invalid(operation, "field 'pending_controls' must be an array")
+        val seen = mutableSetOf<String>()
+        return entries.mapIndexedNotNull { index, entry ->
+            val control = parsePendingControl(entry, "$operation.pending_controls[$index]")
+            if (control != null && seen.add(control.promptId)) control else null
+        }
+    }
+
+    private fun parsePendingControl(
+        value: JsonElement,
+        operation: String,
+    ): PendingControl? {
+        val entry = value as? JsonObject ?: invalid(operation, "entry must be a JSON object")
+        val kind = GatewayJsonFields.requiredNonBlankString(entry, "kind", operation)
+        val promptId = GatewayJsonFields.requiredNonBlankString(entry, "prompt_id", operation)
+        val executionGeneration = GatewayJsonFields.requiredInt(entry, "execution_generation", operation)
+        val choices =
+            GatewayJsonFields.requiredArray(entry, "choices", operation).mapIndexed { index, choice ->
+                GatewayJsonFields.stringValue(choice, "choices[$index]", operation).also { text ->
+                    if (text.isBlank()) invalid(operation, "field 'choices[$index]' must not be blank")
+                }
+            }
+        val timeout = GatewayJsonFields.optionalInt(entry, "timeout_s", operation)
+        if (choices.isEmpty()) return null
+        return when (kind) {
+            "approval" ->
+                PendingControl.Approval(
+                    promptId = promptId,
+                    executionGeneration = executionGeneration,
+                    choices = choices,
+                    timeoutSeconds = timeout,
+                    command = GatewayJsonFields.requiredNonBlankString(entry, "command", operation),
+                    description = GatewayJsonFields.optionalString(entry, "description", operation),
+                )
+            "clarification" ->
+                PendingControl.Clarification(
+                    promptId = promptId,
+                    executionGeneration = executionGeneration,
+                    choices = choices,
+                    timeoutSeconds = timeout,
+                    question = GatewayJsonFields.requiredNonBlankString(entry, "question", operation),
+                    multiSelect = GatewayJsonFields.requiredBoolean(entry, "multi_select", operation),
+                )
+            else -> null
+        }
+    }
 
     fun parseSession(
         value: JsonElement,
@@ -400,6 +500,19 @@ private object GatewayJsonFields {
         return value.content.toIntOrNull() ?: invalid(operation, "field '$path' must be an integer")
     }
 
+    fun optionalInt(
+        root: JsonObject,
+        path: String,
+        operation: String,
+    ): Int? {
+        val value = root[path]
+        if (value == null || value == JsonNull) return null
+        if (value !is JsonPrimitive || value.isString) {
+            invalid(operation, "field '$path' must be an integer")
+        }
+        return value.content.toIntOrNull() ?: invalid(operation, "field '$path' must be an integer")
+    }
+
     fun requiredArray(
         root: JsonObject,
         path: String,
@@ -506,6 +619,7 @@ private fun runEventStatus(
 private fun RunEventType.defaultStatus(): String =
     when (this) {
         RunEventType.RUNNING, RunEventType.MESSAGE_DELTA -> "running"
+        RunEventType.APPROVAL_REQUEST, RunEventType.APPROVAL_RESPONDED -> "waiting_for_approval"
         RunEventType.COMPLETING -> "completing"
         RunEventType.COMPLETED -> "succeeded"
         RunEventType.FAILED -> "failed"

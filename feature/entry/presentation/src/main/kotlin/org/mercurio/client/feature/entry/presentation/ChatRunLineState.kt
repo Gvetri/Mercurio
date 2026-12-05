@@ -22,8 +22,24 @@ internal fun chatRunLineState(detail: SessionDetailState): ChatRunLineState {
     val state = detail.content
     val runId = state.activeRunId() ?: state.latestRun?.id
     val gateway = ChatRunRight.Gateway(online = detail.chatGatewayOnline())
-    return state.ownedRunLine(runId, gateway) ?: state.historyLine(gateway)
+    return state.stoppingRunLine(runId, gateway) ?: state.ownedRunLine(runId, gateway) ?: state.historyLine(gateway)
 }
+
+private fun OpenSessionUiState.stoppingRunLine(
+    runId: RunId?,
+    gateway: ChatRunRight.Gateway,
+): ChatRunLineState? =
+    if (isStopping || latestRun?.showsStoppingLine() == true) {
+        ChatRunLineState(
+            state = runState(R.string.chat_run_state_stopping, R.string.chat_run_state_stopping_unlabelled, runId),
+            dim = null,
+            right = gateway,
+            active = true,
+            error = false,
+        )
+    } else {
+        null
+    }
 
 private fun OpenSessionUiState.ownedRunLine(
     runId: RunId?,

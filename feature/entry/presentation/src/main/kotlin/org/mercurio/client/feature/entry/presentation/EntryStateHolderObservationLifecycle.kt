@@ -163,6 +163,9 @@ internal suspend fun EntryStateHolder.applyRunEvent(
             postTerminalRunStatusNotificationOnce(next.run, next.state)
         }
         applyRunEventState(sessionId, event, next)
+        if (event.type.refreshesRunControls()) {
+            refreshPendingControls(sessionId, event.runId)
+        }
 
         Unit
     }

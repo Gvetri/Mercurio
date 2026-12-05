@@ -6,6 +6,8 @@ enum class RunEventType {
     COMPLETING,
     MESSAGE_DELTA,
     TEXT_DELTA,
+    APPROVAL_REQUEST,
+    APPROVAL_RESPONDED,
     COMPLETED,
     SUCCEEDED,
     FAILED,

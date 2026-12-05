@@ -22,4 +22,32 @@ interface RunGatewayPort {
     suspend fun getRunStatus(runId: RunId): Run
 
     suspend fun observeRun(runId: RunId): RunEventObservation
+
+    /**
+     * Sends the Gateway stop request. A port that does not implement the optional `run_stop`
+     * row reports [StopRunResult.Unsupported] so the caller keeps its local-only stop.
+     */
+    suspend fun stopRun(runId: RunId): StopRunResult = StopRunResult.Unsupported
+
+    /**
+     * Answers one approval prompt by its advertised choice. A port that does not implement the
+     * optional `run_approval` row reports [ApprovalAnswerResult.Unsupported].
+     */
+    suspend fun answerApproval(
+        runId: RunId,
+        requestId: String,
+        executionGeneration: Int,
+        choice: String,
+    ): ApprovalAnswerResult = ApprovalAnswerResult.Unsupported
+
+    /**
+     * Answers one clarification prompt. The Gateway does not advertise this row today; the call
+     * stays gated on [RUN_CLARIFY_ENDPOINT].
+     */
+    suspend fun answerClarification(
+        runId: RunId,
+        requestId: String,
+        executionGeneration: Int,
+        answer: String,
+    ): ApprovalAnswerResult = ApprovalAnswerResult.Unsupported
 }

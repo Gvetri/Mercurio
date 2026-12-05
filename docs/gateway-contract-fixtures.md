@@ -38,8 +38,10 @@ adapters must use these shapes and must not infer additional routes or fields.
 | Session unpin | `PATCH /api/sessions/{session_id}` with `pinned: false` |
 | Session delete | `DELETE /api/sessions/{session_id}` returning the `hermes.session.deleted` object |
 | Run create | `POST /v1/runs` with `session_id` and `input`, plus the optional `model` and `effort` keys that are omitted when unset; the response carries the authoritative Run ID and status |
-| Run status | `GET /v1/runs/{run_id}` |
+| Run status | `GET /v1/runs/{run_id}`; optional `pending_controls[]` is parsed while a prompt waits |
 | Run observation | `GET /v1/runs/{run_id}/events` as Server-Sent Events |
+| Run stop | `POST /v1/runs/{run_id}/stop`, additive-optional through the `run_stop` row; no request body; `200` returns `{run_id, status}` and a `409 run_not_active` or `404` means the Run already settled |
+| Run approval | `POST /v1/runs/{run_id}/approval`, additive-optional through the `run_approval` row; the body is exactly `{request_id, execution_generation, choice}` and `200` returns `{object, run_id, choice, request_id?, resolved}`; `409 approval_not_active` or `409 approval_not_pending` means the prompt is stale |
 | Model catalog | `GET /api/models` (pinned) or `GET /api/model/options` (deployed), additive-optional, never a client-required endpoint; the supported response shapes are defined in [Run model catalog](#run-model-catalog) |
 
 Session row responses (create, get, and patch) can omit the list-only `preview`
@@ -79,6 +81,26 @@ client calls:
 | `run_status` | `GET` | `/v1/runs/{run_id}` |
 | `run_events` | `GET` | `/v1/runs/{run_id}/events` |
 
+Two further endpoints are additive-optional. The client never requires them
+and connection verification never depends on them:
+
+| Endpoint name | Method | Path | Behaviour when absent |
+| --- | --- | --- | --- |
+| `run_stop` | `POST` | `/v1/runs/{run_id}/stop` | Stop keeps its local-only behaviour: it closes the observation stream and reconciles the reported outcome |
+| `run_approval` | `POST` | `/v1/runs/{run_id}/approval` | Approval cards stay hidden |
+
+`run_stop` and `run_approval` use the same case-insensitive exact
+method-and-path detection as the model catalog rows. A `run_clarify` row is
+not advertised today; the clarification card stays hidden until the Gateway
+advertises `run_clarify` with `POST /v1/runs/{run_id}/clarify`.
+
+While a prompt waits, `GET /v1/runs/{run_id}` carries `pending_controls[]`.
+Each entry has `kind`, `prompt_id`, `execution_generation`, `choices`, and
+either `command`/`description` (an `approval`) or
+`question`/`choices`/`multi_select` (a `clarification`). `timeout_s` is
+optional. An unknown `kind` is ignored rather than drawn as another kind. The
+client shows the advertised choices; it never invents or renames one.
+
 Capability detection is fail-closed: every required endpoint must be advertised
 with the exact pinned method and path, and a missing or mismatched endpoint
 fails connection verification with `REQUIRED_FEATURE_UNAVAILABLE`. Unknown
@@ -86,9 +108,11 @@ additive endpoints and unknown additive JSON fields are allowed when every
 required endpoint is present. The pinned SSE stream uses `data:` records with
 an `event` discriminator inside JSON, not named SSE `event:` or `id:` lines.
 The client consumes `message.delta`, `run.completed`, `run.failed`,
-`run.cancelled`, and `run.stopping`. Known tool, approval, reasoning, subagent,
-and steering events indicate an active Run but do not expose tool or provider
-administration. Other event types are ignored. The current adapter has no
+`run.cancelled`, and `run.stopping`. `approval.request` and
+`approval.responded` mark an active Run and re-read its `pending_controls[]`
+from the Run resource. Known tool, reasoning, subagent, and steering events
+indicate an active Run but do not expose tool or provider administration.
+Other event types are ignored. The current adapter has no
 server event cursor or event-ID deduplication claim; it prevents duplicate
 observers locally. Unknown fields and events must not invent client behavior.
 

@@ -19,6 +19,7 @@ import org.mercurio.client.feature.entry.application.VerifyGatewayConnection
 import org.mercurio.client.feature.entry.data.DefaultGatewayConnectionRepository
 import org.mercurio.client.feature.entry.data.InMemoryGatewayConnectionDataSource
 import org.mercurio.client.feature.entry.data.RunSubmissionUncertaintyStorage
+import org.mercurio.client.feature.entry.domain.ApprovalAnswerResult
 import org.mercurio.client.feature.entry.domain.GatewayCapabilities
 import org.mercurio.client.feature.entry.domain.GatewayConnectionRepository
 import org.mercurio.client.feature.entry.domain.NoOpSessionDraftStore
@@ -42,6 +43,7 @@ import org.mercurio.client.feature.entry.domain.SessionId
 import org.mercurio.client.feature.entry.domain.SessionListRequest
 import org.mercurio.client.feature.entry.domain.SessionPage
 import org.mercurio.client.feature.entry.domain.SessionPinResult
+import org.mercurio.client.feature.entry.domain.StopRunResult
 import java.util.ArrayDeque
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -282,6 +284,15 @@ internal class ReconciliationFakeGateway(
     var failRunCreation = false
     var failHistoryRequest: Int? = null
     var blockNextStatus = false
+    val stopRequests: MutableList<RunId> = CopyOnWriteArrayList()
+    var stopResult: StopRunResult = StopRunResult.Unsupported
+    val approvalRequests: MutableList<Triple<String, Int, String>> = CopyOnWriteArrayList()
+    var approvalResult: ApprovalAnswerResult = ApprovalAnswerResult.Unsupported
+    var blockNextApprovalAnswer = false
+    val approvalAnswerStarted = CompletableDeferred<Unit>()
+    val releaseApprovalAnswer = CompletableDeferred<Unit>()
+    val clarificationRequests: MutableList<Triple<String, Int, String>> = CopyOnWriteArrayList()
+    var clarificationResult: ApprovalAnswerResult = ApprovalAnswerResult.Unsupported
     private val lastServedStatuses = mutableMapOf<RunId, Run>()
     var blockSubmissionCompletion = false
     var blockNextObservationOpen = false
@@ -385,6 +396,36 @@ internal class ReconciliationFakeGateway(
         }
         observedRunIds += runId
         return if (observations.isEmpty()) observation else observations.removeFirst()
+    }
+
+    override suspend fun stopRun(runId: RunId): StopRunResult {
+        stopRequests += runId
+        return stopResult
+    }
+
+    override suspend fun answerApproval(
+        runId: RunId,
+        requestId: String,
+        executionGeneration: Int,
+        choice: String,
+    ): ApprovalAnswerResult {
+        approvalRequests += Triple(requestId, executionGeneration, choice)
+        if (blockNextApprovalAnswer) {
+            blockNextApprovalAnswer = false
+            approvalAnswerStarted.complete(Unit)
+            releaseApprovalAnswer.await()
+        }
+        return approvalResult
+    }
+
+    override suspend fun answerClarification(
+        runId: RunId,
+        requestId: String,
+        executionGeneration: Int,
+        answer: String,
+    ): ApprovalAnswerResult {
+        clarificationRequests += Triple(requestId, executionGeneration, answer)
+        return clarificationResult
     }
 
     private suspend fun awaitObservationOpenRelease() {

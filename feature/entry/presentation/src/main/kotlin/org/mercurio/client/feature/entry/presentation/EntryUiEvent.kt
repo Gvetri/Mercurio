@@ -122,6 +122,8 @@ sealed interface EntryUiEvent {
 
     sealed interface Run : EntryUiEvent
 
+    sealed interface PendingControlEvent : Run
+
     data class ComposerTextChanged(
         val value: String,
     ) : Run
@@ -129,6 +131,22 @@ sealed interface EntryUiEvent {
     data object SendMessageClicked : Run
 
     data object StopRunClicked : Run
+
+    data class ApprovalChoiceClicked(
+        val requestId: String,
+        val executionGeneration: Int,
+        val choice: String,
+    ) : PendingControlEvent
+
+    data class ClarificationChoiceToggled(
+        val requestId: String,
+        val choice: String,
+    ) : PendingControlEvent
+
+    data class ClarificationSubmitted(
+        val requestId: String,
+        val executionGeneration: Int,
+    ) : PendingControlEvent
 
     data object DiscardUnresolvedSendClicked : Run
 
