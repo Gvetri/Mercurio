@@ -203,8 +203,8 @@ class GatewaySseParserTest {
                 "reasoning.available" to RunEventType.RUNNING,
                 "subagent.start" to RunEventType.RUNNING,
                 "subagent.complete" to RunEventType.RUNNING,
-                "approval.request" to RunEventType.RUNNING,
-                "approval.responded" to RunEventType.RUNNING,
+                "approval.request" to RunEventType.APPROVAL_REQUEST,
+                "approval.responded" to RunEventType.APPROVAL_RESPONDED,
                 "run.steered" to RunEventType.RUNNING,
             )
         expected.forEach { (wireName, type) ->

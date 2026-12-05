@@ -14,10 +14,12 @@ import org.mercurio.client.feature.entry.domain.GatewayException
 import org.mercurio.client.feature.entry.domain.LocalDiagnosticEventType
 import org.mercurio.client.feature.entry.domain.LocalDiagnosticStatus
 import org.mercurio.client.feature.entry.domain.ModelGatewayPort
+import org.mercurio.client.feature.entry.domain.RunControlCapabilities
 import org.mercurio.client.feature.entry.domain.RunEventObservation
 import org.mercurio.client.feature.entry.domain.RunGatewayPort
 import org.mercurio.client.feature.entry.domain.SessionGatewayPort
 import org.mercurio.client.feature.entry.domain.modelCatalogSurface
+import org.mercurio.client.feature.entry.domain.runControlCapabilities
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -111,6 +113,7 @@ internal suspend fun EntryStateHolder.connectVerifiedGateway(
                 )
             updateRunRecoveryEndpoint?.invoke(normalizedEndpoint)
             sessionGateway = gateway
+            runControl = capabilities.runControlCapabilities()
             runGateway =
                 runGatewayFactory?.invoke(
                     normalizedEndpoint,
@@ -151,6 +154,7 @@ private fun EntryStateHolder.applyConnectedGatewayState(
                     SessionListUiState(
                         isLoading = true,
                         showFirstUseGuidance = true,
+                        runControl = capabilities.runControlCapabilities(),
                         modelPicker =
                             ModelPickerUiState(
                                 capabilityKnown = true,
@@ -233,8 +237,11 @@ internal fun EntryStateHolder.releaseGatewayConnectionState(): ReleasedConnectio
         pendingCreateSessions.clear()
         sessionGateway = null
         runGateway = null
+        runControl = RunControlCapabilities.unavailable
         catalogGateway = null
         mutationOwners.clear()
+        stopPollJobs.values.forEach(Job::cancel)
+        stopPollJobs.clear()
         val connectionRecoveryJobsToCancel = connectionRecoveryJobs.toList()
         clearRecoveryState()
         clearSessionDraftAndRunState()

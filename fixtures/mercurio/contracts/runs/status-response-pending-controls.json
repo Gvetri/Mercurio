@@ -1,0 +1,31 @@
+{
+  "hermes_revision": "d9833c5615b80e199a174cd67d90ab430695a972",
+  "response": {
+    "status": 200,
+    "body": {
+      "object": "hermes.run",
+      "run_id": "9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8",
+      "session_id": "7c4d3b20-7c7a-4e2a-a593-3a11c2e93f70",
+      "status": "waiting_for_approval",
+      "pending_controls": [
+        {
+          "kind": "approval",
+          "prompt_id": "prompt-1",
+          "execution_generation": 3,
+          "choices": ["once", "session", "always", "deny"],
+          "command": "rm build/tmp",
+          "description": "Remove the temporary build output.",
+          "timeout_s": 120
+        },
+        {
+          "kind": "clarification",
+          "prompt_id": "prompt-2",
+          "execution_generation": 3,
+          "choices": ["keep", "delete"],
+          "question": "Keep the cache?",
+          "multi_select": false
+        }
+      ]
+    }
+  }
+}

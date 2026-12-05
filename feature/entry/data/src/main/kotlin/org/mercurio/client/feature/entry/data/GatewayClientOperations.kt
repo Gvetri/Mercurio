@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.mercurio.client.feature.entry.domain.ApprovalAnswerResult
 import org.mercurio.client.feature.entry.domain.GatewayCapabilities
 import org.mercurio.client.feature.entry.domain.GatewayCapabilityManifest
 import org.mercurio.client.feature.entry.domain.GatewayCapabilityPort
@@ -29,6 +30,7 @@ import org.mercurio.client.feature.entry.domain.SessionId
 import org.mercurio.client.feature.entry.domain.SessionListRequest
 import org.mercurio.client.feature.entry.domain.SessionPage
 import org.mercurio.client.feature.entry.domain.SessionPinResult
+import org.mercurio.client.feature.entry.domain.StopRunResult
 import org.mercurio.client.feature.entry.domain.satisfies
 import java.security.GeneralSecurityException
 import java.util.Locale
@@ -37,6 +39,8 @@ import kotlin.coroutines.cancellation.CancellationException
 
 private const val HTTP_UNAUTHORIZED = 401
 private const val HTTP_FORBIDDEN = 403
+private const val HTTP_NOT_FOUND = 404
+private const val HTTP_CONFLICT = 409
 private const val HTTP_OK = 200
 
 internal data class GatewayOperationRequest(
@@ -46,7 +50,7 @@ internal data class GatewayOperationRequest(
     val expectedStatus: Int,
     val query: Map<String, String?> = emptyMap(),
     val body: String? = null,
-    val statusFailure: ((Int, String) -> GatewayException?)? = null,
+    val statusFailure: ((Int, String) -> Throwable?)? = null,
 )
 
 internal class GatewayClientCalls(
@@ -141,6 +145,8 @@ internal class GatewayClientCalls(
             runInterruptible(block = block)
         } catch (error: GatewayException) {
             throw error
+        } catch (settled: RunSettledResponse) {
+            throw settled
         } catch (error: CancellationException) {
             throw error
         } catch (expectedError: Exception) {
@@ -424,6 +430,99 @@ internal class GatewayRunOperations(
             mapTransportFailure = calls::mapTransportFailure,
         )
     }
+
+    override suspend fun stopRun(runId: RunId): StopRunResult {
+        val operation = "run stop"
+        return try {
+            val response =
+                calls.execute(
+                    GatewayOperationRequest(
+                        operation = operation,
+                        method = "POST",
+                        path = "/v1/runs/${sessionPathSegment(runId.value, operation)}/stop",
+                        expectedStatus = HTTP_OK,
+                        statusFailure = ::runSettledFailure,
+                    ),
+                )
+            GatewayRunControlParser.parseStopRunResponse(
+                operation = operation,
+                root = GatewayJsonParser.parseObject(operation, response.body),
+                expectedRunId = runId,
+            )
+        } catch (_: RunSettledResponse) {
+            StopRunResult.AlreadySettled
+        }
+    }
+
+    override suspend fun answerApproval(
+        runId: RunId,
+        requestId: String,
+        executionGeneration: Int,
+        choice: String,
+    ): ApprovalAnswerResult {
+        val operation = "run approval"
+        val body =
+            JsonObject(
+                mapOf(
+                    "request_id" to JsonPrimitive(requestId),
+                    "execution_generation" to JsonPrimitive(executionGeneration),
+                    "choice" to JsonPrimitive(choice),
+                ),
+            ).toString()
+        return try {
+            val response =
+                calls.execute(
+                    GatewayOperationRequest(
+                        operation = operation,
+                        method = "POST",
+                        path = "/v1/runs/${sessionPathSegment(runId.value, operation)}/approval",
+                        body = body,
+                        expectedStatus = HTTP_OK,
+                        statusFailure = ::runSettledFailure,
+                    ),
+                )
+            GatewayRunControlParser.parseApprovalAnswerResponse(
+                operation = operation,
+                root = GatewayJsonParser.parseObject(operation, response.body),
+                expectedRunId = runId,
+                expectedChoice = choice,
+            )
+        } catch (_: RunSettledResponse) {
+            ApprovalAnswerResult.Stale
+        }
+    }
+
+    override suspend fun answerClarification(
+        runId: RunId,
+        requestId: String,
+        executionGeneration: Int,
+        answer: String,
+    ): ApprovalAnswerResult {
+        val operation = "run clarification"
+        val body =
+            JsonObject(
+                mapOf(
+                    "request_id" to JsonPrimitive(requestId),
+                    "execution_generation" to JsonPrimitive(executionGeneration),
+                    "answer" to JsonPrimitive(answer),
+                ),
+            ).toString()
+        return try {
+            calls.execute(
+                GatewayOperationRequest(
+                    operation = operation,
+                    method = "POST",
+                    path = "/v1/runs/${sessionPathSegment(runId.value, operation)}/clarify",
+                    body = body,
+                    expectedStatus = HTTP_OK,
+                    statusFailure = ::runSettledFailure,
+                ),
+            )
+            ApprovalAnswerResult.Resolved
+        } catch (_: RunSettledResponse) {
+            ApprovalAnswerResult.Stale
+        }
+    }
 }
 
 internal class GatewayModelCatalogOperations(
@@ -489,6 +588,20 @@ private fun requestFailure(operation: String): GatewayException =
         GatewayErrorCategory.GATEWAY_REQUEST_FAILED,
         "Gateway request failed during $operation. Try again.",
     )
+
+private class RunSettledResponse : RuntimeException()
+
+private val runSettledCodes = setOf("run_not_active", "approval_not_active", "approval_not_pending")
+
+private fun runSettledFailure(
+    statusCode: Int,
+    body: String,
+): Throwable? =
+    when {
+        statusCode == HTTP_NOT_FOUND -> RunSettledResponse()
+        statusCode == HTTP_CONFLICT && admissionErrorCode(body) in runSettledCodes -> RunSettledResponse()
+        else -> null
+    }
 
 private fun selectionRefusal(
     statusCode: Int,

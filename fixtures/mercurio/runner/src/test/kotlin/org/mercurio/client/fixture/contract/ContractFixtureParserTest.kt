@@ -390,6 +390,50 @@ class ContractFixtureParserTest {
     }
 
     @Test
+    fun run_control_fixtures_cover_stop_approval_and_pending_controls() {
+        val stopRequest = parseJson("runs/stop-request.json")
+        val stopResponse = parseJson("runs/stop-response.json")
+        val approvalRequest = parseJson("runs/approval-request.json")
+        val approvalResponse = parseJson("runs/approval-response.json")
+        val pendingControls = parseJson("runs/status-response-pending-controls.json")
+
+        assertRequest(stopRequest, "POST", "/v1/runs/$RUN_ID/stop")
+        assertEquals(200, stopResponse.requiredInt("response.status"))
+        assertEquals(RUN_ID, stopResponse.requiredString("response.body.run_id"))
+        assertEquals("stopping", stopResponse.requiredString("response.body.status"))
+
+        assertRequest(approvalRequest, "POST", "/v1/runs/$RUN_ID/approval")
+        assertEquals("prompt-1", approvalRequest.requiredString("request.body.request_id"))
+        assertEquals(3, approvalRequest.requiredInt("request.body.execution_generation"))
+        assertEquals("once", approvalRequest.requiredString("request.body.choice"))
+        assertEquals(3, approvalRequest.requiredObject("request.body").size)
+        assertEquals(200, approvalResponse.requiredInt("response.status"))
+        assertEquals("hermes.run.approval", approvalResponse.requiredString("response.body.object"))
+        assertEquals(RUN_ID, approvalResponse.requiredString("response.body.run_id"))
+        assertEquals("once", approvalResponse.requiredString("response.body.choice"))
+        assertTrue(approvalResponse.requiredBoolean("response.body.resolved"))
+
+        assertEquals(200, pendingControls.requiredInt("response.status"))
+        assertEquals(RUN_ID, pendingControls.requiredString("response.body.run_id"))
+        assertEquals("waiting_for_approval", pendingControls.requiredString("response.body.status"))
+        val controls = pendingControls.requiredArray("response.body.pending_controls")
+        assertEquals(2, controls.size)
+        val approval = controls[0].jsonObject
+        assertEquals("approval", approval.getValue("kind").jsonPrimitive.content)
+        assertEquals("prompt-1", approval.getValue("prompt_id").jsonPrimitive.content)
+        assertEquals(3, approval.getValue("execution_generation").jsonPrimitive.content.toInt())
+        assertEquals(120, approval.getValue("timeout_s").jsonPrimitive.content.toInt())
+        assertEquals(
+            listOf("once", "session", "always", "deny"),
+            approval.getValue("choices").jsonArray.map { it.jsonPrimitive.content },
+        )
+        val clarification = controls[1].jsonObject
+        assertEquals("clarification", clarification.getValue("kind").jsonPrimitive.content)
+        assertFalse(clarification.getValue("multi_select").jsonPrimitive.content.toBooleanStrict())
+        assertEquals("Keep the cache?", clarification.getValue("question").jsonPrimitive.content)
+    }
+
+    @Test
     fun sse_fixture_preserves_supported_events_and_allows_unknown_event_types() {
         val fixture = parseSse("runs/observation.sse")
 

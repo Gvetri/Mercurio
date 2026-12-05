@@ -61,6 +61,7 @@ internal fun EntryStateHolder.updateRunEventSessionUi(
     val latestObservation = latestObservationState(sessionId, knownRuns)
     val resolvedState = latestObservation?.state ?: next.state
     val terminal = next.state.isTerminal() || !next.run.isActive()
+    releaseStopPollOnTerminal(sessionId, terminal)
     mutableUiState.value =
         mutableUiState.value.copy(
             sessionList =
@@ -79,7 +80,8 @@ internal fun EntryStateHolder.updateRunEventSessionUi(
                             composerText = opened.composerText,
                             sendErrorCategory = opened.sendErrorFor(submissionAwaitingConfirmation),
                             hasUnresolvedSubmission = opened.unresolvedFor(submissionAwaitingConfirmation),
-                        ),
+                            isStopping = opened.stoppingAfter(terminal),
+                        ).prunePendingControlState(),
                 ),
         )
 }

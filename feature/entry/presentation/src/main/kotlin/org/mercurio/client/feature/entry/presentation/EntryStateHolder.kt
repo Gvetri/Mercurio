@@ -18,6 +18,7 @@ import org.mercurio.client.feature.entry.domain.ModelSelection
 import org.mercurio.client.feature.entry.domain.NightlyArtifact
 import org.mercurio.client.feature.entry.domain.NightlyUpdateOffer
 import org.mercurio.client.feature.entry.domain.Run
+import org.mercurio.client.feature.entry.domain.RunControlCapabilities
 import org.mercurio.client.feature.entry.domain.RunEventObservation
 import org.mercurio.client.feature.entry.domain.RunGatewayPort
 import org.mercurio.client.feature.entry.domain.RunId
@@ -25,6 +26,8 @@ import org.mercurio.client.feature.entry.domain.RunObservationState
 import org.mercurio.client.feature.entry.domain.RunRecoveryEntry
 import org.mercurio.client.feature.entry.domain.SessionGatewayPort
 import org.mercurio.client.feature.entry.domain.SessionId
+import org.mercurio.client.feature.entry.domain.isActive
+import org.mercurio.client.feature.entry.domain.isTerminal
 import org.mercurio.client.feature.entry.domain.toRunPresentationState
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
@@ -105,6 +108,7 @@ class EntryStateHolder(
     internal var recoveryJob: Job? = null
     internal var sessionGateway: SessionGatewayPort? = null
     internal var runGateway: RunGatewayPort? = null
+    internal var runControl: RunControlCapabilities = RunControlCapabilities.unavailable
     internal var catalogGateway: ModelGatewayPort? = null
     internal val localDiagnosticsClearInFlight = AtomicBoolean(false)
     internal var sessionRequestGeneration = 0L
@@ -148,6 +152,7 @@ class EntryStateHolder(
     internal val runObservationRunIds = mutableMapOf<SessionId, RunId>()
     internal val pendingRunObservationRequests = mutableMapOf<SessionId, ObserverStartRequest>()
     internal val runObservationStates = mutableMapOf<SessionId, MutableMap<RunId, RunObservationState>>()
+    internal val stopPollJobs = ConcurrentHashMap<SessionId, Job>()
     internal val unresolvedSubmissionSessions = mutableSetOf<SessionId>()
     internal val ambiguousSubmissionSessions = mutableSetOf<SessionId>()
     internal val recoveryUnavailableSessions = mutableSetOf<SessionId>()
@@ -222,13 +227,15 @@ class EntryStateHolder(
         latestObservation: RunObservationState?,
     ): OpenSessionUiState {
         val latestRunState = latestObservation?.state ?: knownRuns.latestRun()?.toRunPresentationState()
+        val latestRun = knownRuns.latestRun()
         return copy(
-            latestRun = knownRuns.latestRun(),
+            latestRun = latestRun,
             activeRuns = knownRuns.activeRuns(),
             latestRunState = latestRunState,
             latestRunRetryAvailable = latestRunRetryAvailable(knownRuns, latestRunState),
             activeResponse = observedMessageUiState(latestObservation),
-        )
+            isStopping = isStopping && latestRun?.isActive() == true && latestRunState?.isTerminal() == false,
+        ).prunePendingControlState()
     }
 
     /**
@@ -331,11 +338,30 @@ private suspend fun EntryStateHolder.dispatchRunEvent(event: EntryUiEvent.Run) {
     when (event) {
         is EntryUiEvent.ComposerTextChanged -> updateComposerText(event.value)
         is EntryUiEvent.SendMessageClicked -> dispatchSendMessage()
-        is EntryUiEvent.StopRunClicked -> stopRunObservation()
+        is EntryUiEvent.StopRunClicked -> stopRun()
+        is EntryUiEvent.PendingControlEvent -> dispatchPendingControlEvent(event)
         is EntryUiEvent.DiscardUnresolvedSendClicked -> showDiscardUnresolvedSendConfirmation()
         is EntryUiEvent.ConfirmDiscardUnresolvedSendClicked -> confirmDiscardUnresolvedSend()
         is EntryUiEvent.CancelDiscardUnresolvedSendClicked -> cancelDiscardUnresolvedSend()
         is EntryUiEvent.RetryRunClicked -> retryRun(event.runId)
+    }
+}
+
+private suspend fun EntryStateHolder.dispatchPendingControlEvent(event: EntryUiEvent.PendingControlEvent) {
+    when (event) {
+        is EntryUiEvent.ApprovalChoiceClicked ->
+            answerApproval(
+                requestId = event.requestId,
+                executionGeneration = event.executionGeneration,
+                choice = event.choice,
+            )
+        is EntryUiEvent.ClarificationChoiceToggled ->
+            toggleClarificationChoice(event.requestId, event.choice)
+        is EntryUiEvent.ClarificationSubmitted ->
+            submitClarification(
+                requestId = event.requestId,
+                executionGeneration = event.executionGeneration,
+            )
     }
 }
 

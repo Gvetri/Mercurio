@@ -12,7 +12,7 @@ fun GatewayCapabilities.satisfies(manifest: GatewayCapabilityManifest): Boolean 
         endpoints[name].matches(required)
     }
 
-private fun GatewayEndpoint?.matches(required: GatewayEndpoint): Boolean =
+internal fun GatewayEndpoint?.matches(required: GatewayEndpoint): Boolean =
     this != null &&
         method.equals(required.method, ignoreCase = true) &&
         path == required.path

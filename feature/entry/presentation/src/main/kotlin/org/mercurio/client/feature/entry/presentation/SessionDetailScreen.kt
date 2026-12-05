@@ -194,6 +194,11 @@ private fun ChatMainIsland(
                             .verticalScroll(rememberScrollState()),
                 ) {
                     ChatMutationPanel(detail = detail, onEvent = callbacks.onEvent)
+                    ChatPendingControls(
+                        content = detail.content,
+                        runControl = detail.runControl,
+                        onEvent = callbacks.onEvent,
+                    )
                     ChatRunLine(model = remember(detail) { chatRunLineState(detail) }, onEvent = callbacks.onEvent)
                     ChatComposer(
                         state = detail.content,

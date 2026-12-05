@@ -61,6 +61,7 @@ internal fun OpenedSessionContent(
                 listRequestActive = state.hasActiveRequest,
                 listIsStale = state.isStale,
                 listErrorCategory = state.errorCategory,
+                runControl = state.runControl,
             ),
         onEvent = onEvent,
         modifier = modifier,
