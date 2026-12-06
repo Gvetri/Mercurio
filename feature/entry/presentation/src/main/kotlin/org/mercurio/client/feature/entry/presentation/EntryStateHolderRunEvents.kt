@@ -61,6 +61,12 @@ internal fun EntryStateHolder.updateRunEventSessionUi(
     val latestObservation = latestObservationState(sessionId, knownRuns)
     val resolvedState = latestObservation?.state ?: next.state
     val terminal = next.state.isTerminal() || !next.run.isActive()
+    val flags =
+        if (terminal) {
+            opened.copy(isRefreshing = true, isStale = true, isReconciliationInProgress = true)
+        } else {
+            opened
+        }
     mutableUiState.value =
         mutableUiState.value.copy(
             sessionList =
@@ -73,15 +79,17 @@ internal fun EntryStateHolder.updateRunEventSessionUi(
                             latestRunRetryAvailable = latestRunRetryAvailable(knownRuns, resolvedState),
                             activeResponse =
                                 observedMessageUiState(latestObservation) ?: observedMessageUiState(next),
-                            isRefreshing = opened.isRefreshing || terminal,
-                            isStale = opened.isStale || terminal,
-                            isReconciliationInProgress = opened.isReconciliationInProgress || terminal,
+                            isRefreshing = flags.isRefreshing,
+                            isStale = flags.isStale,
+                            isReconciliationInProgress = flags.isReconciliationInProgress,
                             composerText = opened.composerText,
                             sendErrorCategory = opened.sendErrorFor(submissionAwaitingConfirmation),
                             hasUnresolvedSubmission = opened.unresolvedFor(submissionAwaitingConfirmation),
                         ),
                 ),
         )
+    applyPromptSnapshot(sessionId)
+    if (terminal) settleRunControl(sessionId, next.run.id)
 }
 
 private fun OpenSessionUiState.sendErrorFor(awaitingConfirmation: Boolean): MessageSendErrorCategory? =

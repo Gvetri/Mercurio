@@ -1,0 +1,56 @@
+appId: org.mercurio.client
+name: run-control
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    when:
+      visible: "Send crash and error reports[?]"
+    commands:
+      - tapOn: "Don't send"
+- tapOn: "Add Gateway Connection"
+- tapOn: "Gateway address"
+- inputText: "https://10.0.2.2:18443"
+- hideKeyboard
+- tapOn: "Gateway credential"
+- inputText: "synthetic-token"
+- hideKeyboard
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "mercurio"
+    timeout: 30000
+- tapOn: "Alpha Session"
+- extendedWaitUntil:
+    visible: "Back to Sessions"
+    timeout: 30000
+- tapOn:
+    id: "conversation-message-input"
+- inputText: "Deploy the nightly build to staging."
+- hideKeyboard
+- tapOn: '\[ send \]'
+- extendedWaitUntil:
+    visible: "APPROVAL NEEDED"
+    timeout: 30000
+- assertVisible: "bundle exec fastlane deploy --env staging"
+- assertVisible: '\[ run \]'
+- assertVisible: '\[ allow this session \]'
+- assertVisible: '\[ always allow… \]'
+- assertVisible: '\[ reject \]'
+- takeScreenshot: run-control-approval
+- tapOn: '\[ run \]'
+- extendedWaitUntil:
+    notVisible: "APPROVAL NEEDED"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: '\[ stop \]'
+    timeout: 30000
+- tapOn: '\[ stop \]'
+- extendedWaitUntil:
+    visible: ".*· Stopping…"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: ".*· finished"
+    timeout: 40000
+- assertNotVisible: '\[ stop \]'
+- assertVisible: '\[ send \]'
+- takeScreenshot: run-control-finished

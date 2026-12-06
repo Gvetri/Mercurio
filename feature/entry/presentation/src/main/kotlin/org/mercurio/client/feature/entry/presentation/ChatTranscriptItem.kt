@@ -5,7 +5,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-/** A transcript entry: either a day separator or one message row. */
+/** A transcript entry: either a day separator, one message row, or one pending prompt card. */
 internal sealed interface ChatTranscriptItem {
     data class Day(
         val label: String,
@@ -13,6 +13,10 @@ internal sealed interface ChatTranscriptItem {
 
     data class Message(
         val row: ChatRow,
+    ) : ChatTranscriptItem
+
+    data class Prompts(
+        val prompts: List<PendingPromptUiState>,
     ) : ChatTranscriptItem
 }
 
@@ -26,6 +30,7 @@ private val CHAT_DAY_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("EE
  */
 internal fun chatTranscriptItems(
     messages: List<SessionMessageUiState>,
+    prompts: List<PendingPromptUiState> = emptyList(),
     zone: ZoneId = ZoneId.systemDefault(),
 ): List<ChatTranscriptItem> {
     val items = mutableListOf<ChatTranscriptItem>()
@@ -37,6 +42,9 @@ internal fun chatTranscriptItems(
             currentDay = day
         }
         items += ChatTranscriptItem.Message(row = chatRow(message, zone))
+    }
+    if (prompts.isNotEmpty()) {
+        items += ChatTranscriptItem.Prompts(prompts = prompts)
     }
     return items
 }

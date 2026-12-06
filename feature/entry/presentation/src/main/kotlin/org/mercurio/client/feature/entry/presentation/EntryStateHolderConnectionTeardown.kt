@@ -33,10 +33,12 @@ internal suspend fun EntryStateHolder.clearEndpointStores(endpoint: String) {
 }
 
 internal fun EntryStateHolder.collectAndClearRequestJobs(): List<Job> =
-    (mutationJobs.values + runJobs.values + runObservationJobs.values).toList().also {
+    (mutationJobs.values + runJobs.values + runObservationJobs.values + stopReconcileJobs.values).toList().also {
         mutationJobs.clear()
         runJobs.clear()
         runObservationJobs.clear()
+        stopReconcileJobs.clear()
+        promptStates.clear()
         runObservations.clear()
         runObservationRunIds.clear()
         pendingRunObservationRequests.clear()

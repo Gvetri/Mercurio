@@ -3,6 +3,7 @@ package org.mercurio.client.feature.entry.presentation
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import org.mercurio.client.feature.entry.domain.RunControlAvailability
 
 internal fun EntryStateHolder.releaseConnectionState(): ReleasedConnectionState =
     run {
@@ -11,6 +12,8 @@ internal fun EntryStateHolder.releaseConnectionState(): ReleasedConnectionState 
         sessionGateway = null
         runGateway = null
         catalogGateway = null
+        runControl = RunControlAvailability.NONE
+        promptStates.clear()
         val supersededJobs = listOfNotNull(verificationJob, sessionJob, recoveryJob)
         verificationJob = null
         sessionJob = null
@@ -20,6 +23,7 @@ internal fun EntryStateHolder.releaseConnectionState(): ReleasedConnectionState 
                 mutationJobs.values,
                 runJobs.values,
                 runObservationJobs.values,
+                stopReconcileJobs.values,
                 connectionRecoveryJobs,
             ).flatten()
         val observationsToClose = runObservations.values.toList()
@@ -39,6 +43,8 @@ internal fun EntryStateHolder.clearSessionStateForClose() {
     runObservationJobs.clear()
     runObservations.clear()
     runObservationRunIds.clear()
+    stopReconcileJobs.clear()
+    promptStates.clear()
     pendingRunObservationRequests.clear()
     runObservationStates.clear()
     unresolvedSubmissionSessions.clear()

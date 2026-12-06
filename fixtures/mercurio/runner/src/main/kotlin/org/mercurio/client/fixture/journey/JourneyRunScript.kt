@@ -14,6 +14,7 @@ data class JourneyRunScript(
     val finalStatus: String? = null,
     val terminalHistory: List<JourneyMessage> = emptyList(),
     val idleGapMillis: Int? = null,
+    val pendingControls: List<JourneyPendingControl> = emptyList(),
 ) {
     init {
         require(interruptAfterEvents == null || interruptAfterEvents in 0..observation.size) {

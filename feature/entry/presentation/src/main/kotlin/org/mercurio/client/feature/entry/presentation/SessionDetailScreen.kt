@@ -50,7 +50,7 @@ internal fun SessionDetailContent(
     val transcriptScroll = rememberTranscriptScroll()
     var openTable by remember(state.session.id) { mutableStateOf<MarkdownBlock.Table?>(null) }
     BackHandler(enabled = openTable != null) { openTable = null }
-    val items = rememberChatItems(state.messages, state.activeResponse)
+    val items = rememberChatItems(state.messages, state.activeResponse, detail.visiblePrompts())
     val messageActions = rememberMessageActions()
     val callbacks =
         rememberChatCallbacks(detail, messageActions, state.session.id, { table -> openTable = table }, onEvent)
@@ -94,9 +94,10 @@ internal fun SessionDetailContent(
 private fun rememberChatItems(
     messages: List<SessionMessageUiState>,
     activeResponse: SessionMessageUiState?,
+    prompts: List<PendingPromptUiState>,
 ): List<ChatTranscriptItem> =
-    remember(messages, activeResponse) {
-        chatTranscriptItems(messages + listOfNotNull(activeResponse))
+    remember(messages, activeResponse, prompts) {
+        chatTranscriptItems(messages + listOfNotNull(activeResponse), prompts = prompts)
     }
 
 @Composable

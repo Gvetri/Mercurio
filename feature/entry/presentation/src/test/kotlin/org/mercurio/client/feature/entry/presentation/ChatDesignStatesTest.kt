@@ -284,6 +284,118 @@ class ChatDesignStatesTest {
         captureChat(ChatDesignFixtures.streamingWithDraft(), dark = true, fontScale = 2f)
     }
 
+    @Test
+    fun chat_38_run_stop_available_light() = captureChat(ChatDesignFixtures.streaming(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_38_run_stop_available_dark() = captureChat(ChatDesignFixtures.streaming(), dark = true)
+
+    @Test
+    fun chat_39_run_stopping_light() = captureChat(ChatDesignFixtures.stopping(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_39_run_stopping_dark() = captureChat(ChatDesignFixtures.stopping(), dark = true)
+
+    @Test
+    fun chat_40_run_finished_light() = captureChat(ChatDesignFixtures.stopFinished(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_40_run_finished_dark() = captureChat(ChatDesignFixtures.stopFinished(), dark = true)
+
+    @Test
+    fun chat_41_approval_single_light() = captureChat(ChatDesignFixtures.approval(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_41_approval_single_dark() = captureChat(ChatDesignFixtures.approval(), dark = true)
+
+    @Test
+    fun chat_42_approval_permanent_allow_light() = captureChat(ChatDesignFixtures.permanentAllow(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_42_approval_permanent_allow_dark() = captureChat(ChatDesignFixtures.permanentAllow(), dark = true)
+
+    @Test
+    fun chat_43_approval_edit_light() = captureChat(ChatDesignFixtures.editApproval(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_43_approval_edit_dark() = captureChat(ChatDesignFixtures.editApproval(), dark = true)
+
+    @Test
+    fun chat_44_approval_sending_light() = captureChat(ChatDesignFixtures.approvalSending(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_44_approval_sending_dark() = captureChat(ChatDesignFixtures.approvalSending(), dark = true)
+
+    @Test
+    fun chat_45_approval_stale_light() = captureChat(ChatDesignFixtures.approvalStale(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_45_approval_stale_dark() = captureChat(ChatDesignFixtures.approvalStale(), dark = true)
+
+    @Test
+    fun chat_46_clarification_single_light() = captureChat(ChatDesignFixtures.clarification(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_46_clarification_single_dark() = captureChat(ChatDesignFixtures.clarification(), dark = true)
+
+    @Test
+    fun chat_47_clarification_multi_light() = captureChat(ChatDesignFixtures.clarificationMulti(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_47_clarification_multi_dark() = captureChat(ChatDesignFixtures.clarificationMulti(), dark = true)
+
+    @Test
+    fun chat_48_pending_stack_light() = captureChat(ChatDesignFixtures.stackedPrompts(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_48_pending_stack_dark() = captureChat(ChatDesignFixtures.stackedPrompts(), dark = true)
+
+    @Test
+    fun chat_49_prompt_timeout_light() = captureChat(ChatDesignFixtures.promptTimeout(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_49_prompt_timeout_dark() = captureChat(ChatDesignFixtures.promptTimeout(), dark = true)
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-notnight")
+    fun chat_50_font_scale_200_light() {
+        captureChat(ChatDesignFixtures.clarificationFontScale200(), dark = false, fontScale = 2f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-night")
+    fun chat_50_font_scale_200_dark() {
+        captureChat(ChatDesignFixtures.clarificationFontScale200(), dark = true, fontScale = 2f)
+    }
+
+    @Test
+    fun chat_51_approval_with_draft_light() = captureChat(ChatDesignFixtures.approvalWithDraft(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_51_approval_with_draft_dark() = captureChat(ChatDesignFixtures.approvalWithDraft(), dark = true)
+
+    @Test
+    fun chat_52_clarification_five_options_light() =
+        captureChat(ChatDesignFixtures.clarificationFiveOptions(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_52_clarification_five_options_dark() =
+        captureChat(ChatDesignFixtures.clarificationFiveOptions(), dark = true)
+
     private fun captureChat(
         detail: SessionDetailState,
         dark: Boolean,

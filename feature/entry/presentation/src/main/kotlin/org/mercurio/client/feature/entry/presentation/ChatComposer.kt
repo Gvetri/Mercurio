@@ -165,6 +165,7 @@ private fun ChatComposerDraft(
             modifier = Modifier.padding(bottom = tokens.spacing.xs),
         )
         ChatComposerField(state = state, composer = composer, onEvent = onEvent, modifier = Modifier.weight(1f))
+        val sendDescription = stringResource(R.string.chat_send_message)
         ChatTextControl(
             label = stringResource(R.string.chat_send),
             enabled = composer.sendEnabled,
@@ -172,8 +173,10 @@ private fun ChatComposerDraft(
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 onEvent(EntryUiEvent.SendMessageClicked)
             },
-            modifier = Modifier.testTag("conversation-send"),
-            contentDescription = stringResource(R.string.chat_send_message),
+            modifier =
+                Modifier
+                    .testTag("conversation-send")
+                    .semantics { contentDescription = sendDescription },
         )
     }
 }

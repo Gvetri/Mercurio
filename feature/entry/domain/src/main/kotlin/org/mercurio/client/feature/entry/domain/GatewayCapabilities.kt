@@ -32,3 +32,17 @@ fun GatewayCapabilities.modelCatalogSurface(): ModelCatalogSurface? =
     PublicBetaGatewayCapabilityManifest.modelCatalogSurfaces.firstOrNull { surface ->
         endpoints[surface.endpoint].matches(GatewayEndpoint(surface.method, surface.path))
     }
+
+/**
+ * The run-control surfaces the Gateway advertises. Each row is additive-optional: a missing
+ * row never fails connection verification, it disables only the control that needs it.
+ */
+fun GatewayCapabilities.runControl(): RunControlAvailability =
+    RunControlAvailability(
+        stop = advertises(RunControlSurface.RUN_STOP),
+        approval = advertises(RunControlSurface.RUN_APPROVAL),
+        clarify = advertises(RunControlSurface.RUN_CLARIFY),
+    )
+
+private fun GatewayCapabilities.advertises(surface: RunControlSurface): Boolean =
+    endpoints[surface.endpoint].matches(GatewayEndpoint(surface.method, surface.path))

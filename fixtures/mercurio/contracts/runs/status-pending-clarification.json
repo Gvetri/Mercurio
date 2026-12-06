@@ -1,0 +1,27 @@
+{
+  "hermes_revision": "d9833c5615b80e199a174cd67d90ab430695a972",
+  "response": {
+    "status": 200,
+    "body": {
+      "object": "hermes.run",
+      "run_id": "9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8",
+      "session_id": "7c4d3b20-7c7a-4e2a-a593-3a11c2e93f70",
+      "status": "running",
+      "pending_controls": [
+        {
+          "kind": "clarify",
+          "prompt_id": "prompt-clarify-1",
+          "execution_generation": 8,
+          "question": "Which checks should I run before the release?",
+          "choices": [
+            "unit-tests",
+            "compose-jvm-tests",
+            "maestro-journeys"
+          ],
+          "multi_select": true,
+          "timeout_s": 272
+        }
+      ]
+    }
+  }
+}

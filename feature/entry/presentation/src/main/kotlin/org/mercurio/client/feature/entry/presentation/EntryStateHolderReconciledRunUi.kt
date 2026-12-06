@@ -34,6 +34,7 @@ internal fun EntryStateHolder.updateUnconfirmedRunSessionUi(
                         ),
                 ),
         )
+    applyPromptSnapshot(sessionId)
 }
 
 /**

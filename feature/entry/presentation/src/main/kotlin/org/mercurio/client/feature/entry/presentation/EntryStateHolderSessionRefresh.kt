@@ -110,6 +110,9 @@ internal fun EntryStateHolder.applyRefreshedSessionResult(
                     isRefreshing = previous.isRefreshing,
                 ),
             ).withRunSnapshot(knownRuns, latestObservation).copy(
+                isStopRequested = previous.isStopRequested,
+                stoppedRunId = previous.stoppedRunId,
+                pendingPrompts = pendingPromptsFor(sessionId, knownRuns),
                 isReconciliationInProgress =
                     previous.isReconciliationInProgress ||
                         openedSession.history.latestRun() != null,

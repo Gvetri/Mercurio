@@ -53,12 +53,14 @@ internal fun ChatTranscript(
                 when (item) {
                     is ChatTranscriptItem.Day -> "day-${item.label}"
                     is ChatTranscriptItem.Message -> item.row.id
+                    is ChatTranscriptItem.Prompts -> "prompts"
                 }
             },
             contentType = { item ->
                 when (item) {
                     is ChatTranscriptItem.Day -> CHAT_DAY_CONTENT_TYPE
                     is ChatTranscriptItem.Message -> CHAT_MESSAGE_CONTENT_TYPE
+                    is ChatTranscriptItem.Prompts -> CHAT_PROMPT_CONTENT_TYPE
                 }
             },
         ) { item ->
@@ -67,6 +69,8 @@ internal fun ChatTranscript(
                     is ChatTranscriptItem.Day -> ChatDaySeparator(label = item.label)
                     is ChatTranscriptItem.Message ->
                         ChatMessageRow(row = item.row, callbacks = callbacks)
+                    is ChatTranscriptItem.Prompts ->
+                        ChatPendingCards(prompts = item.prompts, onEvent = callbacks.onEvent)
                 }
             }
         }
@@ -76,6 +80,8 @@ internal fun ChatTranscript(
 private const val CHAT_DAY_CONTENT_TYPE = "chat-day"
 
 private const val CHAT_MESSAGE_CONTENT_TYPE = "chat-message"
+
+private const val CHAT_PROMPT_CONTENT_TYPE = "chat-prompt"
 
 /** The upper-case day label between two rules, one per day the transcript crosses. */
 @Composable

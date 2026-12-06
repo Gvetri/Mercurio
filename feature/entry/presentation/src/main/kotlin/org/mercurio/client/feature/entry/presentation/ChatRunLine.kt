@@ -82,7 +82,7 @@ private fun ChatRunRightContent(
         is ChatRunRight.Action ->
             ChatTextControl(
                 label = right.label.resolve(),
-                enabled = true,
+                enabled = right.enabled,
                 onClick = { onEvent(right.event) },
                 modifier = Modifier.testTag("chat-run-action"),
             )

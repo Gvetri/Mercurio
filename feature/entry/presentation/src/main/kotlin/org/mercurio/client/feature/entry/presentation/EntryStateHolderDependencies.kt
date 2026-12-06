@@ -53,5 +53,6 @@ data class EntryStateHolderDependencies(
     val requestInstallPermissionSettings: (() -> Unit)? = null,
     val requestAppRestart: (() -> Unit)? = null,
     val sendTimeoutMillis: Long = DEFAULT_SEND_TIMEOUT_MILLIS,
+    val stopReconcileTimeoutMillis: Long = DEFAULT_STOP_RECONCILE_TIMEOUT_MILLIS,
     val stateChangeDispatcher: CoroutineDispatcher? = null,
 )

@@ -18,6 +18,7 @@ import org.mercurio.client.feature.entry.domain.ModelSelection
 import org.mercurio.client.feature.entry.domain.NightlyArtifact
 import org.mercurio.client.feature.entry.domain.NightlyUpdateOffer
 import org.mercurio.client.feature.entry.domain.Run
+import org.mercurio.client.feature.entry.domain.RunControlAvailability
 import org.mercurio.client.feature.entry.domain.RunEventObservation
 import org.mercurio.client.feature.entry.domain.RunGatewayPort
 import org.mercurio.client.feature.entry.domain.RunId
@@ -67,6 +68,7 @@ class EntryStateHolder(
     internal val requestInstallPermissionSettings = dependencies.requestInstallPermissionSettings
     internal val requestAppRestart = dependencies.requestAppRestart
     internal val sendTimeoutMillis = dependencies.sendTimeoutMillis
+    internal val stopReconcileTimeoutMillis = dependencies.stopReconcileTimeoutMillis
     internal val stateChangeDispatcher = dependencies.stateChangeDispatcher
 
     internal val startupApplied = CompletableDeferred<Unit>()
@@ -106,6 +108,9 @@ class EntryStateHolder(
     internal var sessionGateway: SessionGatewayPort? = null
     internal var runGateway: RunGatewayPort? = null
     internal var catalogGateway: ModelGatewayPort? = null
+    internal var runControl: RunControlAvailability = RunControlAvailability.NONE
+    internal val promptStates = mutableMapOf<SessionId, MutableMap<String, PendingPromptUiState>>()
+    internal val stopReconcileJobs = ConcurrentHashMap<SessionId, Job>()
     internal val localDiagnosticsClearInFlight = AtomicBoolean(false)
     internal var sessionRequestGeneration = 0L
     internal var connectionGeneration = 0L
@@ -331,11 +336,23 @@ private suspend fun EntryStateHolder.dispatchRunEvent(event: EntryUiEvent.Run) {
     when (event) {
         is EntryUiEvent.ComposerTextChanged -> updateComposerText(event.value)
         is EntryUiEvent.SendMessageClicked -> dispatchSendMessage()
-        is EntryUiEvent.StopRunClicked -> stopRunObservation()
+        is EntryUiEvent.StopRunClicked -> requestRunStop()
+        is EntryUiEvent.Prompt -> dispatchPromptEvent(event)
         is EntryUiEvent.DiscardUnresolvedSendClicked -> showDiscardUnresolvedSendConfirmation()
         is EntryUiEvent.ConfirmDiscardUnresolvedSendClicked -> confirmDiscardUnresolvedSend()
         is EntryUiEvent.CancelDiscardUnresolvedSendClicked -> cancelDiscardUnresolvedSend()
         is EntryUiEvent.RetryRunClicked -> retryRun(event.runId)
+    }
+}
+
+private fun EntryStateHolder.dispatchPromptEvent(event: EntryUiEvent.Prompt) {
+    when (event) {
+        is EntryUiEvent.ApprovalChoiceClicked -> answerApproval(event.promptId, event.choice)
+        is EntryUiEvent.PermanentAllowConfirmed -> answerApproval(event.promptId, PERMANENT_ALLOW_CHOICE)
+        is EntryUiEvent.PermanentAllowCancelled -> closePermanentAllowConfirmation(event.promptId)
+        is EntryUiEvent.ClarificationOptionToggled -> toggleClarificationOption(event.promptId, event.option)
+        is EntryUiEvent.ClarificationSkipClicked -> answerClarification(event.promptId, skip = true)
+        is EntryUiEvent.ClarificationConfirmClicked -> answerClarification(event.promptId, skip = false)
     }
 }
 

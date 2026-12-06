@@ -203,7 +203,8 @@ class GatewaySseParserTest {
                 "reasoning.available" to RunEventType.RUNNING,
                 "subagent.start" to RunEventType.RUNNING,
                 "subagent.complete" to RunEventType.RUNNING,
-                "approval.request" to RunEventType.RUNNING,
+                "approval.request" to RunEventType.APPROVAL_REQUEST,
+                "clarify.request" to RunEventType.CLARIFY_REQUEST,
                 "approval.responded" to RunEventType.RUNNING,
                 "run.steered" to RunEventType.RUNNING,
             )

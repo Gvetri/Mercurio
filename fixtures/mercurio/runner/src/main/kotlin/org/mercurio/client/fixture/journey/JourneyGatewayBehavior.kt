@@ -33,6 +33,13 @@ internal class JourneyGatewayBehavior(
     val sseOpened: ConcurrentHashMap<String, AtomicInteger> = ConcurrentHashMap()
     val sseClosed: ConcurrentHashMap<String, AtomicInteger> = ConcurrentHashMap()
     val runStatusRequests = AtomicInteger(0)
+    val approvalRequests = AtomicInteger(0)
+    val stopRequests = AtomicInteger(0)
+    val approvalChoices = CopyOnWriteArrayList<Pair<String, String>>()
+    val stoppedRunIds = CopyOnWriteArrayList<String>()
+
+    @Volatile
+    var approvalResolvedRunId: String? = null
     val interruptedRunIds = CopyOnWriteArrayList<String>()
     private val createdRunCounters = ConcurrentHashMap<String, AtomicInteger>()
     private val createdSessionCounter = AtomicInteger(0)
@@ -69,13 +76,23 @@ internal class JourneyGatewayBehavior(
     }
 
     fun runStatus(runId: String): String? {
-        val script = scenario.runs.firstOrNull { it.runId == runId } ?: return null
-        return if (observationDelivered[runId] == true || runId in interruptedRunIds) {
-            script.finalStatus ?: script.createStatus
-        } else {
-            script.createStatus
+        val script = scenario.runs.firstOrNull { it.runId == runId }
+        return when {
+            script == null -> null
+            runId in stoppedRunIds -> "cancelled"
+            approvalResolvedRunId == runId -> "running"
+            observationDelivered[runId] == true || runId in interruptedRunIds ->
+                script.finalStatus ?: script.createStatus
+            else -> script.createStatus
         }
     }
+
+    fun pendingControls(runId: String): List<JourneyPendingControl> =
+        scenario.runs
+            .firstOrNull { it.runId == runId }
+            ?.takeIf { runId !in stoppedRunIds && approvalResolvedRunId != runId }
+            ?.pendingControls
+            .orEmpty()
 
     fun sessionIdOf(runId: String): String? = scenario.runs.firstOrNull { it.runId == runId }?.sessionId
 
@@ -95,7 +112,16 @@ internal class JourneyGatewayBehavior(
             append("""{"scenario":${scenario.name.jsonValue()},"provenance":${scenario.hermesRevision.jsonValue()}""")
             appendRequests(requests)
             appendSessionMutations(sessionMutations)
-            append(""","run_status_requests":${runStatusRequests.get()}""")
+            append(""", "run_status_requests":${runStatusRequests.get()}""")
+            append(""", "approval_requests":${approvalRequests.get()}""")
+            append(""", "stop_requests":${stopRequests.get()}""")
+            append(
+                """, "approval_choices":[""" +
+                    approvalChoices.joinToString(",") { (runId, choice) ->
+                        """{"run_id":${runId.jsonValue()},"choice":${choice.jsonValue()}}"""
+                    } +
+                    "]",
+            )
             appendRunCreates(scenario.sessions, createdRunCounters)
             appendRunSelections(runSelections)
             append(""","interrupted_run_ids":[${interruptedRunIds.joinToString(",") { it.jsonValue() }}]""")

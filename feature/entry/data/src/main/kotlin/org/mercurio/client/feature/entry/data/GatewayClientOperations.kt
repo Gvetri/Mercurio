@@ -8,6 +8,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.mercurio.client.feature.entry.domain.ApprovalAnswerOutcome
+import org.mercurio.client.feature.entry.domain.ClarificationAnswerOutcome
 import org.mercurio.client.feature.entry.domain.GatewayCapabilities
 import org.mercurio.client.feature.entry.domain.GatewayCapabilityManifest
 import org.mercurio.client.feature.entry.domain.GatewayCapabilityPort
@@ -22,6 +24,7 @@ import org.mercurio.client.feature.entry.domain.RunCreateRequest
 import org.mercurio.client.feature.entry.domain.RunEventObservation
 import org.mercurio.client.feature.entry.domain.RunGatewayPort
 import org.mercurio.client.feature.entry.domain.RunId
+import org.mercurio.client.feature.entry.domain.RunStopOutcome
 import org.mercurio.client.feature.entry.domain.Session
 import org.mercurio.client.feature.entry.domain.SessionGatewayPort
 import org.mercurio.client.feature.entry.domain.SessionHistory
@@ -38,12 +41,14 @@ import kotlin.coroutines.cancellation.CancellationException
 private const val HTTP_UNAUTHORIZED = 401
 private const val HTTP_FORBIDDEN = 403
 private const val HTTP_OK = 200
+private const val HTTP_NOT_FOUND = 404
 
 internal data class GatewayOperationRequest(
     val operation: String,
     val method: String,
     val path: String,
     val expectedStatus: Int,
+    val acceptedStatuses: Set<Int> = emptySet(),
     val query: Map<String, String?> = emptyMap(),
     val body: String? = null,
     val statusFailure: ((Int, String) -> GatewayException?)? = null,
@@ -81,7 +86,7 @@ internal class GatewayClientCalls(
         if (response.statusCode == HTTP_UNAUTHORIZED || response.statusCode == HTTP_FORBIDDEN) {
             throw GatewayException(GatewayErrorCategory.AUTHENTICATION_FAILED)
         }
-        if (response.statusCode != call.expectedStatus) {
+        if (response.statusCode != call.expectedStatus && response.statusCode !in call.acceptedStatuses) {
             throw call.statusFailure?.invoke(response.statusCode, response.body) ?: requestFailure(call.operation)
         }
         return response
@@ -424,7 +429,108 @@ internal class GatewayRunOperations(
             mapTransportFailure = calls::mapTransportFailure,
         )
     }
+
+    override suspend fun stopRun(runId: RunId): RunStopOutcome {
+        val operation = "run stop"
+        val response =
+            calls.execute(
+                GatewayOperationRequest(
+                    operation = operation,
+                    method = "POST",
+                    path = "/v1/runs/${sessionPathSegment(runId.value, operation)}/stop",
+                    expectedStatus = 200,
+                    acceptedStatuses = RUN_CONTROL_SETTLED_STATUSES,
+                ),
+            )
+        return when (response.statusCode) {
+            HTTP_OK -> {
+                val (answeredRunId, status) =
+                    GatewayRunControlParser.parseRunStop(
+                        operation,
+                        GatewayJsonParser.parseObject(operation, response.body),
+                    )
+                requireIdentity(operation, "run_id", runId.value, answeredRunId.value)
+                RunStopOutcome.Accepted(runId = answeredRunId, status = status)
+            }
+            HTTP_NOT_FOUND -> RunStopOutcome.Unknown
+            else -> RunStopOutcome.AlreadySettled
+        }
+    }
+
+    override suspend fun answerApproval(
+        runId: RunId,
+        promptId: String,
+        executionGeneration: Long,
+        choice: String,
+    ): ApprovalAnswerOutcome {
+        val kind = RunControlAnswer.APPROVAL
+        val response = answerRunControl(runId, kind, promptId, executionGeneration, choice)
+        if (response.statusCode != HTTP_OK) return ApprovalAnswerOutcome.Stale
+        val (answeredRunId, resolved) =
+            GatewayRunControlParser.parseAnswerResolved(
+                kind.operation,
+                GatewayJsonParser.parseObject(kind.operation, response.body),
+            )
+        requireIdentity(kind.operation, "run_id", runId.value, answeredRunId.value)
+        return if (resolved) ApprovalAnswerOutcome.Resolved else ApprovalAnswerOutcome.Stale
+    }
+
+    override suspend fun answerClarification(
+        runId: RunId,
+        promptId: String,
+        executionGeneration: Long,
+        answer: String,
+    ): ClarificationAnswerOutcome {
+        val kind = RunControlAnswer.CLARIFY
+        val response = answerRunControl(runId, kind, promptId, executionGeneration, answer)
+        if (response.statusCode != HTTP_OK) return ClarificationAnswerOutcome.Stale
+        val (answeredRunId, resolved) =
+            GatewayRunControlParser.parseAnswerResolved(
+                kind.operation,
+                GatewayJsonParser.parseObject(kind.operation, response.body),
+            )
+        requireIdentity(kind.operation, "run_id", runId.value, answeredRunId.value)
+        return if (resolved) ClarificationAnswerOutcome.Resolved else ClarificationAnswerOutcome.Stale
+    }
+
+    private suspend fun answerRunControl(
+        runId: RunId,
+        kind: RunControlAnswer,
+        promptId: String,
+        executionGeneration: Long,
+        answer: String,
+    ): GatewayHttpResponse {
+        val body =
+            JsonObject(
+                mapOf(
+                    "request_id" to JsonPrimitive(promptId),
+                    "execution_generation" to JsonPrimitive(executionGeneration),
+                    kind.field to JsonPrimitive(answer),
+                ),
+            ).toString()
+        return calls.execute(
+            GatewayOperationRequest(
+                operation = kind.operation,
+                method = "POST",
+                path = "/v1/runs/${sessionPathSegment(runId.value, kind.operation)}/${kind.resource}",
+                body = body,
+                expectedStatus = HTTP_OK,
+                acceptedStatuses = RUN_CONTROL_SETTLED_STATUSES,
+            ),
+        )
+    }
 }
+
+private enum class RunControlAnswer(
+    val operation: String,
+    val field: String,
+    val resource: String,
+) {
+    APPROVAL(operation = "run approval", field = "choice", resource = "approval"),
+    CLARIFY(operation = "run clarify", field = "answer", resource = "clarify"),
+}
+
+private val RUN_CONTROL_SETTLED_STATUSES = setOf(404, 409)
 
 internal class GatewayModelCatalogOperations(
     private val calls: GatewayClientCalls,

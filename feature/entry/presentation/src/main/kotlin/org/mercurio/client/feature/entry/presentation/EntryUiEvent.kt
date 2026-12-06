@@ -122,6 +122,11 @@ sealed interface EntryUiEvent {
 
     sealed interface Run : EntryUiEvent
 
+    /** The prompt events that answer one card. Their subject is exhaustive without an `else`. */
+    sealed interface Prompt : Run {
+        val promptId: String
+    }
+
     data class ComposerTextChanged(
         val value: String,
     ) : Run
@@ -129,6 +134,32 @@ sealed interface EntryUiEvent {
     data object SendMessageClicked : Run
 
     data object StopRunClicked : Run
+
+    data class ApprovalChoiceClicked(
+        override val promptId: String,
+        val choice: String,
+    ) : Prompt
+
+    data class PermanentAllowConfirmed(
+        override val promptId: String,
+    ) : Prompt
+
+    data class PermanentAllowCancelled(
+        override val promptId: String,
+    ) : Prompt
+
+    data class ClarificationOptionToggled(
+        override val promptId: String,
+        val option: String,
+    ) : Prompt
+
+    data class ClarificationSkipClicked(
+        override val promptId: String,
+    ) : Prompt
+
+    data class ClarificationConfirmClicked(
+        override val promptId: String,
+    ) : Prompt
 
     data object DiscardUnresolvedSendClicked : Run
 

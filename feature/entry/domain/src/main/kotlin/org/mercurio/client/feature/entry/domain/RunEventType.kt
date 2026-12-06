@@ -11,4 +11,6 @@ enum class RunEventType {
     FAILED,
     INTERRUPTED,
     CANCELLED,
+    APPROVAL_REQUEST,
+    CLARIFY_REQUEST,
 }
