@@ -3,10 +3,12 @@ package org.mercurio.client.feature.entry.presentation
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunEvent
 import org.mercurio.client.feature.entry.domain.RunEventObservation
 import org.mercurio.client.feature.entry.domain.RunEventStateTransition
+import org.mercurio.client.feature.entry.domain.RunEventType
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunObservationState
 import org.mercurio.client.feature.entry.domain.SessionGatewayPort
@@ -165,6 +167,18 @@ internal suspend fun EntryStateHolder.applyRunEvent(
         applyRunEventState(sessionId, event, next)
 
         Unit
+    }
+    if (event.type == RunEventType.APPROVAL_REQUEST || event.type == RunEventType.CLARIFY_REQUEST) {
+        val requestConnectionGeneration = connectionGeneration
+        val requestSessionGeneration = sessionRequestGeneration
+        scope.launch {
+            refreshRunControlState(
+                sessionId,
+                event.runId,
+                requestConnectionGeneration,
+                requestSessionGeneration,
+            )
+        }
     }
 }
 

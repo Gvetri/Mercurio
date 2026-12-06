@@ -55,6 +55,26 @@ internal object JourneyGatewayJson {
             ",\"provider\":" + entry.provider.jsonValue() + effort + "}"
     }
 
+    internal fun pendingControlsJson(controls: List<JourneyPendingControl>): String =
+        controls.joinToString(separator = ",", prefix = "[", postfix = "]") { control ->
+            buildString {
+                append("{\"kind\":").append(control.kind.jsonValue())
+                append(",\"prompt_id\":").append(control.promptId.jsonValue())
+                append(",\"execution_generation\":").append(control.executionGeneration)
+                append(",\"choices\":[")
+                append(control.choices.joinToString(",") { it.jsonValue() })
+                append("]")
+                control.command?.let { append(",\"command\":").append(it.jsonValue()) }
+                control.description?.let { append(",\"description\":").append(it.jsonValue()) }
+                control.question?.let { append(",\"question\":").append(it.jsonValue()) }
+                if (control.kind == "clarify") {
+                    append(",\"multi_select\":").append(control.multiSelect)
+                }
+                control.timeoutSeconds?.let { append(",\"timeout_s\":").append(it) }
+                append("}")
+            }
+        }
+
     internal fun admissionRefusalJson(script: JourneyRunScript): String {
         val code = requireNotNull(script.admissionRefusalCode).jsonValue()
         return "{\"error\":{\"message\":\"synthetic-admission-refusal\"," +

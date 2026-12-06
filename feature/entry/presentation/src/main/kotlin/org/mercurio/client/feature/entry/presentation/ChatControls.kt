@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -38,7 +39,7 @@ internal fun ChatTextControl(
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    contentDescription: String? = null,
+    maxLines: Int = 1,
 ) {
     val tokens = LocalHermesDesignTokens.current
     val color =
@@ -53,7 +54,6 @@ internal fun ChatTextControl(
                 .widthIn(min = CHAT_TOUCH_TARGET)
                 .heightIn(min = CHAT_TOUCH_TARGET)
                 .padding(horizontal = 2.dp)
-                .semantics { if (contentDescription != null) this.contentDescription = contentDescription }
                 .clickable(role = Role.Button, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -61,8 +61,9 @@ internal fun ChatTextControl(
             text = label,
             style = MaterialTheme.typography.labelLarge,
             color = color,
-            maxLines = 1,
+            maxLines = maxLines,
             overflow = TextOverflow.Clip,
+            textAlign = TextAlign.End,
         )
     }
 }

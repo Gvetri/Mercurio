@@ -211,7 +211,7 @@ internal object JourneyGatewayRoutes {
             return
         }
         when {
-            exchange.requestURI.path != "/v1/runs" -> handleRunResource(exchange, behavior)
+            exchange.requestURI.path != "/v1/runs" -> handleRunResource(exchange, behavior, body)
             exchange.requestMethod != "POST" ->
                 respond(exchange, HTTP_METHOD_NOT_ALLOWED, """{"error":"method-not-allowed"}""")
             else -> handleRunCreate(exchange, behavior, body)
@@ -258,39 +258,8 @@ internal object JourneyGatewayRoutes {
     private fun handleRunResource(
         exchange: HttpExchange,
         behavior: JourneyGatewayBehavior,
-    ) {
-        val resource = exchange.requestURI.path.removePrefix("/v1/runs/")
-        val segments = resource.split('/')
-        val runId = segments.firstOrNull().orEmpty()
-        val runResourceIsUnknown =
-            runId.isEmpty() || segments.size !in 1..2 || (segments.size == 2 && segments[1] != "events")
-        if (runResourceIsUnknown) {
-            respond(exchange, HTTP_NOT_FOUND, """{"error":"run-not-found"}""")
-            return
-        }
-        when (exchange.requestMethod) {
-            "GET" -> {
-                if (segments.size == 2) {
-                    JourneyGatewaySse.streamRunEvents(exchange, behavior, runId)
-                } else {
-                    val status = behavior.runStatus(runId)
-                    if (status == null) {
-                        respond(exchange, HTTP_NOT_FOUND, """{"error":"run-not-found"}""")
-                    } else {
-                        behavior.runStatusRequests.incrementAndGet()
-                        respond(
-                            exchange,
-                            HTTP_OK,
-                            """{"object":"hermes.run","run_id":${runId.jsonValue()},"session_id":${behavior.sessionIdOf(
-                                runId,
-                            ).jsonValue()},"status":${status.jsonValue()},"updated_at":1757325600.0}""",
-                        )
-                    }
-                }
-            }
-            else -> respond(exchange, HTTP_METHOD_NOT_ALLOWED, """{"error":"method-not-allowed"}""")
-        }
-    }
+        body: String?,
+    ) = JourneyRunControlRoutes.handleResource(exchange, behavior, body)
 }
 
 private const val HTTP_CREATED = 201

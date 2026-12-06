@@ -22,4 +22,34 @@ interface RunGatewayPort {
     suspend fun getRunStatus(runId: RunId): Run
 
     suspend fun observeRun(runId: RunId): RunEventObservation
+
+    /**
+     * Sends `POST /v1/runs/{run_id}/stop` with no body when the Gateway advertises the
+     * `run_stop` row. A port without the surface returns [RunStopOutcome.Unsupported], and
+     * the caller keeps the local-only Stop behaviour.
+     */
+    suspend fun stopRun(runId: RunId): RunStopOutcome = RunStopOutcome.Unsupported
+
+    /**
+     * Answer one approval prompt. The request body is exactly
+     * `{request_id, execution_generation, choice}`.
+     */
+    suspend fun answerApproval(
+        runId: RunId,
+        promptId: String,
+        executionGeneration: Long,
+        choice: String,
+    ): ApprovalAnswerOutcome = ApprovalAnswerOutcome.Unsupported
+
+    /**
+     * Answer one clarification prompt. The request body is exactly
+     * `{request_id, execution_generation, answer}`, and only a Gateway that advertises the
+     * `run_clarify` row is called.
+     */
+    suspend fun answerClarification(
+        runId: RunId,
+        promptId: String,
+        executionGeneration: Long,
+        answer: String,
+    ): ClarificationAnswerOutcome = ClarificationAnswerOutcome.Unsupported
 }

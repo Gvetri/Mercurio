@@ -14,6 +14,8 @@ import org.mercurio.client.feature.entry.domain.ModelCatalog
 import org.mercurio.client.feature.entry.domain.ModelCatalogEntry
 import org.mercurio.client.feature.entry.domain.ModelCatalogSurface
 import org.mercurio.client.feature.entry.domain.ModelEffortOptions
+import org.mercurio.client.feature.entry.domain.PendingControl
+import org.mercurio.client.feature.entry.domain.PendingControlKind
 import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunEvent
 import org.mercurio.client.feature.entry.domain.RunEventType
@@ -154,6 +156,7 @@ internal object GatewayJsonParser {
             id = RunId(GatewayJsonFields.requiredNonBlankString(root, "run_id", operation)),
             sessionId = SessionId(GatewayJsonFields.requiredNonBlankString(root, "session_id", operation)),
             status = GatewayJsonFields.requiredNonBlankString(root, "status", operation),
+            pendingControls = GatewayRunControlParser.parsePendingControls(operation, root),
         )
     }
 
@@ -234,8 +237,10 @@ private object GatewayJsonElements {
             "run.failed" -> RunEventType.FAILED
             "run.cancelled" -> RunEventType.CANCELLED
             "run.stopping" -> RunEventType.COMPLETING
+            "approval.request" -> RunEventType.APPROVAL_REQUEST
+            "clarify.request" -> RunEventType.CLARIFY_REQUEST
             "tool.started", "tool.completed", "reasoning.available", "subagent.start",
-            "subagent.complete", "approval.request", "approval.responded", "run.steered",
+            "subagent.complete", "approval.responded", "run.steered",
             -> RunEventType.RUNNING
             else -> null
         }
@@ -375,6 +380,101 @@ private fun optionalEpochSeconds(
     }
 }
 
+/** Parsers for the optional Run-control resources and the `pending_controls[]` array. */
+internal object GatewayRunControlParser {
+    fun parsePendingControls(
+        operation: String,
+        root: JsonObject,
+    ): List<PendingControl> {
+        val value = root["pending_controls"]
+        return when {
+            value == null || value == JsonNull -> emptyList()
+            value !is JsonArray -> invalid(operation, "field 'pending_controls' must be an array")
+            else -> value.mapIndexedNotNull { index, entry -> parseControl(operation, entry, index) }
+        }
+    }
+
+    fun parseRunStop(
+        operation: String,
+        root: JsonObject,
+    ): Pair<RunId, String> =
+        RunId(GatewayJsonFields.requiredNonBlankString(root, "run_id", operation)) to
+            GatewayJsonFields.requiredNonBlankString(root, "status", operation)
+
+    /**
+     * Parses the `POST /v1/runs/{run_id}/approval` answer.
+     *
+     * The authority deployment answers `{run_id, status, prompt_id}`; the pinned deployment
+     * answers `{object, run_id, choice, request_id?, resolved}`. A `200` that names the Run is
+     * resolved when `resolved` is truthy or `status` is `resolved`; any other status or
+     * `resolved: 0` is a stale card.
+     */
+    fun parseAnswerResolved(
+        operation: String,
+        root: JsonObject,
+    ): Pair<RunId, Boolean> {
+        val runId = RunId(GatewayJsonFields.requiredNonBlankString(root, "run_id", operation))
+        val status = GatewayJsonFields.optionalString(root, "status", operation)
+        val resolved = root["resolved"]
+        val isResolved =
+            when {
+                resolved is JsonPrimitive && !resolved.isString ->
+                    resolved.content == "true" || (resolved.content.toIntOrNull() ?: 0) > 0
+                status != null -> status == "resolved"
+                else -> true
+            }
+        return runId to isResolved
+    }
+
+    private fun parseControl(
+        operation: String,
+        value: JsonElement,
+        index: Int,
+    ): PendingControl? {
+        val path = "pending_controls[$index]"
+        val entry = value as? JsonObject ?: invalid(operation, "field '$path' must be an object")
+        val kind = GatewayJsonFields.requiredNonBlankString(entry, "kind", operation)
+        val promptId = GatewayJsonFields.requiredNonBlankString(entry, "prompt_id", operation)
+        val generation = GatewayJsonFields.requiredInt(entry, "execution_generation", operation).toLong()
+        val timeoutSeconds = GatewayJsonFields.optionalPositiveInt(entry, "timeout_s", operation)
+        return when (kind) {
+            PendingControlKind.APPROVAL.wireName ->
+                PendingControl(
+                    kind = PendingControlKind.APPROVAL,
+                    promptId = promptId,
+                    executionGeneration = generation,
+                    choices = parseChoices(operation, entry, "$path.choices"),
+                    command = GatewayJsonFields.requiredNonBlankString(entry, "command", operation),
+                    description = GatewayJsonFields.requiredNonBlankString(entry, "description", operation),
+                    timeoutSeconds = timeoutSeconds,
+                )
+            PendingControlKind.CLARIFY.wireName ->
+                PendingControl(
+                    kind = PendingControlKind.CLARIFY,
+                    promptId = promptId,
+                    executionGeneration = generation,
+                    choices = parseChoices(operation, entry, "$path.choices"),
+                    question = GatewayJsonFields.requiredNonBlankString(entry, "question", operation),
+                    multiSelect = GatewayJsonFields.requiredBoolean(entry, "multi_select", operation),
+                    timeoutSeconds = timeoutSeconds,
+                )
+            else -> null
+        }
+    }
+
+    private fun parseChoices(
+        operation: String,
+        entry: JsonObject,
+        path: String,
+    ): List<String> =
+        GatewayJsonFields.requiredArray(entry, "choices", operation)
+            .mapIndexed { index, value ->
+                GatewayJsonFields.stringValue(value, "$path[$index]", operation)
+                    .takeIf(String::isNotBlank)
+                    ?: invalid(operation, "field '$path[$index]' must not be blank")
+            }
+}
+
 private object GatewayJsonFields {
     fun requireObjectField(
         root: JsonObject,
@@ -460,6 +560,21 @@ private object GatewayJsonFields {
         return stringValue(value, path, operation)
     }
 
+    fun optionalPositiveInt(
+        root: JsonObject,
+        path: String,
+        operation: String,
+    ): Int? {
+        val value = root[path]
+        if (value == null || value == JsonNull) return null
+        if (value !is JsonPrimitive || value.isString) {
+            invalid(operation, "field '$path' must be an integer")
+        }
+        val int = value.content.toIntOrNull() ?: invalid(operation, "field '$path' must be an integer")
+        if (int <= 0) invalid(operation, "field '$path' must be positive")
+        return int
+    }
+
     fun stringValue(
         value: JsonElement,
         path: String,
@@ -505,7 +620,11 @@ private fun runEventStatus(
 
 private fun RunEventType.defaultStatus(): String =
     when (this) {
-        RunEventType.RUNNING, RunEventType.MESSAGE_DELTA -> "running"
+        RunEventType.RUNNING,
+        RunEventType.MESSAGE_DELTA,
+        RunEventType.APPROVAL_REQUEST,
+        RunEventType.CLARIFY_REQUEST,
+        -> "running"
         RunEventType.COMPLETING -> "completing"
         RunEventType.COMPLETED -> "succeeded"
         RunEventType.FAILED -> "failed"

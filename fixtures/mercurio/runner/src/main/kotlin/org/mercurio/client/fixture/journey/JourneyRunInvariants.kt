@@ -1,6 +1,7 @@
 package org.mercurio.client.fixture.journey
 
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -67,6 +68,30 @@ internal object JourneyRunInvariants {
         check(runStatusRequests(telemetry) >= 1) { "The client did not reconcile the Run after stopping." }
         check(runCreatesFor(telemetry, JourneyInvariants.ACTIVE_SESSION_ID) == 1) {
             "The client submitted the stopped Run more than once."
+        }
+    }
+
+    internal fun verifyRunControl(telemetry: JsonObject) {
+        requireConnectionAttempted(telemetry)
+        val approveRequests = telemetry.getValue("approval_requests").jsonPrimitive.int
+        check(approveRequests == 1) { "The client sent $approveRequests approval answers; expected exactly 1." }
+        val choice =
+            telemetry
+                .getValue("approval_choices")
+                .jsonArray
+                .singleOrNull()
+                ?.jsonObject
+                ?.getValue("choice")
+                ?.jsonPrimitive
+                ?.content
+        check(choice == "once") { "The approval answer carried '$choice'; expected the advertised 'once'." }
+        val stopRequests = telemetry.getValue("stop_requests").jsonPrimitive.int
+        check(stopRequests == 1) { "The client sent $stopRequests stop requests; expected exactly 1." }
+        check(runStatusRequests(telemetry) >= 2) {
+            "The client did not read the Run status for the card and again after the stop."
+        }
+        check(runCreatesFor(telemetry, JourneyInvariants.ACTIVE_SESSION_ID) == 1) {
+            "The client submitted the run-control Run more than once."
         }
     }
 

@@ -9,5 +9,6 @@ internal sealed interface ChatRunRight {
     data class Action(
         val label: UiText,
         val event: EntryUiEvent,
+        val enabled: Boolean = true,
     ) : ChatRunRight
 }

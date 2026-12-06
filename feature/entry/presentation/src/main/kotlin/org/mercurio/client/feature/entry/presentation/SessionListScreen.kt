@@ -57,6 +57,7 @@ internal fun OpenedSessionContent(
                 content = openedSession,
                 mutation = state.sessionMutations[openedSession.session.id],
                 modelPicker = state.modelPicker,
+                runControl = state.runControl,
                 actionsEnabled = state.allowsSessionMutation(),
                 listRequestActive = state.hasActiveRequest,
                 listIsStale = state.isStale,

@@ -1,6 +1,9 @@
 package org.mercurio.client.feature.entry.presentation
 
+import org.mercurio.client.feature.entry.domain.PendingControl
+import org.mercurio.client.feature.entry.domain.PendingControlKind
 import org.mercurio.client.feature.entry.domain.Run
+import org.mercurio.client.feature.entry.domain.RunControlAvailability
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunPresentationState
 import org.mercurio.client.feature.entry.domain.SessionId
@@ -29,17 +32,20 @@ internal object ChatDesignFixtures {
             lastActive = relativeLastActive("1h"),
         )
 
+    @Suppress("LongParameterList")
     private fun details(
         content: OpenSessionUiState,
         mutation: SessionMutationUiState? = null,
         actionsEnabled: Boolean = true,
         listIsStale: Boolean = false,
         listErrorCategory: SessionListErrorCategory? = null,
+        runControl: RunControlAvailability = RunControlAvailability.NONE,
     ): SessionDetailState =
         SessionDetailState(
             content = content,
             mutation = mutation,
             modelPicker = ModelPickerUiState(),
+            runControl = runControl,
             actionsEnabled = actionsEnabled,
             listRequestActive = false,
             listIsStale = listIsStale,
@@ -59,6 +65,9 @@ internal object ChatDesignFixtures {
         isSending: Boolean = false,
         activeResponse: SessionMessageUiState? = null,
         isReconciliationInProgress: Boolean = false,
+        pendingPrompts: List<PendingPromptUiState> = emptyList(),
+        isStopRequested: Boolean = false,
+        stoppedRunId: RunId? = null,
     ): OpenSessionUiState =
         OpenSessionUiState(
             session = session(),
@@ -73,6 +82,9 @@ internal object ChatDesignFixtures {
             isSending = isSending,
             activeResponse = activeResponse,
             isReconciliationInProgress = isReconciliationInProgress,
+            pendingPrompts = pendingPrompts,
+            isStopRequested = isStopRequested,
+            stoppedRunId = stoppedRunId,
         )
 
     fun baseMessages(): List<SessionMessageUiState> =
@@ -448,5 +460,258 @@ internal object ChatDesignFixtures {
                         ),
                     ),
             ),
+        )
+
+    @Suppress("LongParameterList")
+    private fun approvalPrompt(
+        choices: List<String> = listOf("once", "session", "always", "deny"),
+        command: String = "bundle exec fastlane deploy --env staging",
+        description: String = "Deploy the latest nightly APK to the staging track.",
+        promptId: String = "prompt-approval-1",
+        timeoutSeconds: Int? = null,
+        sending: Boolean = false,
+        stale: Boolean = false,
+        permanentAllowConfirmationOpen: Boolean = false,
+    ): PendingPromptUiState =
+        PendingPromptUiState(
+            control =
+                PendingControl(
+                    kind = PendingControlKind.APPROVAL,
+                    promptId = promptId,
+                    executionGeneration = 7L,
+                    choices = choices,
+                    command = command,
+                    description = description,
+                    timeoutSeconds = timeoutSeconds,
+                ),
+            sending = sending,
+            stale = stale,
+            permanentAllowConfirmationOpen = permanentAllowConfirmationOpen,
+        )
+
+    private fun clarificationPrompt(
+        question: String = "Which checks should I run before the release?",
+        choices: List<String> = listOf("unit-tests", "compose-jvm-tests", "maestro-journeys"),
+        multiSelect: Boolean = true,
+        selectedChoices: Set<String> = emptySet(),
+        timeoutSeconds: Int? = null,
+    ): PendingPromptUiState =
+        PendingPromptUiState(
+            control =
+                PendingControl(
+                    kind = PendingControlKind.CLARIFY,
+                    promptId = "prompt-clarify-1",
+                    executionGeneration = 8L,
+                    choices = choices,
+                    question = question,
+                    multiSelect = multiSelect,
+                    timeoutSeconds = timeoutSeconds,
+                ),
+            selectedChoices = selectedChoices,
+        )
+
+    private fun activeRun(status: String = "running"): Run = Run(runId, sessionId, status)
+
+    private val promptRunControl = RunControlAvailability(stop = true, approval = true, clarify = true)
+
+    fun stopping(): SessionDetailState =
+        details(
+            content(
+                latestRun = activeRun(),
+                latestRunState = RunPresentationState.RUNNING,
+                isStopRequested = true,
+                stoppedRunId = runId,
+                activeResponse =
+                    SessionMessageUiState(
+                        id = "active-response",
+                        role = "assistant",
+                        content = "The run is still writing its answer.",
+                        runId = runId,
+                        runState = RunPresentationState.RUNNING,
+                        isStreaming = true,
+                    ),
+            ),
+        )
+
+    fun stopFinished(): SessionDetailState =
+        details(
+            content(
+                latestRun = activeRun("cancelled"),
+                latestRunState = RunPresentationState.CANCELLED,
+                stoppedRunId = runId,
+            ),
+        )
+
+    fun approval(): SessionDetailState =
+        details(
+            content(
+                latestRun = activeRun(),
+                latestRunState = RunPresentationState.RUNNING,
+                pendingPrompts = listOf(approvalPrompt()),
+            ),
+            runControl = promptRunControl,
+        )
+
+    fun permanentAllow(): SessionDetailState =
+        details(
+            content(
+                latestRun = activeRun(),
+                latestRunState = RunPresentationState.RUNNING,
+                pendingPrompts = listOf(approvalPrompt(permanentAllowConfirmationOpen = true)),
+            ),
+            runControl = promptRunControl,
+        )
+
+    fun editApproval(): SessionDetailState =
+        details(
+            content(
+                latestRun = activeRun(),
+                latestRunState = RunPresentationState.RUNNING,
+                pendingPrompts =
+                    listOf(
+                        approvalPrompt(
+                            choices = listOf("once", "deny"),
+                            command = "package.json",
+                            description = "This edit replaces the whole file. The payload is not drawn as a diff.",
+                        ),
+                    ),
+            ),
+            runControl = promptRunControl,
+        )
+
+    fun approvalSending(): SessionDetailState =
+        details(
+            content(
+                latestRun = activeRun(),
+                latestRunState = RunPresentationState.RUNNING,
+                pendingPrompts = listOf(approvalPrompt(sending = true)),
+            ),
+            runControl = promptRunControl,
+        )
+
+    fun approvalStale(): SessionDetailState =
+        details(
+            content(
+                latestRun = activeRun("succeeded"),
+                latestRunState = RunPresentationState.SUCCEEDED,
+                pendingPrompts = listOf(approvalPrompt(stale = true)),
+            ),
+            runControl = promptRunControl,
+        )
+
+    fun clarification(): SessionDetailState =
+        details(
+            content(
+                latestRun = activeRun(),
+                latestRunState = RunPresentationState.RUNNING,
+                pendingPrompts =
+                    listOf(
+                        clarificationPrompt(
+                            multiSelect = false,
+                            choices = listOf("staging", "production"),
+                            selectedChoices = setOf("staging"),
+                        ),
+                    ),
+            ),
+            runControl = promptRunControl,
+        )
+
+    fun clarificationMulti(): SessionDetailState =
+        details(
+            content(
+                latestRun = activeRun(),
+                latestRunState = RunPresentationState.RUNNING,
+                pendingPrompts =
+                    listOf(
+                        clarificationPrompt(
+                            selectedChoices = setOf("unit-tests", "compose-jvm-tests"),
+                        ),
+                    ),
+            ),
+            runControl = promptRunControl,
+        )
+
+    fun stackedPrompts(): SessionDetailState =
+        details(
+            content(
+                messages = baseMessages().take(1),
+                latestRun = activeRun(),
+                latestRunState = RunPresentationState.RUNNING,
+                pendingPrompts =
+                    listOf(
+                        approvalPrompt(),
+                        clarificationPrompt(
+                            question = "Which checks should I run before the release?",
+                            choices = listOf("unit-tests", "e2e"),
+                            multiSelect = false,
+                            selectedChoices = setOf("unit-tests"),
+                        ),
+                    ),
+            ),
+            runControl = promptRunControl,
+        )
+
+    fun promptTimeout(): SessionDetailState =
+        details(
+            content(
+                latestRun = activeRun(),
+                latestRunState = RunPresentationState.RUNNING,
+                pendingPrompts = listOf(approvalPrompt(timeoutSeconds = 272)),
+            ),
+            runControl = promptRunControl,
+        )
+
+    fun clarificationFontScale200(): SessionDetailState =
+        details(
+            content(
+                latestRun = activeRun(),
+                latestRunState = RunPresentationState.RUNNING,
+                pendingPrompts =
+                    listOf(
+                        clarificationPrompt(
+                            question = "Use staging?",
+                            choices = listOf("yes", "no"),
+                            multiSelect = false,
+                            selectedChoices = setOf("yes"),
+                        ),
+                    ),
+            ),
+            runControl = promptRunControl,
+        )
+
+    fun approvalWithDraft(): SessionDetailState =
+        details(
+            content(
+                composerText =
+                    "re-record the list image\nagainst the approved hash\nre-run the value check\n" +
+                        "attach both logs first\nkeep the last APK",
+                latestRun = activeRun(),
+                latestRunState = RunPresentationState.RUNNING,
+                pendingPrompts = listOf(approvalPrompt()),
+            ),
+            runControl = promptRunControl,
+        )
+
+    fun clarificationFiveOptions(): SessionDetailState =
+        details(
+            content(
+                latestRun = activeRun(),
+                latestRunState = RunPresentationState.RUNNING,
+                pendingPrompts =
+                    listOf(
+                        clarificationPrompt(
+                            choices =
+                                listOf(
+                                    "unit-tests",
+                                    "compose-jvm-tests",
+                                    "maestro-journeys",
+                                    "architecture-check",
+                                    "coverage-mutation",
+                                ),
+                            selectedChoices = setOf("unit-tests", "compose-jvm-tests"),
+                        ),
+                    ),
+            ),
+            runControl = promptRunControl,
         )
 }

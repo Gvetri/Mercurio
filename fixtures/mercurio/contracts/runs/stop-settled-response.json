@@ -1,0 +1,12 @@
+{
+  "hermes_revision": "d9833c5615b80e199a174cd67d90ab430695a972",
+  "response": {
+    "status": 409,
+    "body": {
+      "error": {
+        "message": "Run is not active in this gateway process",
+        "code": "run_not_active"
+      }
+    }
+  }
+}

@@ -72,6 +72,8 @@ object RunEventStateTransition {
             RunEventType.RUNNING,
             RunEventType.MESSAGE_DELTA,
             RunEventType.TEXT_DELTA,
+            RunEventType.APPROVAL_REQUEST,
+            RunEventType.CLARIFY_REQUEST,
             -> RunPresentationState.RUNNING
             RunEventType.COMPLETING -> RunPresentationState.COMPLETING
             RunEventType.SUCCEEDED -> RunPresentationState.SUCCEEDED

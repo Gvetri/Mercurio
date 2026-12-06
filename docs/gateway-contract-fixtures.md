@@ -38,7 +38,10 @@ adapters must use these shapes and must not infer additional routes or fields.
 | Session unpin | `PATCH /api/sessions/{session_id}` with `pinned: false` |
 | Session delete | `DELETE /api/sessions/{session_id}` returning the `hermes.session.deleted` object |
 | Run create | `POST /v1/runs` with `session_id` and `input`, plus the optional `model` and `effort` keys that are omitted when unset; the response carries the authoritative Run ID and status |
-| Run status | `GET /v1/runs/{run_id}` |
+| Run status | `GET /v1/runs/{run_id}`; the response also carries `pending_controls[]` while a prompt waits |
+| Run stop | `POST /v1/runs/{run_id}/stop`, additive-optional `run_stop` row, no request body |
+| Run approval | `POST /v1/runs/{run_id}/approval`, additive-optional `run_approval` row |
+| Run clarification | `POST /v1/runs/{run_id}/clarify`, additive-optional `run_clarify` row; no deployed Gateway advertises it |
 | Run observation | `GET /v1/runs/{run_id}/events` as Server-Sent Events |
 | Model catalog | `GET /api/models` (pinned) or `GET /api/model/options` (deployed), additive-optional, never a client-required endpoint; the supported response shapes are defined in [Run model catalog](#run-model-catalog) |
 
@@ -91,6 +94,74 @@ and steering events indicate an active Run but do not expose tool or provider
 administration. Other event types are ignored. The current adapter has no
 server event cursor or event-ID deduplication claim; it prevents duplicate
 observers locally. Unknown fields and events must not invent client behavior.
+
+### Run control and pending prompts
+
+Run control uses three additive-optional endpoint rows. None is a requirement:
+a missing or mismatched row never fails connection verification, and it
+disables only the control that needs it.
+
+| Endpoint name | Method | Path | Enables |
+| --- | --- | --- | --- |
+| `run_stop` | `POST` | `/v1/runs/{run_id}/stop` | The Gateway Stop request |
+| `run_approval` | `POST` | `/v1/runs/{run_id}/approval` | Approval cards |
+| `run_clarify` | `POST` | `/v1/runs/{run_id}/clarify` | Clarification cards |
+
+Without `run_stop`, Stop keeps its local-only behaviour: it closes the local
+observation and reconciles like any interrupted stream. Without
+`run_approval` no approval card appears, and without `run_clarify` no
+clarification card appears. No deployed Gateway advertises `run_clarify`
+today.
+
+`POST /v1/runs/{run_id}/stop` takes no request body. `200` returns
+`{run_id, status: "stopping"}`, and the terminal state emits `run.cancelled`.
+`409 run_not_active` means the Run settled before the stop, and the client
+reconciles through the Run resource. `404` means the Gateway does not know the
+Run; the client settles the stop locally, with no status read and no error
+banner. If no terminal event arrives
+within 15 seconds after an accepted stop, the client polls the Run status once.
+
+`POST /v1/runs/{run_id}/approval` takes exactly
+`{request_id, execution_generation, choice}`. `choice` is one of the advertised
+`once`, `session`, `always`, and `deny` values. `200` returns
+`{object, run_id, choice, request_id?, resolved}`. `409 approval_not_active` and
+`409 approval_not_pending` mean the card is stale; the client keeps the card
+with the stale label and offers no choice.
+
+`POST /v1/runs/{run_id}/clarify` takes exactly
+`{request_id, execution_generation, answer}`. `200` returns
+`{run_id, status: "resolved", prompt_id?}`, the authority answer shape;
+`409` means the prompt is stale. The Gateway reads the answer as
+text: an empty answer is its documented Skip, and a multi-select answer lists
+the chosen labels separated by `, `. The client calls this route only when a
+Gateway advertises `run_clarify`.
+
+`GET /v1/runs/{run_id}` carries `pending_controls[]` while a prompt waits. Each
+entry has `kind` (`approval` or `clarify`), `prompt_id`,
+`execution_generation`, `choices`, and, by kind, either `command`/`description`
+or `question`/`choices`/`multi_select`; `timeout_s` is optional. The client
+keeps the Gateway's words, never client copy, and shows the timeout label only
+when `timeout_s` is present. Several pending controls stack in arrival order,
+and one action resolves exactly one prompt. A reconnect recovers the cards from
+this array; the pinned stream has no cursor or Last-Event-ID replay. The
+`approval.request` and `clarify.request` stream events tell a streaming client
+to read the Run status, which is where the recoverable prompt shape lives.
+
+Pinned fixtures:
+
+| Shape | Fixture |
+| --- | --- |
+| Run status with a pending approval | [`runs/status-pending-approval.json`](../fixtures/mercurio/contracts/runs/status-pending-approval.json) |
+| Run status with a pending clarification and its optional timeout | [`runs/status-pending-clarification.json`](../fixtures/mercurio/contracts/runs/status-pending-clarification.json) |
+| Run status with stacked approval and clarification prompts | [`runs/status-pending-multiple.json`](../fixtures/mercurio/contracts/runs/status-pending-multiple.json) |
+| Stop request | [`runs/stop-request.json`](../fixtures/mercurio/contracts/runs/stop-request.json) |
+| Accepted stop response | [`runs/stop-response.json`](../fixtures/mercurio/contracts/runs/stop-response.json) |
+| Already-settled stop response | [`runs/stop-settled-response.json`](../fixtures/mercurio/contracts/runs/stop-settled-response.json) |
+| Approval request | [`runs/approval-request.json`](../fixtures/mercurio/contracts/runs/approval-request.json) |
+| Resolved approval response | [`runs/approval-response.json`](../fixtures/mercurio/contracts/runs/approval-response.json) |
+| Stale approval response | [`runs/approval-stale-response.json`](../fixtures/mercurio/contracts/runs/approval-stale-response.json) |
+| Clarification request | [`runs/clarify-request.json`](../fixtures/mercurio/contracts/runs/clarify-request.json) |
+| Resolved clarification response | [`runs/clarify-response.json`](../fixtures/mercurio/contracts/runs/clarify-response.json) |
 
 ### Run model catalog
 

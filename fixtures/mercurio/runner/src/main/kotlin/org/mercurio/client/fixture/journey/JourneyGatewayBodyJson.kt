@@ -1,6 +1,7 @@
 package org.mercurio.client.fixture.journey
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.intOrNull
 
 internal object JourneyGatewayBodyJson {
     internal fun parseTitle(body: String?): String? = parseStringField(body, "title")
@@ -20,6 +21,18 @@ internal object JourneyGatewayBodyJson {
         } else {
             (value as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
         }
+    }
+
+    internal fun parseIntField(
+        body: String?,
+        field: String,
+    ): Int? {
+        val root =
+            body?.takeIf(String::isNotBlank)
+                ?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() }
+                as? kotlinx.serialization.json.JsonObject
+                ?: return null
+        return (root[field] as? kotlinx.serialization.json.JsonPrimitive)?.intOrNull
     }
 
     internal fun parseBooleanField(

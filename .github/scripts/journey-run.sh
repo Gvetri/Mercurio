@@ -40,6 +40,7 @@ journeys=(
     interrupted-sse-refetch
     sse-idle-gap-streaming
     composer-stop
+    run-control
     terminal-success
     terminal-failure
     explicit-retry

@@ -1,5 +1,6 @@
 package org.mercurio.client.feature.entry.presentation
 
+import org.mercurio.client.feature.entry.domain.RunControlAvailability
 import org.mercurio.client.feature.entry.domain.SessionId
 
 data class SessionListUiState(
@@ -21,6 +22,7 @@ data class SessionListUiState(
     val isSearching: Boolean = false,
     val sessionMutations: Map<SessionId, SessionMutationUiState> = emptyMap(),
     val modelPicker: ModelPickerUiState = ModelPickerUiState(),
+    val runControl: RunControlAvailability = RunControlAvailability.NONE,
 ) {
     val hasPendingMutation: Boolean
         get() = sessionMutations.values.any { it.pendingAction != null }

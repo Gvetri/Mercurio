@@ -1,7 +1,10 @@
 package org.mercurio.client.feature.entry.presentation
 
+import org.mercurio.client.feature.entry.domain.PendingControlKind
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunPresentationState
+import org.mercurio.client.feature.entry.domain.isTerminal
+import org.mercurio.client.feature.entry.domain.toRunPresentationState
 
 /** The run line under the transcript: state left, dim segment, one right segment. */
 internal data class ChatRunLineState(
@@ -15,17 +18,79 @@ internal data class ChatRunLineState(
 /**
  * The run line for the current Session state. The state word is the one the design fixes:
  * `idle`, `sending`, `history · loading`, `cached · refreshing`, `cached · unavailable`,
- * `history · unavailable`, `reconciling run state`, and `run <id> · streaming|failed|stale`.
- * Stop lives here, so the composer action never shares its coordinate.
+ * `history · unavailable`, `reconciling run state`, `run <id> · streaming|failed|stale`,
+ * `run <id> · Stopping…`, and `run <id> · finished`.
+ *
+ * A pending prompt owns the line while it waits: `approval`, `clarification`, `sending answer`,
+ * or `N pending`. Stop lives here, so the composer action never shares its coordinate.
  */
 internal fun chatRunLineState(detail: SessionDetailState): ChatRunLineState {
     val state = detail.content
     val runId = state.activeRunId() ?: state.latestRun?.id
     val gateway = ChatRunRight.Gateway(online = detail.chatGatewayOnline())
-    return state.ownedRunLine(runId, gateway) ?: state.historyLine(gateway)
+    return state.ownedRunLine(runId, gateway, detail.visiblePrompts())
+        ?: state.historyLine(gateway)
 }
 
+/** The prompts the connected Gateway lets this client show, in arrival order. */
+internal fun SessionDetailState.visiblePrompts(): List<PendingPromptUiState> =
+    content.pendingPrompts.filter { prompt ->
+        when (prompt.control.kind) {
+            PendingControlKind.APPROVAL -> runControl.approval
+            PendingControlKind.CLARIFY -> runControl.clarify
+        }
+    }
+
 private fun OpenSessionUiState.ownedRunLine(
+    runId: RunId?,
+    gateway: ChatRunRight.Gateway,
+    prompts: List<PendingPromptUiState>,
+): ChatRunLineState? =
+    stopLine(runId, gateway)
+        ?: promptLine(runId, prompts)
+        ?: runStateLine(runId, gateway)
+
+private fun OpenSessionUiState.stopLine(
+    runId: RunId?,
+    gateway: ChatRunRight.Gateway,
+): ChatRunLineState? =
+    when {
+        isStopRequested && chatStreamingRun() -> stoppingRunLine(runId)
+        stopSettled(runId) -> finishedRunLine(runId, gateway)
+        else -> null
+    }
+
+private fun OpenSessionUiState.promptLine(
+    runId: RunId?,
+    prompts: List<PendingPromptUiState>,
+): ChatRunLineState? {
+    val activePrompts = prompts.filterNot(PendingPromptUiState::stale)
+    return when {
+        prompts.any(PendingPromptUiState::sending) ->
+            promptStateLine(
+                runId,
+                R.string.chat_run_state_sending_answer,
+                R.string.chat_run_state_sending_answer_unlabelled,
+            )
+        activePrompts.size > 1 -> pendingCountLine(runId, activePrompts.size)
+        activePrompts.singleOrNull()?.control?.kind == PendingControlKind.APPROVAL ->
+            promptStateLine(
+                runId,
+                R.string.chat_run_state_approval,
+                R.string.chat_run_state_approval_unlabelled,
+            )
+        activePrompts.singleOrNull()?.control?.kind == PendingControlKind.CLARIFY ->
+            promptStateLine(
+                runId,
+                R.string.chat_run_state_clarification,
+                R.string.chat_run_state_clarification_unlabelled,
+            )
+        prompts.any(PendingPromptUiState::stale) && !chatStreamingRun() -> stalePromptLine(runId)
+        else -> null
+    }
+}
+
+private fun OpenSessionUiState.runStateLine(
     runId: RunId?,
     gateway: ChatRunRight.Gateway,
 ): ChatRunLineState? =
@@ -38,28 +103,11 @@ private fun OpenSessionUiState.ownedRunLine(
         else -> null
     }
 
-private fun reconcilingRunLine(gateway: ChatRunRight.Gateway): ChatRunLineState =
-    ChatRunLineState(
-        UiText.Resource(R.string.chat_run_state_reconciling),
-        null,
-        gateway,
-        active = true,
-        error = false,
-    )
-
-private fun streamingRunLine(runId: RunId?): ChatRunLineState =
-    ChatRunLineState(
-        state =
-            runState(
-                R.string.chat_run_state_streaming,
-                R.string.chat_run_state_streaming_unlabelled,
-                runId,
-            ),
-        dim = null,
-        right = ChatRunRight.Action(UiText.Resource(R.string.chat_stop), EntryUiEvent.StopRunClicked),
-        active = true,
-        error = false,
-    )
+private fun OpenSessionUiState.stopSettled(runId: RunId?): Boolean =
+    runId != null &&
+        stoppedRunId == runId &&
+        !chatStreamingRun() &&
+        (latestRunState?.isTerminal() == true || latestRun?.status?.toRunPresentationState()?.isTerminal() == true)
 
 private fun OpenSessionUiState.sendingRunLine(gateway: ChatRunRight.Gateway): ChatRunLineState =
     ChatRunLineState(
@@ -68,30 +116,6 @@ private fun OpenSessionUiState.sendingRunLine(gateway: ChatRunRight.Gateway): Ch
         gateway,
         active = true,
         error = false,
-    )
-
-private fun failedRunLine(
-    runId: RunId?,
-    gateway: ChatRunRight.Gateway,
-): ChatRunLineState =
-    ChatRunLineState(
-        runState(R.string.chat_run_state_failed, R.string.chat_run_state_failed_unlabelled, runId),
-        null,
-        gateway,
-        active = false,
-        error = true,
-    )
-
-private fun staleRunLine(runId: RunId?): ChatRunLineState =
-    ChatRunLineState(
-        runState(R.string.chat_run_state_stale, R.string.chat_run_state_stale_unlabelled, runId),
-        null,
-        ChatRunRight.Action(
-            UiText.Resource(R.string.chat_refresh_history),
-            EntryUiEvent.RefreshSessionsClicked,
-        ),
-        active = false,
-        error = true,
     )
 
 private fun OpenSessionUiState.historyLine(gateway: ChatRunRight.Gateway): ChatRunLineState =
@@ -139,17 +163,6 @@ private fun OpenSessionUiState.historyLine(gateway: ChatRunRight.Gateway): ChatR
                 active = false,
                 error = false,
             )
-    }
-
-private fun runState(
-    labelledRes: Int,
-    unlabelledRes: Int,
-    runId: RunId?,
-): UiText =
-    if (runId == null) {
-        UiText.Resource(unlabelledRes)
-    } else {
-        uiText(labelledRes, runId.value.take(CHAT_RUN_LABEL_LENGTH))
     }
 
 private fun OpenSessionUiState.activeRunId(): RunId? =

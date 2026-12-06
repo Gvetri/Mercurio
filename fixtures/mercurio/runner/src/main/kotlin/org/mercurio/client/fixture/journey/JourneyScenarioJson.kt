@@ -43,6 +43,29 @@ internal object JourneyScenarioJson {
                 finalStatus = optionalString(run, "final_status"),
                 terminalHistory = parseMessages(run, "terminal_history", "run[$index].terminal_history"),
                 idleGapMillis = optionalInt(run, "idle_gap_ms"),
+                pendingControls = parsePendingControls(run, index),
+            )
+        }
+
+    private fun parsePendingControls(
+        run: JsonObject,
+        runIndex: Int,
+    ): List<JourneyPendingControl> =
+        run["pending_controls"]?.jsonArray.orEmpty().mapIndexed { index, element ->
+            val control = element.jsonObject
+            val context = "run[$runIndex].pending_controls[$index]"
+            rejectUnknownKeys(control, allowedPendingControlKeys, context)
+            val kind = requiredString(control, "kind")
+            JourneyPendingControl(
+                kind = kind,
+                promptId = requiredString(control, "prompt_id"),
+                executionGeneration = requiredInt(control, "execution_generation"),
+                choices = requiredStringList(control, "choices"),
+                command = optionalString(control, "command"),
+                description = optionalString(control, "description"),
+                question = optionalString(control, "question"),
+                multiSelect = optionalBoolean(control, "multi_select", default = false),
+                timeoutSeconds = optionalInt(control, "timeout_s"),
             )
         }
 
@@ -145,4 +168,18 @@ private val supportedEventTypes =
         "tool.completed",
         "reasoning.available",
         "approval.request",
+        "clarify.request",
+    )
+
+private val allowedPendingControlKeys =
+    setOf(
+        "kind",
+        "prompt_id",
+        "execution_generation",
+        "choices",
+        "command",
+        "description",
+        "question",
+        "multi_select",
+        "timeout_s",
     )

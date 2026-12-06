@@ -1,6 +1,7 @@
 package org.mercurio.client.feature.entry.presentation
 
 import org.mercurio.client.feature.entry.domain.Run
+import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunPresentationState
 
 data class OpenSessionUiState(
@@ -22,6 +23,9 @@ data class OpenSessionUiState(
     val activeResponse: SessionMessageUiState? = null,
     val isReconciliationInProgress: Boolean = false,
     val composerFocusRequestId: Long = 0,
+    val pendingPrompts: List<PendingPromptUiState> = emptyList(),
+    val isStopRequested: Boolean = false,
+    val stoppedRunId: RunId? = null,
 )
 
 /** A Run owns the screen: its answer streams, or its state is still starting or completing. */

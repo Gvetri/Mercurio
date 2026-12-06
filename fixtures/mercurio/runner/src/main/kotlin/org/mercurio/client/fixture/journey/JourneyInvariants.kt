@@ -27,6 +27,7 @@ internal object JourneyInvariants {
             "interrupted-sse-refetch" to JourneyRunInvariants::verifyInterruptedSseRefetch,
             "sse-idle-gap-streaming" to ::verifyIdleGapStreaming,
             "composer-stop" to JourneyRunInvariants::verifyComposerStop,
+            "run-control" to JourneyRunInvariants::verifyRunControl,
             "terminal-success" to JourneyRunInvariants::verifyTerminal,
             "terminal-failure" to JourneyRunInvariants::verifyTerminal,
             "explicit-retry" to JourneyRunInvariants::verifyExplicitRetry,

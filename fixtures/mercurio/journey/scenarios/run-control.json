@@ -1,0 +1,68 @@
+{
+  "name": "run-control",
+  "hermes_revision": "d9833c5615b80e199a174cd67d90ab430695a972",
+  "port": 18443,
+  "tls": true,
+  "capabilities": [
+    "sessions",
+    "session_create",
+    "session",
+    "session_update",
+    "session_delete",
+    "session_messages",
+    "runs",
+    "run_status",
+    "run_events",
+    "run_stop",
+    "run_approval"
+  ],
+  "sessions": [
+    {
+      "id": "session-alpha",
+      "title": "Alpha Session",
+      "preview": "Synthetic preview",
+      "pinned": false
+    }
+  ],
+  "runs": [
+    {
+      "run_id": "control-run",
+      "session_id": "session-alpha",
+      "create_status": "started",
+      "hold_open": true,
+      "finalize_on_disconnect": true,
+      "observation": [
+        {
+          "type": "message.delta",
+          "delta": "I need one approval before I run the deploy command."
+        },
+        {
+          "type": "approval.request"
+        }
+      ],
+      "final_status": "completed",
+      "pending_controls": [
+        {
+          "kind": "approval",
+          "prompt_id": "prompt-approval-1",
+          "execution_generation": 1,
+          "command": "bundle exec fastlane deploy --env staging",
+          "description": "Deploy the latest nightly APK to the staging track.",
+          "choices": [
+            "once",
+            "session",
+            "always",
+            "deny"
+          ]
+        }
+      ],
+      "terminal_history": [
+        {
+          "id": "message-stop",
+          "role": "assistant",
+          "content": "I need one approval before I run the deploy command."
+        }
+      ]
+    }
+  ]
+}

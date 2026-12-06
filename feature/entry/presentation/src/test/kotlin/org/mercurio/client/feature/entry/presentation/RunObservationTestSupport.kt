@@ -11,6 +11,8 @@ import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
 import org.mercurio.client.feature.entry.application.VerifyGatewayConnection
 import org.mercurio.client.feature.entry.data.DefaultGatewayConnectionRepository
 import org.mercurio.client.feature.entry.data.InMemoryGatewayConnectionDataSource
+import org.mercurio.client.feature.entry.domain.ApprovalAnswerOutcome
+import org.mercurio.client.feature.entry.domain.ClarificationAnswerOutcome
 import org.mercurio.client.feature.entry.domain.GatewayCapabilities
 import org.mercurio.client.feature.entry.domain.GatewayConnectionRepository
 import org.mercurio.client.feature.entry.domain.PublicBetaGatewayCapabilityManifest
@@ -21,6 +23,7 @@ import org.mercurio.client.feature.entry.domain.RunGatewayPort
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunRecoveryEntry
 import org.mercurio.client.feature.entry.domain.RunRecoveryRegistry
+import org.mercurio.client.feature.entry.domain.RunStopOutcome
 import org.mercurio.client.feature.entry.domain.Session
 import org.mercurio.client.feature.entry.domain.SessionGatewayPort
 import org.mercurio.client.feature.entry.domain.SessionHistory
@@ -123,6 +126,12 @@ internal class ObservationScriptedGateway(
     val openStarted = CompletableDeferred<Unit>()
     val openRelease = CompletableDeferred<Unit>()
     var failOpenFor: SessionId? = null
+    var stopOutcome: RunStopOutcome = RunStopOutcome.Unsupported
+    var approvalOutcome: ApprovalAnswerOutcome = ApprovalAnswerOutcome.Unsupported
+    var clarificationOutcome: ClarificationAnswerOutcome = ClarificationAnswerOutcome.Unsupported
+    val stopRequests = CopyOnWriteArrayList<RunId>()
+    val approvalCalls = CopyOnWriteArrayList<ApprovalCall>()
+    val clarificationCalls = CopyOnWriteArrayList<ClarificationCall>()
 
     fun enqueueRun(run: Run) {
         runResults += run
@@ -203,7 +212,46 @@ internal class ObservationScriptedGateway(
         observedRunIds += runId
         return observation
     }
+
+    override suspend fun stopRun(runId: RunId): RunStopOutcome {
+        stopRequests += runId
+        return stopOutcome
+    }
+
+    override suspend fun answerApproval(
+        runId: RunId,
+        promptId: String,
+        executionGeneration: Long,
+        choice: String,
+    ): ApprovalAnswerOutcome {
+        approvalCalls += ApprovalCall(runId, promptId, executionGeneration, choice)
+        return approvalOutcome
+    }
+
+    override suspend fun answerClarification(
+        runId: RunId,
+        promptId: String,
+        executionGeneration: Long,
+        answer: String,
+    ): ClarificationAnswerOutcome {
+        clarificationCalls += ClarificationCall(runId, promptId, executionGeneration, answer)
+        return clarificationOutcome
+    }
 }
+
+internal data class ApprovalCall(
+    val runId: RunId,
+    val promptId: String,
+    val executionGeneration: Long,
+    val choice: String,
+)
+
+internal data class ClarificationCall(
+    val runId: RunId,
+    val promptId: String,
+    val executionGeneration: Long,
+    val answer: String,
+)
 
 internal open class ObservationScriptedObservation(
     events: List<RunEvent>,

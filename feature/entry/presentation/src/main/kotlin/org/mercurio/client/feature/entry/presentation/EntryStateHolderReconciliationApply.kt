@@ -193,6 +193,7 @@ internal fun EntryStateHolder.updateConfirmedRunSessionUi(
                         ),
                 ),
         )
+    applyPromptSnapshot(sessionId)
 }
 
 private fun EntryStateHolder.isCurrentReconciliationRequest(request: AuthoritativeReconciliationRequest): Boolean =

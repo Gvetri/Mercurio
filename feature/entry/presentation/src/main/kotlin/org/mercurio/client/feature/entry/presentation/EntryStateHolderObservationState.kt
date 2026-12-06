@@ -20,6 +20,7 @@ internal fun EntryStateHolder.updateVisibleRunState(sessionId: SessionId) {
                     openedSession = opened.withRunSnapshot(knownRuns, latestObservation),
                 ),
         )
+    applyPromptSnapshot(sessionId)
 }
 
 internal fun EntryStateHolder.forgetObservationState(
