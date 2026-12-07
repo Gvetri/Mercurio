@@ -35,7 +35,7 @@ class MessageImageStateTest {
 
             val state = services.load("https://cdn.example.com/chart.png")
 
-            assertEquals(MessageImageState.Loaded(image), state)
+            assertEquals(MessageImageState.Loaded(image, fetchedBytes(), "image/png"), state)
         }
 
     @Test
@@ -172,7 +172,9 @@ class MessageImageStateTest {
             timeoutMillis = timeoutMillis,
         )
 
-    private fun fetched(): MessageImageFetch.Fetched = MessageImageFetch.Fetched(byteArrayOf(1, 2, 3), "image/png")
+    private fun fetched(): MessageImageFetch.Fetched = MessageImageFetch.Fetched(fetchedBytes(), "image/png")
+
+    private fun fetchedBytes(): ByteArray = byteArrayOf(1, 2, 3)
 }
 
 private class FixedStatePort(

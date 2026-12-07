@@ -4,4 +4,5 @@
     <string name="run_status_notification_failed">Run failed</string>
     <string name="run_status_channel_name">Run status</string>
     <string name="diagnostics_export_chooser">Export diagnostics</string>
+    <string name="chat_image_share_chooser">Share image</string>
 </resources>

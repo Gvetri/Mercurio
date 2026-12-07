@@ -24,11 +24,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import org.mercurio.client.feature.entry.domain.MessageImagePort
-import org.mercurio.client.feature.entry.presentation.EntryScreen
 import org.mercurio.client.feature.entry.presentation.EntryStateHolder
 import org.mercurio.client.feature.entry.presentation.EntryUiEvent
-import org.mercurio.client.feature.entry.presentation.HermesTheme
-import org.mercurio.client.feature.entry.presentation.MessageImageProvider
 import org.mercurio.client.feature.entry.wiring.EntryHostActions
 import org.mercurio.client.feature.entry.wiring.EntryWiring
 import java.util.concurrent.atomic.AtomicBoolean
@@ -37,10 +34,12 @@ import org.mercurio.client.feature.entry.presentation.R as PresentationR
 
 class MainActivity : FragmentActivity() {
     private val notificationPermissionRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val storagePermissionRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
     private val appUnlockRequests = Channel<Unit>(Channel.CONFLATED)
     private val isStartupApplied = AtomicBoolean(false)
     private lateinit var entryStateHolder: EntryStateHolder
     private lateinit var messageImagePort: MessageImagePort
+    private lateinit var messageImageExportHost: MessageImageExportHost
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,6 +56,10 @@ class MainActivity : FragmentActivity() {
                     ),
             )
         messageImagePort = EntryWiring.createMessageImagePort()
+        messageImageExportHost =
+            MessageImageExportHost(applicationContext, EntryWiring.createMessageImageExport(applicationContext)) {
+                storagePermissionRequests.tryEmit(Unit)
+            }
         applyInboundLink(intent)
         applySharedText(intent)
         holdStartingWindowUntilStartupApplies()
@@ -70,18 +73,18 @@ class MainActivity : FragmentActivity() {
                     notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             }
+            StoragePermissionRequests(storagePermissionRequests)
             LaunchedEffect(appUnlockRequests) {
                 appUnlockRequests.receiveAsFlow().collect { promptForAppUnlock() }
             }
             val state by entryStateHolder.uiState.collectAsState()
-            HermesTheme {
-                MessageImageProvider(loadImage = messageImagePort::fetch, autoLoad = state.autoLoadImages) {
-                    EntryScreen(
-                        state = state,
-                        onEvent = entryStateHolder::onEvent,
-                    )
-                }
-            }
+            EntryRoot(
+                state = state,
+                onEvent = entryStateHolder::onEvent,
+                loadImage = messageImagePort::fetch,
+                autoLoadImages = state.autoLoadImages,
+                exportHost = messageImageExportHost,
+            )
         }
     }
 

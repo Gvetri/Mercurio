@@ -3,6 +3,7 @@ package org.mercurio.client.feature.entry.presentation
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -27,7 +28,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -91,7 +91,7 @@ internal fun MessageImageCard(
                 actionLabel = stringResource(R.string.chat_try_again_label),
                 onAction = { attempt++ },
             )
-        is MessageImageState.Loaded -> LoadedMessageImage(image = current.image, alt = alt)
+        is MessageImageState.Loaded -> LoadedMessageImage(destination = destination, alt = alt, state = current)
     }
 }
 
@@ -173,21 +173,41 @@ private fun MessageImageAlt(alt: String) {
 
 @Composable
 private fun LoadedMessageImage(
-    image: ImageBitmap,
+    destination: String,
     alt: String,
+    state: MessageImageState.Loaded,
 ) {
+    val open = LocalOpenMessageImage.current
     val shape = MaterialTheme.shapes.medium
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val aspectRatio = if (image.height == 0) 1f else image.width.toFloat() / image.height
+        val aspectRatio = if (state.image.height == 0) 1f else state.image.width.toFloat() / state.image.height
         val imageHeight = (maxWidth / aspectRatio).coerceIn(MIN_IMAGE_HEIGHT, MAX_IMAGE_HEIGHT)
+        val openModifier =
+            if (open == null) {
+                Modifier
+            } else {
+                Modifier.clickable { open(state.toOpenRequest(destination, alt)) }
+            }
         Image(
-            bitmap = image,
+            bitmap = state.image,
             contentDescription = alt.ifBlank { stringResource(R.string.chat_image_content_description) },
             contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxWidth().height(imageHeight).messageImageStyle(shape),
+            modifier = Modifier.fillMaxWidth().height(imageHeight).messageImageStyle(shape).then(openModifier),
         )
     }
 }
+
+private fun MessageImageState.Loaded.toOpenRequest(
+    destination: String,
+    alt: String,
+): OpenMessageImage =
+    OpenMessageImage(
+        destination = destination,
+        alt = alt,
+        image = image,
+        bytes = bytes,
+        mediaType = mediaType,
+    )
 
 private val IMAGE_BORDER_WIDTH = 1.dp
 

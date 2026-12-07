@@ -170,9 +170,33 @@ class HapticsTest {
                 "android.permission.INTERNET",
                 "android.permission.POST_NOTIFICATIONS",
                 "android.permission.REQUEST_INSTALL_PACKAGES",
+                "android.permission.WRITE_EXTERNAL_STORAGE",
             ),
             permissions,
         )
+    }
+
+    @Test
+    fun the_storage_permission_is_bounded_to_the_platforms_that_need_it() {
+        val manifest =
+            File(
+                requireNotNull(System.getProperty("fixture.repositoryRoot")) {
+                    "fixture.repositoryRoot must identify the repository root"
+                },
+                "app/src/main/AndroidManifest.xml",
+            )
+        val document = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(manifest)
+        val nodes = document.getElementsByTagName("uses-permission")
+        val storage =
+            (0 until nodes.length)
+                .map { index -> nodes.item(index) }
+                .single { node -> node.attributes.getNamedItem("android:name").nodeValue == STORAGE_PERMISSION }
+
+        assertEquals("28", storage.attributes.getNamedItem("android:maxSdkVersion").nodeValue)
+    }
+
+    private companion object {
+        const val STORAGE_PERMISSION = "android.permission.WRITE_EXTERNAL_STORAGE"
     }
 
     private class RecordingHapticFeedback : HapticFeedback {

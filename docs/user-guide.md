@@ -155,6 +155,10 @@ Android settings.
   the host can see the device's network address. The image stays in memory only: it is never written
   to disk, and a process restart fetches it again. Non-HTTPS destinations and private, loopback, and
   link-local addresses are refused.
+- An image is written to the device only when you ask for it. **Save image** inserts one copy under
+  `Pictures/Mercurio`, and **Share** hands a read-only content URI to the app you pick in the system
+  sharesheet. Nothing is saved automatically, and the shared copy is a read-only URI rather than a
+  file path.
 
 ## Local diagnostics
 
