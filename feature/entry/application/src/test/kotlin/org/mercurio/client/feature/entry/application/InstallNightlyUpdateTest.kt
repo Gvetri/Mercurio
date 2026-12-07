@@ -73,4 +73,6 @@ private class RecordingInstaller(
         installed += artifact
         return outcome
     }
+
+    override suspend fun recoverInterruptedInstall(): Boolean = false
 }

@@ -178,6 +178,12 @@ class GitHubNightlyApkDownload(
         File(directory, artifact.reference).delete()
     }
 
+    override fun clearStoredArtifacts() {
+        runCatching {
+            directory.listFiles()?.forEach(File::deleteRecursively)
+        }
+    }
+
     private suspend fun write(
         apk: NightlyApk,
         target: File,

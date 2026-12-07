@@ -54,4 +54,10 @@ interface NightlyApkDownload {
     ): NightlyTransfer
 
     fun discard(artifact: NightlyArtifact)
+
+    /**
+     * Removes every artifact in the private update directory, including a partial file a killed
+     * process left behind. This is a best-effort cleanup and does not throw.
+     */
+    fun clearStoredArtifacts()
 }

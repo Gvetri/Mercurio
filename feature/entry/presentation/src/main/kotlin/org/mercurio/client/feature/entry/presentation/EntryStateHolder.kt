@@ -65,6 +65,7 @@ class EntryStateHolder(
     internal val checkForNightlyUpdate = dependencies.checkForNightlyUpdate
     internal val downloadNightlyUpdate = dependencies.downloadNightlyUpdate
     internal val installNightlyUpdate = dependencies.installNightlyUpdate
+    internal val recoverNightlyUpdate = dependencies.recoverNightlyUpdate
     internal val requestInstallPermissionSettings = dependencies.requestInstallPermissionSettings
     internal val requestAppRestart = dependencies.requestAppRestart
     internal val sendTimeoutMillis = dependencies.sendTimeoutMillis
@@ -171,6 +172,9 @@ class EntryStateHolder(
             startupApplied.complete(Unit)
         } else {
             submitStateChange { applyStartupState() }
+        }
+        recoverNightlyUpdate?.let { recover ->
+            submitStateChange { runNightlyUpdateRecovery(recover) }
         }
         val marker = StateChangeConsumerMarker()
         val stateChangeContext = stateChangeDispatcher?.let { dispatcher -> marker + dispatcher } ?: marker

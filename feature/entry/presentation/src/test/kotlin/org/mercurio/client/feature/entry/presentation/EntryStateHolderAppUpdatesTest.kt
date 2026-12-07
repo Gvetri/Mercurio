@@ -19,6 +19,7 @@ import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.application.InstallNightlyUpdate
 import org.mercurio.client.feature.entry.application.NightlyUpdateFailure
 import org.mercurio.client.feature.entry.application.NightlyUpdateRefusal
+import org.mercurio.client.feature.entry.application.RecoverNightlyUpdate
 import org.mercurio.client.feature.entry.domain.InstallSource
 import org.mercurio.client.feature.entry.domain.InstalledBuild
 import org.mercurio.client.feature.entry.domain.InstalledBuildProvider
@@ -80,6 +81,47 @@ class EntryStateHolderAppUpdatesTest {
             try {
                 assertEquals(AppUpdateStatus.Idle, holder.uiState.value.appUpdates.status)
                 assertEquals(0, feed.listingCalls)
+            } finally {
+                holder.close()
+            }
+        }
+
+    @Test
+    fun a_new_holder_clears_stale_artifacts_and_stays_idle() =
+        runTest {
+            val download = CompletingApkDownload()
+            val installer = FakeNightlyInstaller()
+            val holder = updatesHolder(FakeUpdateFeed(), download = download, installer = installer)
+
+            try {
+                assertEquals(1, download.clearCalls)
+                assertEquals(1, installer.recoverCalls)
+                assertEquals(AppUpdateStatus.Idle, holder.uiState.value.appUpdates.status)
+            } finally {
+                holder.close()
+            }
+        }
+
+    @Test
+    fun a_restart_after_an_interrupted_install_offers_a_retry() =
+        runTest {
+            val feed =
+                FakeUpdateFeed(
+                    listing = NightlyListing.Listed(listOf(UPDATE_RELEASE)),
+                    metadata = NightlySigningMetadataResult.Available(offeredMetadata()),
+                )
+            val installer = FakeNightlyInstaller(interrupted = true)
+            val holder = updatesHolder(feed, installer = installer)
+
+            try {
+                assertEquals(
+                    AppUpdateStatus.InstallRefused(NightlyInstallRefusal.CANCELLED),
+                    holder.uiState.value.appUpdates.status,
+                )
+
+                holder.onEvent(EntryUiEvent.CheckForUpdatesClicked)
+
+                assertEquals(AppUpdateStatus.Offered(offeredOffer()), holder.uiState.value.appUpdates.status)
             } finally {
                 holder.close()
             }
@@ -444,7 +486,8 @@ class EntryStateHolderAppUpdatesTest {
     fun a_cancelled_download_returns_to_the_offer_and_stops_the_transfer() =
         runTest {
             val download = GatedApkDownload()
-            val holder = offeredHolder(download, StandardTestDispatcher(testScheduler)) { runCurrent() }
+            val installer = FakeNightlyInstaller()
+            val holder = offeredHolder(download, StandardTestDispatcher(testScheduler), installer) { runCurrent() }
 
             try {
                 holder.onEvent(EntryUiEvent.DownloadUpdateClicked)
@@ -455,7 +498,53 @@ class EntryStateHolderAppUpdatesTest {
                 advanceUntilIdle()
 
                 assertTrue(download.cancelled)
+                assertTrue(installer.installed.isEmpty())
                 assertEquals(AppUpdateStatus.Offered(offeredOffer()), holder.uiState.value.appUpdates.status)
+            } finally {
+                holder.close()
+            }
+        }
+
+    @Test
+    fun cancelling_during_the_install_stage_never_installs() =
+        runTest {
+            val download = CompletingApkDownload()
+            val installer = GatedInstaller()
+            val holder = offeredHolder(download, StandardTestDispatcher(testScheduler), installer) { runCurrent() }
+
+            try {
+                holder.onEvent(EntryUiEvent.DownloadUpdateClicked)
+                runCurrent()
+                assertTrue(installer.started)
+
+                holder.onEvent(EntryUiEvent.CancelUpdateDownloadClicked)
+                advanceUntilIdle()
+
+                assertTrue(installer.cancelled)
+                assertTrue(installer.installed.isEmpty())
+                assertEquals(AppUpdateStatus.Offered(offeredOffer()), holder.uiState.value.appUpdates.status)
+                assertEquals(listOf(ARTIFACT), download.discarded)
+            } finally {
+                holder.close()
+            }
+        }
+
+    @Test
+    fun a_failed_install_stage_keeps_no_artifact() =
+        runTest {
+            val download = CompletingApkDownload()
+            val installer = FakeNightlyInstaller(failure = IllegalStateException("installer unavailable"))
+            val holder = offeredHolder(download, Dispatchers.Unconfined, installer)
+
+            try {
+                holder.onEvent(EntryUiEvent.DownloadUpdateClicked)
+                advanceUntilIdle()
+
+                assertEquals(
+                    AppUpdateStatus.Failed(NightlyUpdateFailure.SERVICE_UNAVAILABLE),
+                    holder.uiState.value.appUpdates.status,
+                )
+                assertEquals(listOf(ARTIFACT), download.discarded)
             } finally {
                 holder.close()
             }
@@ -537,6 +626,10 @@ class EntryStateHolderAppUpdatesTest {
                             now = { UPDATE_CHECKED_AT },
                         ),
                     installNightlyUpdate = installer?.let { chosenInstaller -> InstallNightlyUpdate(chosenInstaller) },
+                    recoverNightlyUpdate =
+                        installer?.let { chosenInstaller ->
+                            RecoverNightlyUpdate(download = download, installer = chosenInstaller)
+                        },
                     requestInstallPermissionSettings = handlers.settingsRequests,
                     requestAppRestart = handlers.restarts,
                 ),
@@ -631,6 +724,8 @@ private class GatedUpdateFeed : NightlyUpdateFeed {
 
 private class CompletingApkDownload : NightlyApkDownload {
     val discarded: MutableList<NightlyArtifact> = mutableListOf()
+    var clearCalls: Int = 0
+        private set
 
     override suspend fun transfer(
         apk: NightlyApk,
@@ -643,12 +738,18 @@ private class CompletingApkDownload : NightlyApkDownload {
     override fun discard(artifact: NightlyArtifact) {
         discarded += artifact
     }
+
+    override fun clearStoredArtifacts() {
+        clearCalls += 1
+    }
 }
 
 private class GatedApkDownload : NightlyApkDownload {
     var started: Boolean = false
         private set
     var cancelled: Boolean = false
+        private set
+    var clearCalls: Int = 0
         private set
 
     override suspend fun transfer(
@@ -665,6 +766,10 @@ private class GatedApkDownload : NightlyApkDownload {
     }
 
     override fun discard(artifact: NightlyArtifact) = Unit
+
+    override fun clearStoredArtifacts() {
+        clearCalls += 1
+    }
 }
 
 private class FakeApkEvidenceSource : NightlyApkEvidenceSource {
@@ -690,15 +795,46 @@ private class FixedInstalledBuildProvider(
 private class FakeNightlyInstaller(
     var allowed: Boolean = true,
     private val outcome: NightlyInstallOutcome = NightlyInstallOutcome.Installed,
+    private val interrupted: Boolean = false,
+    private val failure: Throwable? = null,
 ) : NightlyInstaller {
     val installed: MutableList<NightlyArtifact> = mutableListOf()
+    var recoverCalls: Int = 0
+        private set
 
     override fun installAllowed(): Boolean = allowed
 
     override suspend fun install(artifact: NightlyArtifact): NightlyInstallOutcome {
+        failure?.let { error -> throw error }
         installed += artifact
         return outcome
     }
+
+    override suspend fun recoverInterruptedInstall(): Boolean {
+        recoverCalls += 1
+        return interrupted
+    }
+}
+
+private class GatedInstaller : NightlyInstaller {
+    var started: Boolean = false
+        private set
+    var cancelled: Boolean = false
+        private set
+    val installed: MutableList<NightlyArtifact> = mutableListOf()
+
+    override fun installAllowed(): Boolean = true
+
+    override suspend fun install(artifact: NightlyArtifact): NightlyInstallOutcome {
+        started = true
+        try {
+            awaitCancellation()
+        } finally {
+            cancelled = true
+        }
+    }
+
+    override suspend fun recoverInterruptedInstall(): Boolean = false
 }
 
 private class LifecycleHandlers(
