@@ -17,13 +17,16 @@ import org.mercurio.client.feature.entry.application.VerifyGatewayConnection
 import org.mercurio.client.feature.entry.data.DefaultGatewayClient
 import org.mercurio.client.feature.entry.data.DefaultGatewayConnectionRepository
 import org.mercurio.client.feature.entry.data.EndpointScopedRunRecoveryRegistry
+import org.mercurio.client.feature.entry.data.HttpLinkPreviewPort
 import org.mercurio.client.feature.entry.data.HttpMessageImagePort
 import org.mercurio.client.feature.entry.data.RollingLocalDiagnosticsBuffer
+import org.mercurio.client.feature.entry.data.defaultLinkPreviewHttpTransport
 import org.mercurio.client.feature.entry.data.defaultMessageImageHttpTransport
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsent
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsentStore
 import org.mercurio.client.feature.entry.domain.GatewayConnectionRepository
 import org.mercurio.client.feature.entry.domain.InstalledBuildProvider
+import org.mercurio.client.feature.entry.domain.LinkPreviewPort
 import org.mercurio.client.feature.entry.domain.MessageImagePort
 import org.mercurio.client.feature.entry.presentation.EntryStateHolder
 import org.mercurio.client.feature.entry.presentation.EntryStateHolderDependencies
@@ -34,6 +37,8 @@ import kotlin.coroutines.ContinuationInterceptor
 
 object EntryWiring {
     fun createMessageImagePort(): MessageImagePort = HttpMessageImagePort(defaultMessageImageHttpTransport())
+
+    fun createLinkPreviewPort(): LinkPreviewPort = HttpLinkPreviewPort(defaultLinkPreviewHttpTransport())
 
     @Suppress("LongMethod")
     fun createEntryStateHolder(

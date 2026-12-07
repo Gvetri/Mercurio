@@ -23,11 +23,13 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import org.mercurio.client.feature.entry.domain.LinkPreviewPort
 import org.mercurio.client.feature.entry.domain.MessageImagePort
 import org.mercurio.client.feature.entry.presentation.EntryScreen
 import org.mercurio.client.feature.entry.presentation.EntryStateHolder
 import org.mercurio.client.feature.entry.presentation.EntryUiEvent
 import org.mercurio.client.feature.entry.presentation.HermesTheme
+import org.mercurio.client.feature.entry.presentation.LinkPreviewProvider
 import org.mercurio.client.feature.entry.presentation.MessageImageProvider
 import org.mercurio.client.feature.entry.wiring.EntryHostActions
 import org.mercurio.client.feature.entry.wiring.EntryWiring
@@ -41,6 +43,7 @@ class MainActivity : FragmentActivity() {
     private val isStartupApplied = AtomicBoolean(false)
     private lateinit var entryStateHolder: EntryStateHolder
     private lateinit var messageImagePort: MessageImagePort
+    private lateinit var linkPreviewPort: LinkPreviewPort
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -57,6 +60,7 @@ class MainActivity : FragmentActivity() {
                     ),
             )
         messageImagePort = EntryWiring.createMessageImagePort()
+        linkPreviewPort = EntryWiring.createLinkPreviewPort()
         applyInboundLink(intent)
         applySharedText(intent)
         holdStartingWindowUntilStartupApplies()
@@ -76,10 +80,12 @@ class MainActivity : FragmentActivity() {
             val state by entryStateHolder.uiState.collectAsState()
             HermesTheme {
                 MessageImageProvider(loadImage = messageImagePort::fetch, autoLoad = state.autoLoadImages) {
-                    EntryScreen(
-                        state = state,
-                        onEvent = entryStateHolder::onEvent,
-                    )
+                    LinkPreviewProvider(loadPreview = linkPreviewPort::fetch) {
+                        EntryScreen(
+                            state = state,
+                            onEvent = entryStateHolder::onEvent,
+                        )
+                    }
                 }
             }
         }

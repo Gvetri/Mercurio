@@ -155,6 +155,11 @@ Android settings.
   the host can see the device's network address. The image stays in memory only: it is never written
   to disk, and a process restart fetches it again. Non-HTTPS destinations and private, loopback, and
   link-local addresses are refused.
+- A Message can carry an HTTPS link. To draw its preview card, the client fetches the page's own
+  metadata (title, description, and thumbnail address) directly from that host, so the host can see
+  the device's network address. The metadata stays in memory only, each link is fetched once and the
+  result is held until the process ends, and a refused or failed fetch leaves the plain link with no
+  card. The same HTTPS, address, size, and timeout rules apply as for images.
 
 ## Local diagnostics
 
