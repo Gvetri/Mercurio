@@ -6,6 +6,7 @@ import org.mercurio.client.feature.entry.application.DownloadNightlyUpdate
 import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.application.ErrorReporting
 import org.mercurio.client.feature.entry.application.InstallNightlyUpdate
+import org.mercurio.client.feature.entry.application.RecoverNightlyUpdate
 import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsent
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsentStore
@@ -50,6 +51,7 @@ data class EntryStateHolderDependencies(
     val checkForNightlyUpdate: CheckForNightlyUpdate? = null,
     val downloadNightlyUpdate: DownloadNightlyUpdate? = null,
     val installNightlyUpdate: InstallNightlyUpdate? = null,
+    val recoverNightlyUpdate: RecoverNightlyUpdate? = null,
     val requestInstallPermissionSettings: (() -> Unit)? = null,
     val requestAppRestart: (() -> Unit)? = null,
     val sendTimeoutMillis: Long = DEFAULT_SEND_TIMEOUT_MILLIS,

@@ -8,9 +8,12 @@ import org.mercurio.client.feature.entry.application.DownloadNightlyUpdate
 import org.mercurio.client.feature.entry.application.NightlyDownloadOutcome
 import org.mercurio.client.feature.entry.application.NightlyUpdateCheck
 import org.mercurio.client.feature.entry.application.NightlyUpdateFailure
+import org.mercurio.client.feature.entry.application.NightlyUpdateRecovery
+import org.mercurio.client.feature.entry.application.RecoverNightlyUpdate
 import org.mercurio.client.feature.entry.domain.InstallSource
 import org.mercurio.client.feature.entry.domain.NightlyDownloadProgress
 import org.mercurio.client.feature.entry.domain.NightlyInstallOutcome
+import org.mercurio.client.feature.entry.domain.NightlyInstallRefusal
 import org.mercurio.client.feature.entry.domain.NightlyUpdateOffer
 
 @Suppress("SwallowedException", "TooGenericExceptionCaught")
@@ -96,6 +99,7 @@ internal suspend fun EntryStateHolder.continueInstall(
     val install = installNightlyUpdate
     val artifact = updateInstallArtifact
     if (install == null || artifact == null) return
+    currentCoroutineContext().ensureActive()
     val outcome =
         try {
             install.execute(artifact)
@@ -108,7 +112,10 @@ internal suspend fun EntryStateHolder.continueInstall(
     if (updateDownloadGeneration != generation) return
     val stillCurrent = { updateDownloadGeneration == generation }
     when (outcome) {
-        null -> setUpdateStatus(AppUpdateStatus.Failed(NightlyUpdateFailure.SERVICE_UNAVAILABLE), stillCurrent)
+        null -> {
+            discardInstallArtifact()
+            setUpdateStatus(AppUpdateStatus.Failed(NightlyUpdateFailure.SERVICE_UNAVAILABLE), stillCurrent)
+        }
         NightlyInstallOutcome.PermissionRequired ->
             setUpdateStatus(AppUpdateStatus.PermissionRequired(offer.versionName, offer.versionCode), stillCurrent)
         NightlyInstallOutcome.Installed -> {
@@ -134,6 +141,21 @@ internal fun EntryStateHolder.cancelUpdateDownload() {
     val offer = updateDownloadOffer ?: return
     stopDownload()
     setUpdateStatus(AppUpdateStatus.Offered(offer))
+}
+
+@Suppress("SwallowedException", "TooGenericExceptionCaught")
+internal suspend fun EntryStateHolder.runNightlyUpdateRecovery(recover: RecoverNightlyUpdate) {
+    val recovery =
+        try {
+            recover.execute()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            NightlyUpdateRecovery.CLEAN
+        }
+    if (recovery == NightlyUpdateRecovery.INTERRUPTED_INSTALL) {
+        setUpdateStatus(AppUpdateStatus.InstallRefused(NightlyInstallRefusal.CANCELLED))
+    }
 }
 
 internal fun EntryStateHolder.setUpdateStatus(

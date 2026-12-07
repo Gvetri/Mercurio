@@ -14,6 +14,12 @@ interface NightlyInstaller {
      * terminal result, launching the system installer when the platform asks for the user's action.
      */
     suspend fun install(artifact: NightlyArtifact): NightlyInstallOutcome
+
+    /**
+     * Abandons every install session that a previous process left unfinished, and reports whether
+     * one existed. A clean start reports false.
+     */
+    suspend fun recoverInterruptedInstall(): Boolean
 }
 
 /** How one install attempt ended. */

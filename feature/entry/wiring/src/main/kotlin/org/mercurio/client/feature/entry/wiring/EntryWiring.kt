@@ -117,6 +117,7 @@ object EntryWiring {
                     checkForNightlyUpdate = buildCheckForNightlyUpdate(overrides, installedBuildProvider),
                     downloadNightlyUpdate = buildDownloadNightlyUpdate(context, overrides),
                     installNightlyUpdate = buildInstallNightlyUpdate(context, overrides),
+                    recoverNightlyUpdate = buildRecoverNightlyUpdate(context, overrides),
                     requestInstallPermissionSettings = hostActions.requestInstallPermissionSettings,
                     requestAppRestart = hostActions.requestAppRestart,
                     stateChangeDispatcher = stateChangeDispatcher(overrides.coroutineScope),

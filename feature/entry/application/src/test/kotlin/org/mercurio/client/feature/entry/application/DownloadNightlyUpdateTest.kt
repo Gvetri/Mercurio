@@ -253,6 +253,8 @@ private class FakeNightlyApkDownload(
     private val outcome: NightlyTransfer,
 ) : NightlyApkDownload {
     val discarded: MutableList<NightlyArtifact> = mutableListOf()
+    var clearCalls: Int = 0
+        private set
 
     override suspend fun transfer(
         apk: NightlyApk,
@@ -265,6 +267,10 @@ private class FakeNightlyApkDownload(
 
     override fun discard(artifact: NightlyArtifact) {
         discarded += artifact
+    }
+
+    override fun clearStoredArtifacts() {
+        clearCalls += 1
     }
 }
 

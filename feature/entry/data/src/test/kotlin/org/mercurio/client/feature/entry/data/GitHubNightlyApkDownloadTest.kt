@@ -210,6 +210,26 @@ class GitHubNightlyApkDownloadTest {
             assertFalse(File(folder.root, "nightly-update.apk").exists())
         }
 
+    @Test
+    fun clears_every_file_a_previous_process_left_in_the_update_directory() {
+        val directory = File(folder.root, "nightly-update").apply { mkdirs() }
+        File(directory, "nightly-update.apk").writeBytes(PAYLOAD)
+        File(directory, "partial-download.tmp").writeBytes(PAYLOAD.copyOf(3))
+
+        download(FakeAssetTransport { _, _ -> GitHubAssetStream(statusCode = 500) }).clearStoredArtifacts()
+
+        assertTrue(directory.listFiles().isNullOrEmpty())
+    }
+
+    @Test
+    fun clearing_a_missing_update_directory_does_nothing() {
+        val directory = File(folder.root, "nightly-update")
+
+        download(FakeAssetTransport { _, _ -> GitHubAssetStream(statusCode = 500) }).clearStoredArtifacts()
+
+        assertFalse(directory.exists())
+    }
+
     private fun download(transport: GitHubAssetHttpTransport): GitHubNightlyApkDownload =
         GitHubNightlyApkDownload(directory = File(folder.root, "nightly-update"), transport = transport)
 

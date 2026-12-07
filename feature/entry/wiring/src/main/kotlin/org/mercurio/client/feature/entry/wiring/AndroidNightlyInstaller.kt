@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.os.Build
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import org.mercurio.client.feature.entry.domain.NightlyArtifact
 import org.mercurio.client.feature.entry.domain.NightlyInstallOutcome
 import org.mercurio.client.feature.entry.domain.NightlyInstallRefusal
@@ -27,8 +29,21 @@ class AndroidNightlyInstaller(
     override fun installAllowed(): Boolean =
         Build.VERSION.SDK_INT < Build.VERSION_CODES.O || context.packageManager.canRequestPackageInstalls()
 
+    override suspend fun recoverInterruptedInstall(): Boolean {
+        val installer = context.packageManager.packageInstaller
+        val sessions = runCatching { installer.mySessions }.getOrDefault(emptyList())
+        var abandoned = false
+        sessions.forEach { session ->
+            if (runCatching { installer.abandonSession(session.sessionId) }.isSuccess) {
+                abandoned = true
+            }
+        }
+        return abandoned
+    }
+
     @Suppress("SwallowedException", "TooGenericExceptionCaught")
     override suspend fun install(artifact: NightlyArtifact): NightlyInstallOutcome {
+        currentCoroutineContext().ensureActive()
         val file = resolve(artifact)
         val installer = context.packageManager.packageInstaller
         val sessionId =
@@ -82,7 +97,7 @@ class AndroidNightlyInstaller(
         }
     }
 
-    private fun streamAndCommit(
+    private suspend fun streamAndCommit(
         installer: PackageInstaller,
         sessionId: Int,
         file: File,
@@ -93,6 +108,7 @@ class AndroidNightlyInstaller(
                 file.inputStream().use { input -> input.copyTo(output) }
                 session.fsync(output)
             }
+            currentCoroutineContext().ensureActive()
             session.commit(statusIntent().intentSender)
         }
     }
