@@ -82,6 +82,17 @@ class ChatImageLightboxTest {
     }
 
     @Test
+    fun closing_while_the_image_still_loads_closes_once() {
+        var closed = 0
+        show(state = MessageImageState.Loading, onClose = { closed++ })
+
+        composeTestRule.onNodeWithContentDescription("Close image").performClick()
+
+        assertEquals(1, closed)
+        composeTestRule.onNodeWithText("Loading image…").assertIsDisplayed()
+    }
+
+    @Test
     fun an_inherited_failed_state_offers_retry_inside_the_viewer() {
         show(state = MessageImageState.Failed(MessageImageFailure.LOAD))
 
