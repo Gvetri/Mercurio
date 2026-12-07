@@ -10,11 +10,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.flow.Flow
+import org.mercurio.client.feature.entry.domain.LinkPreviewFetch
 import org.mercurio.client.feature.entry.domain.MessageImageFetch
 import org.mercurio.client.feature.entry.presentation.EntryScreen
 import org.mercurio.client.feature.entry.presentation.EntryUiEvent
 import org.mercurio.client.feature.entry.presentation.EntryUiState
 import org.mercurio.client.feature.entry.presentation.HermesTheme
+import org.mercurio.client.feature.entry.presentation.LinkPreviewProvider
 import org.mercurio.client.feature.entry.presentation.MessageImageExport
 import org.mercurio.client.feature.entry.presentation.MessageImageExportProvider
 import org.mercurio.client.feature.entry.presentation.MessageImageProvider
@@ -62,23 +64,31 @@ internal fun StoragePermissionRequests(requests: Flow<Unit>) {
     }
 }
 
+/** The two Gateway-backed sources the entry tree reads, kept together so the tree takes one parameter. */
+internal class EntrySources(
+    val loadImage: suspend (String) -> MessageImageFetch,
+    val loadPreview: suspend (String) -> LinkPreviewFetch,
+)
+
 /** The app's screen tree: the image loader, the preview loader, the export seam, then the screen. */
 @Composable
 internal fun EntryRoot(
     state: EntryUiState,
     onEvent: (EntryUiEvent) -> Unit,
-    loadImage: suspend (String) -> MessageImageFetch,
+    sources: EntrySources,
     autoLoadImages: Boolean,
     exportHost: MessageImageExportHost,
 ) {
     HermesTheme {
-        MessageImageProvider(loadImage = loadImage, autoLoad = autoLoadImages) {
-            MessageImageExportProvider(
-                save = exportHost::save,
-                share = exportHost::share,
-                openSettings = exportHost::openSettings,
-            ) {
-                EntryScreen(state = state, onEvent = onEvent)
+        MessageImageProvider(loadImage = sources.loadImage, autoLoad = autoLoadImages) {
+            LinkPreviewProvider(loadPreview = sources.loadPreview) {
+                MessageImageExportProvider(
+                    save = exportHost::save,
+                    share = exportHost::share,
+                    openSettings = exportHost::openSettings,
+                ) {
+                    EntryScreen(state = state, onEvent = onEvent)
+                }
             }
         }
     }

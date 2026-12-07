@@ -23,6 +23,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import org.mercurio.client.feature.entry.domain.LinkPreviewPort
 import org.mercurio.client.feature.entry.domain.MessageImagePort
 import org.mercurio.client.feature.entry.presentation.EntryStateHolder
 import org.mercurio.client.feature.entry.presentation.EntryUiEvent
@@ -40,6 +41,8 @@ class MainActivity : FragmentActivity() {
     private lateinit var entryStateHolder: EntryStateHolder
     private lateinit var messageImagePort: MessageImagePort
     private lateinit var messageImageExportHost: MessageImageExportHost
+
+    private lateinit var linkPreviewPort: LinkPreviewPort
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,6 +63,7 @@ class MainActivity : FragmentActivity() {
             MessageImageExportHost(applicationContext, EntryWiring.createMessageImageExport(applicationContext)) {
                 storagePermissionRequests.tryEmit(Unit)
             }
+        linkPreviewPort = EntryWiring.createLinkPreviewPort()
         applyInboundLink(intent)
         applySharedText(intent)
         holdStartingWindowUntilStartupApplies()
@@ -81,7 +85,7 @@ class MainActivity : FragmentActivity() {
             EntryRoot(
                 state = state,
                 onEvent = entryStateHolder::onEvent,
-                loadImage = messageImagePort::fetch,
+                sources = EntrySources(loadImage = messageImagePort::fetch, loadPreview = linkPreviewPort::fetch),
                 autoLoadImages = state.autoLoadImages,
                 exportHost = messageImageExportHost,
             )

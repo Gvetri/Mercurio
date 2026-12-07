@@ -159,6 +159,11 @@ Android settings.
   `Pictures/Mercurio`, and **Share** hands a read-only content URI to the app you pick in the system
   sharesheet. Nothing is saved automatically, and the shared copy is a read-only URI rather than a
   file path.
+- A Message can carry an HTTPS link. To draw its preview card, the client fetches the page's own
+  metadata (title, description, and thumbnail address) directly from that host, so the host can see
+  the device's network address. The metadata stays in memory only, each link is fetched once and the
+  result is held until the process ends, and a refused or failed fetch leaves the plain link with no
+  card. The same HTTPS, address, size, and timeout rules apply as for images.
 
 ## Local diagnostics
 

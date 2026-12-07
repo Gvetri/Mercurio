@@ -344,6 +344,7 @@
     <string name="chat_image_save_settings">[ open settings ]</string>
     <string name="chat_image_save_failed">The image could not be saved.</string>
     <string name="chat_image_share_failed">The image could not be shared.</string>
+    <string name="chat_link_preview_loading">Fetching preview…</string>
     <string name="run_id_label">Run ID: %1$s</string>
     <string name="run_id_show">Show run ID</string>
     <string name="run_id_hide">Hide run ID</string>

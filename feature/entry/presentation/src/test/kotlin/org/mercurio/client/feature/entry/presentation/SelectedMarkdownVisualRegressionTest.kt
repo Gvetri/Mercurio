@@ -13,6 +13,9 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mercurio.client.feature.entry.domain.LinkPreviewFetch
+import org.mercurio.client.feature.entry.domain.LinkPreviewMetadata
+import org.mercurio.client.feature.entry.domain.LinkPreviewPort
 import org.mercurio.client.feature.entry.domain.MessageImageFetch
 import org.mercurio.client.feature.entry.domain.MessageImagePort
 import org.mercurio.client.feature.entry.domain.MessageImageRefusal
@@ -104,6 +107,61 @@ class SelectedMarkdownVisualRegressionTest {
         captureImage(darkTheme = true, port = MarkdownImageLoadedPort())
     }
 
+    @Test
+    fun markdown_link_preview_pending_light() {
+        captureLinkPreview(darkTheme = false, port = LinkPreviewPendingPort())
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night")
+    fun markdown_link_preview_pending_dark() {
+        captureLinkPreview(darkTheme = true, port = LinkPreviewPendingPort())
+    }
+
+    @Test
+    fun markdown_link_preview_loaded_light() {
+        captureLinkPreview(darkTheme = false, port = LinkPreviewLoadedPort())
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night")
+    fun markdown_link_preview_loaded_dark() {
+        captureLinkPreview(darkTheme = true, port = LinkPreviewLoadedPort())
+    }
+
+    @Test
+    fun markdown_link_preview_detail_light() {
+        captureLinkPreview(darkTheme = false, port = LinkPreviewDetailPort())
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night")
+    fun markdown_link_preview_detail_dark() {
+        captureLinkPreview(darkTheme = true, port = LinkPreviewDetailPort())
+    }
+
+    @Test
+    fun markdown_link_preview_domain_only_light() {
+        captureLinkPreview(darkTheme = false, port = LinkPreviewAbsentPort())
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night")
+    fun markdown_link_preview_domain_only_dark() {
+        captureLinkPreview(darkTheme = true, port = LinkPreviewAbsentPort())
+    }
+
+    @Test
+    fun markdown_link_preview_in_a_user_bubble_light() {
+        captureLinkPreview(darkTheme = false, port = LinkPreviewDetailPort(), role = "user")
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-night")
+    fun markdown_link_preview_in_a_user_bubble_dark() {
+        captureLinkPreview(darkTheme = true, port = LinkPreviewDetailPort(), role = "user")
+    }
+
     private fun assertRefusedMathFellBack() {
         composeTestRule.onNodeWithTag(MARKDOWN_MATH_LITERAL_TAG).assertIsDisplayed()
         composeTestRule.onNodeWithTag(MARKDOWN_MATH_TAG).assertIsDisplayed()
@@ -139,7 +197,35 @@ class SelectedMarkdownVisualRegressionTest {
         composeTestRule.onRoot().captureRoboImage()
     }
 
-    private fun markdownState(content: String): EntryUiState {
+    private fun captureLinkPreview(
+        darkTheme: Boolean,
+        port: LinkPreviewPort,
+        role: String = "assistant",
+    ) {
+        val imageServices =
+            MessageImageServices(
+                loadImage = MarkdownImageLoadedPort()::fetch,
+                decoder = MarkdownImageDecoder(),
+                autoLoad = true,
+            )
+        composeTestRule.setContent {
+            HermesTheme(darkTheme = darkTheme) {
+                CompositionLocalProvider(
+                    LocalMessageImageServices provides imageServices,
+                    LocalLinkPreviewServices provides LinkPreviewServices(port::fetch),
+                ) {
+                    EntryScreen(state = markdownState(LINK_MESSAGE, role), onEvent = {})
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onRoot().captureRoboImage()
+    }
+
+    private fun markdownState(
+        content: String,
+        role: String = "assistant",
+    ): EntryUiState {
         val session = session("markdown-session", "Markdown Session", preview = "Synthetic preview")
         return entryState(
             SessionListUiState(
@@ -156,7 +242,7 @@ class SelectedMarkdownVisualRegressionTest {
                                 ),
                                 SessionMessageUiState(
                                     id = "message-2",
-                                    role = "assistant",
+                                    role = role,
                                     content = content,
                                 ),
                             ),
@@ -190,6 +276,8 @@ class SelectedMarkdownVisualRegressionTest {
             """.trimIndent()
 
         const val IMAGE_MESSAGE = "![Latency by minute for run 4b2a.](https://example.com/chart.png)"
+
+        const val LINK_MESSAGE = "Read [the release notes](https://example.com/notes) before the upgrade."
 
         val LONG_MESSAGE =
             """
@@ -227,6 +315,39 @@ class SelectedMarkdownVisualRegressionTest {
 private class MarkdownImageSuspendingPort : MessageImagePort {
     override suspend fun fetch(destination: String): MessageImageFetch = kotlinx.coroutines.awaitCancellation()
 }
+
+private class LinkPreviewPendingPort : LinkPreviewPort {
+    override suspend fun fetch(destination: String): LinkPreviewFetch = kotlinx.coroutines.awaitCancellation()
+}
+
+private class LinkPreviewLoadedPort : LinkPreviewPort {
+    override suspend fun fetch(destination: String): LinkPreviewFetch = fetchedLinkPreview()
+}
+
+private class LinkPreviewDetailPort : LinkPreviewPort {
+    override suspend fun fetch(destination: String): LinkPreviewFetch =
+        fetchedLinkPreview(
+            description = "What changed in 9.9.0",
+            thumbnail = "https://example.com/cover.png",
+        )
+}
+
+private class LinkPreviewAbsentPort : LinkPreviewPort {
+    override suspend fun fetch(destination: String): LinkPreviewFetch =
+        LinkPreviewFetch.Fetched(LinkPreviewMetadata(title = null, description = null, thumbnail = null))
+}
+
+private fun fetchedLinkPreview(
+    description: String? = null,
+    thumbnail: String? = null,
+): LinkPreviewFetch =
+    LinkPreviewFetch.Fetched(
+        LinkPreviewMetadata(
+            title = "Release notes for 9.9.0",
+            description = description,
+            thumbnail = thumbnail,
+        ),
+    )
 
 private class MarkdownImageRefusedPort : MessageImagePort {
     override suspend fun fetch(destination: String): MessageImageFetch =
