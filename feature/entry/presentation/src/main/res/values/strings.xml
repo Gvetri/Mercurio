@@ -334,6 +334,7 @@
     <string name="chat_image_load_failed">Image could not be loaded.</string>
     <string name="chat_image_decode_failed">Image could not be decoded.</string>
     <string name="chat_image_content_description">Image</string>
+    <string name="chat_link_preview_loading">Fetching preview…</string>
     <string name="run_id_label">Run ID: %1$s</string>
     <string name="run_id_show">Show run ID</string>
     <string name="run_id_hide">Hide run ID</string>

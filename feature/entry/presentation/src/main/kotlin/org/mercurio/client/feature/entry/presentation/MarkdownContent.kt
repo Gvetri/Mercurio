@@ -45,8 +45,9 @@ import androidx.compose.ui.unit.dp
  * executable content can run, and no WebView is involved.
  *
  * Link destinations are carried as annotations built from [allowedExternalLinkDestination];
- * a blocked destination is rendered as its inert label and cannot be selected. [onTableExpand]
- * carries a table wider than its row to the host's full-screen viewer.
+ * a blocked destination is rendered as its inert label and cannot be selected. A paragraph's HTTPS
+ * links also draw their preview card beneath it, in link order. [onTableExpand] carries a table
+ * wider than its row to the host's full-screen viewer.
  */
 @Composable
 internal fun MarkdownContent(
@@ -76,7 +77,10 @@ private fun MarkdownBlockContent(
     onTableExpand: (MarkdownBlock.Table) -> Unit,
 ) {
     when (block) {
-        is MarkdownBlock.Paragraph -> MarkdownSpans(spans = block.spans, actions = actions)
+        is MarkdownBlock.Paragraph -> {
+            MarkdownSpans(spans = block.spans, actions = actions)
+            LinkPreviewCards(spans = block.spans, onOpenLink = actions.openLink)
+        }
         is MarkdownBlock.Heading -> MarkdownHeading(heading = block, actions = actions)
         is MarkdownBlock.Blockquote -> MarkdownBlockquote(spans = block.spans, actions = actions)
         is MarkdownBlock.HorizontalRule -> MarkdownHorizontalRule()
