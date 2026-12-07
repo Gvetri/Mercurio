@@ -38,11 +38,11 @@ class AndroidMessageImageExport(
     @Suppress("SwallowedException")
     suspend fun save(export: MessageImageExport): MessageImageSaveResult =
         withContext(dispatcher) {
-            if (!canWriteMediaStore()) return@withContext MessageImageSaveResult.PermissionDenied
+            if (!canSave()) return@withContext MessageImageSaveResult.PermissionDenied
             try {
                 insertImage(export, saveContentValues(export, Build.VERSION.SDK_INT))
             } catch (error: IOException) {
-                MessageImageSaveResult.PermissionDenied
+                MessageImageSaveResult.Failed
             } catch (error: SecurityException) {
                 MessageImageSaveResult.PermissionDenied
             }
@@ -88,7 +88,8 @@ class AndroidMessageImageExport(
 
     private fun publishValues(): ContentValues = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
 
-    private fun canWriteMediaStore(): Boolean =
+    /** Whether a save can write without the runtime storage grant. */
+    fun canSave(): Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
             PackageManager.PERMISSION_GRANTED
@@ -134,8 +135,8 @@ internal fun saveContentValues(
     ContentValues().apply {
         put(MediaStore.Images.Media.DISPLAY_NAME, export.fileName)
         put(MediaStore.Images.Media.MIME_TYPE, export.mediaType.substringBefore(';').trim())
-        put(MediaStore.Images.Media.IS_PENDING, 1)
         if (sdkInt >= Build.VERSION_CODES.Q) {
             put(MediaStore.Images.Media.RELATIVE_PATH, AndroidMessageImageExport.SAVED_LOCATION)
+            put(MediaStore.Images.Media.IS_PENDING, 1)
         }
     }

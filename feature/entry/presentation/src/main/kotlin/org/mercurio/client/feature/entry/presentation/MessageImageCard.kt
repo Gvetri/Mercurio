@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -75,23 +76,29 @@ internal fun MessageImageCard(
         )
         return
     }
-    val state by
+    val stateHolder =
         produceState<MessageImageState>(MessageImageState.Loading, destination, attempt, services) {
             value = MessageImageState.Loading
             value = services.load(destination)
         }
-    when (val current = state) {
-        MessageImageState.Loading ->
-            MessageImageStage(alt = alt, note = stringResource(R.string.chat_image_loading), isError = false)
-        is MessageImageState.Failed ->
-            MessageImageStage(
-                alt = alt,
-                note = stringResource(current.failure.messageRes),
-                isError = true,
-                actionLabel = stringResource(R.string.chat_try_again_label),
-                onAction = { attempt++ },
-            )
-        is MessageImageState.Loaded -> LoadedMessageImage(destination = destination, alt = alt, state = current)
+    val state by stateHolder
+    val open = LocalOpenMessageImage.current
+    val request = remember(destination, alt) { OpenMessageImage(destination, alt, stateHolder, retry = { attempt++ }) }
+    val openModifier = if (open == null) Modifier else Modifier.clickable { open(request) }
+    Box(modifier = Modifier.fillMaxWidth().then(openModifier)) {
+        when (val current = state) {
+            MessageImageState.Loading ->
+                MessageImageStage(alt = alt, note = stringResource(R.string.chat_image_loading), isError = false)
+            is MessageImageState.Failed ->
+                MessageImageStage(
+                    alt = alt,
+                    note = stringResource(current.failure.messageRes),
+                    isError = true,
+                    actionLabel = stringResource(R.string.chat_try_again_label),
+                    onAction = { attempt++ },
+                )
+            is MessageImageState.Loaded -> LoadedMessageImage(alt = alt, state = current)
+        }
     }
 }
 
@@ -173,41 +180,21 @@ private fun MessageImageAlt(alt: String) {
 
 @Composable
 private fun LoadedMessageImage(
-    destination: String,
     alt: String,
     state: MessageImageState.Loaded,
 ) {
-    val open = LocalOpenMessageImage.current
     val shape = MaterialTheme.shapes.medium
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val aspectRatio = if (state.image.height == 0) 1f else state.image.width.toFloat() / state.image.height
         val imageHeight = (maxWidth / aspectRatio).coerceIn(MIN_IMAGE_HEIGHT, MAX_IMAGE_HEIGHT)
-        val openModifier =
-            if (open == null) {
-                Modifier
-            } else {
-                Modifier.clickable { open(state.toOpenRequest(destination, alt)) }
-            }
         Image(
             bitmap = state.image,
             contentDescription = alt.ifBlank { stringResource(R.string.chat_image_content_description) },
             contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxWidth().height(imageHeight).messageImageStyle(shape).then(openModifier),
+            modifier = Modifier.fillMaxWidth().height(imageHeight).messageImageStyle(shape),
         )
     }
 }
-
-private fun MessageImageState.Loaded.toOpenRequest(
-    destination: String,
-    alt: String,
-): OpenMessageImage =
-    OpenMessageImage(
-        destination = destination,
-        alt = alt,
-        image = image,
-        bytes = bytes,
-        mediaType = mediaType,
-    )
 
 private val IMAGE_BORDER_WIDTH = 1.dp
 

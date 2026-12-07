@@ -3,15 +3,12 @@ package org.mercurio.client
 import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.Flow
 import org.mercurio.client.feature.entry.domain.MessageImageFetch
 import org.mercurio.client.feature.entry.presentation.EntryScreen
@@ -37,7 +34,7 @@ internal class MessageImageExportHost(
     private val requestStoragePermission: () -> Unit,
 ) {
     suspend fun save(image: MessageImageExport): MessageImageSaveResult {
-        if (!canWriteMediaStore()) {
+        if (!export.canSave()) {
             requestStoragePermission()
             return MessageImageSaveResult.PermissionDenied
         }
@@ -54,11 +51,6 @@ internal class MessageImageExportHost(
             ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
         )
     }
-
-    private fun canWriteMediaStore(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) ==
-            PackageManager.PERMISSION_GRANTED
 }
 
 /** Launches the platform's storage permission dialog when the host asks for that grant. */

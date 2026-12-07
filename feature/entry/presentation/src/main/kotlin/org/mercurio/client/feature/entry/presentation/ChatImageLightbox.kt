@@ -2,7 +2,6 @@ package org.mercurio.client.feature.entry.presentation
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,22 +9,25 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -38,12 +40,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -73,96 +75,172 @@ internal class MessageImageExporter(
 
 internal val LocalMessageImageExporter = staticCompositionLocalOf<MessageImageExporter?> { null }
 
-/** One image the lightbox shows: the card's loaded state, carried whole so nothing refetches. */
+/**
+ * One image the lightbox shows. [state] is the card's own state, so the viewer inherits loading,
+ * failed and loaded without starting a second fetch, and [retry] re-issues that card's load.
+ */
 internal class OpenMessageImage(
     val destination: String,
     val alt: String,
-    val image: ImageBitmap,
-    val bytes: ByteArray,
-    val mediaType: String,
+    val state: State<MessageImageState>,
+    val retry: () -> Unit,
 )
 
 internal val LocalOpenMessageImage = staticCompositionLocalOf<((OpenMessageImage) -> Unit)?> { null }
 
 /**
- * The full-screen viewer: the image fitted to the viewport, pinch-zoom and pan bounded inside its
- * own drawn size, a visible close control, the actions menu behind the top bar's overflow control,
- * the transient zoom readout, and the save banner. Back and the close control return to the
- * conversation at the same position.
+ * The full-screen viewer: the source image's own state, the fitted image with pinch-zoom and a pan
+ * bounded inside its drawn size, a visible close control, the actions menu behind the top bar's
+ * overflow control, the transient zoom readout, and the save banner. Back and the close control
+ * return to the conversation at the same position.
  */
 @Composable
 internal fun ChatImageLightbox(
     request: OpenMessageImage,
     onClose: () -> Unit,
 ) {
-    val spacing = LocalHermesDesignTokens.current.spacing
-    var zoom by remember(request) { mutableStateOf(ImageZoom()) }
-    var pillNonce by remember(request) { mutableIntStateOf(0) }
-    var pillVisible by remember(request) { mutableStateOf(false) }
-    var saveState by remember(request) { mutableStateOf<ImageSaveState>(ImageSaveState.Idle) }
-    var shareFailed by remember(request) { mutableStateOf(false) }
+    val state by request.state
+    val ui = remember(request) { LightboxUiState() }
+    val loaded = state as? MessageImageState.Loaded
     val actions =
         rememberLightboxActions(
             exporter = LocalMessageImageExporter.current,
-            export = request.toExport(),
-            onSaveState = { saveState = it },
-            onShareFailed = { shareFailed = it },
+            export = loaded?.toExport(request.destination),
+            onSaveState = { ui.saveState.value = it },
+            onShareFailed = { ui.shareFailed.value = it },
         )
-    val zoomed = zoom.scale > MIN_ZOOM
+    val zoomed by remember { derivedStateOf { ui.zoom.value.scale > MIN_ZOOM } }
 
     ShellBackHandler(onBack = onClose)
-    LaunchedEffect(pillNonce) {
-        if (pillNonce > 0 && zoomed) {
-            pillVisible = true
+    LaunchedEffect(ui.pillNonce.intValue) {
+        if (ui.pillNonce.intValue > 0 && zoomed) {
+            ui.pillVisible.value = true
             delay(PILL_FADE_MILLIS)
-            pillVisible = false
+            ui.pillVisible.value = false
         }
     }
+    LightboxSurface(request = request, state = state, actions = actions, ui = ui, onClose = onClose)
+}
 
+@Composable
+private fun LightboxSurface(
+    request: OpenMessageImage,
+    state: MessageImageState,
+    actions: LightboxActions,
+    ui: LightboxUiState,
+    onClose: () -> Unit,
+) {
+    val spacing = LocalHermesDesignTokens.current.spacing
+    val loaded = state as? MessageImageState.Loaded
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-        LightboxImage(
-            request = request,
-            onZoom = { update ->
-                zoom = update
-                pillNonce++
-            },
+        if (loaded == null) {
+            LightboxStage(state = state, alt = request.alt, onRetry = request.retry)
+        } else {
+            LightboxImage(
+                image = loaded,
+                alt = request.alt,
+                destination = request.destination,
+                zoom = ui.zoom.value,
+                onZoom = { update ->
+                    ui.zoom.value = update
+                    ui.pillNonce.intValue++
+                },
+            )
+        }
+        LightboxTopBar(
+            onClose = onClose,
+            onSave = actions.save.takeIf { loaded != null },
+            onShare = actions.share.takeIf { loaded != null },
         )
-        LightboxTopBar(onClose = onClose, onSave = actions.save, onShare = actions.share)
-        if (pillVisible && zoomed) {
+        if (ui.pillVisible.value && ui.zoom.value.scale > MIN_ZOOM) {
             LightboxPill(
-                text = zoom.factorText,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = spacing.xl),
+                text = ui.zoom.value.factorText,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = PILL_BOTTOM_INSET),
             )
         }
         LightboxBanner(
-            saveState = saveState,
-            shareFailed = shareFailed,
+            saveState = ui.saveState.value,
+            shareFailed = ui.shareFailed.value,
             onOpenSettings = actions.openSettings,
+            onRetrySave = actions.save,
             modifier = Modifier.align(Alignment.BottomCenter).padding(spacing.m),
         )
     }
 }
 
+private class LightboxUiState {
+    val zoom = mutableStateOf(ImageZoom())
+    val pillNonce = mutableIntStateOf(0)
+    val pillVisible = mutableStateOf(false)
+    val saveState = mutableStateOf<ImageSaveState>(ImageSaveState.Idle)
+    val shareFailed = mutableStateOf(false)
+}
+
+@Composable
+private fun LightboxStage(
+    state: MessageImageState,
+    alt: String,
+    onRetry: () -> Unit,
+) {
+    val spacing = LocalHermesDesignTokens.current.spacing
+    Column(
+        modifier = Modifier.fillMaxSize().padding(spacing.xl),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (state is MessageImageState.Failed) {
+            Text(
+                text = stringResource(state.failure.messageRes),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error,
+                textAlign = TextAlign.Center,
+            )
+            TextButton(onClick = onRetry) {
+                Text(text = stringResource(R.string.chat_try_again_label))
+            }
+        } else {
+            CircularProgressIndicator()
+            Text(
+                text = stringResource(R.string.chat_image_loading),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (alt.isNotBlank()) {
+            Text(
+                text = alt,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = spacing.s),
+            )
+        }
+    }
+}
+
 @Composable
 private fun LightboxImage(
-    request: OpenMessageImage,
+    image: MessageImageState.Loaded,
+    alt: String,
+    destination: String,
+    zoom: ImageZoom,
     onZoom: (ImageZoom) -> Unit,
 ) {
-    var zoom by remember(request) { mutableStateOf(ImageZoom()) }
     val currentZoom by rememberUpdatedState(zoom)
     Image(
-        bitmap = request.image,
-        contentDescription = request.alt.ifBlank { null },
+        bitmap = image.image,
+        contentDescription = alt.ifBlank { null },
         contentScale = ContentScale.Fit,
         modifier =
             Modifier
                 .fillMaxSize()
-                .pointerInput(request.destination) {
+                .pointerInput(destination) {
                     detectTransformGestures { _, pan, gestureZoom, _ ->
                         val viewport = Size(size.width.toFloat(), size.height.toFloat())
-                        val imageSize = IntSize(request.image.width, request.image.height)
-                        zoom = currentZoom.zoomedBy(gestureZoom, viewport, imageSize).pannedBy(pan, viewport, imageSize)
-                        onZoom(zoom)
+                        val imageSize = IntSize(image.image.width, image.image.height)
+                        onZoom(
+                            currentZoom.zoomedBy(gestureZoom, viewport, imageSize).pannedBy(pan, viewport, imageSize),
+                        )
                     }
                 }
                 .graphicsLayer {
@@ -174,7 +252,7 @@ private fun LightboxImage(
     )
 }
 
-private fun OpenMessageImage.toExport(): MessageImageExport =
+private fun MessageImageState.Loaded.toExport(destination: String): MessageImageExport =
     MessageImageExport(bytes, mediaType, imageExportFileName(destination, mediaType))
 
 private class LightboxActions(
@@ -186,21 +264,21 @@ private class LightboxActions(
 @Composable
 private fun rememberLightboxActions(
     exporter: MessageImageExporter?,
-    export: MessageImageExport,
+    export: MessageImageExport?,
     onSaveState: (ImageSaveState) -> Unit,
     onShareFailed: (Boolean) -> Unit,
 ): LightboxActions {
     val scope = rememberCoroutineScope()
     return LightboxActions(
         save = {
-            if (exporter != null) {
+            if (exporter != null && export != null) {
                 onSaveState(ImageSaveState.Saving)
                 onShareFailed(false)
                 scope.launch { onSaveState(exporter.save(export).toSaveState()) }
             }
         },
         share = {
-            if (exporter != null) {
+            if (exporter != null && export != null) {
                 onShareFailed(false)
                 scope.launch { onShareFailed(exporter.share(export) is MessageImageShareResult.Failed) }
             }
@@ -212,13 +290,13 @@ private fun rememberLightboxActions(
 @Composable
 private fun LightboxTopBar(
     onClose: () -> Unit,
-    onSave: () -> Unit,
-    onShare: () -> Unit,
+    onSave: (() -> Unit)?,
+    onShare: (() -> Unit)?,
 ) {
     val spacing = LocalHermesDesignTokens.current.spacing
     var menuOpen by remember { mutableStateOf(false) }
     Row(
-        modifier = Modifier.fillMaxWidth().padding(spacing.s),
+        modifier = Modifier.fillMaxWidth().padding(spacing.xs),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         LightboxControl(
@@ -226,27 +304,29 @@ private fun LightboxTopBar(
             description = stringResource(R.string.chat_image_close),
             onClick = onClose,
         )
-        Box {
-            LightboxControl(
-                icon = Icons.Filled.MoreVert,
-                description = stringResource(R.string.chat_image_actions),
-                onClick = { menuOpen = true },
-            )
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.chat_image_save_action)) },
-                    onClick = {
-                        menuOpen = false
-                        onSave()
-                    },
+        if (onSave != null && onShare != null) {
+            Box {
+                LightboxControl(
+                    icon = Icons.Filled.MoreVert,
+                    description = stringResource(R.string.chat_image_actions),
+                    onClick = { menuOpen = true },
                 )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.chat_image_share_action)) },
-                    onClick = {
-                        menuOpen = false
-                        onShare()
-                    },
-                )
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_image_save_action)) },
+                        onClick = {
+                            menuOpen = false
+                            onSave()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.chat_image_share_action)) },
+                        onClick = {
+                            menuOpen = false
+                            onShare()
+                        },
+                    )
+                }
             }
         }
     }
@@ -292,60 +372,12 @@ private fun LightboxPill(
     )
 }
 
-@Composable
-private fun LightboxBanner(
-    saveState: ImageSaveState,
-    shareFailed: Boolean,
-    onOpenSettings: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val message = saveState.bannerText(shareFailed) ?: return
-    val spacing = LocalHermesDesignTokens.current.spacing
-    Column(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(BANNER_CORNER))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(horizontal = spacing.m, vertical = spacing.s),
-    ) {
-        Text(
-            text = message,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (saveState == ImageSaveState.Denied) {
-            Text(
-                text = stringResource(R.string.chat_image_save_settings),
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-                modifier =
-                    Modifier
-                        .align(Alignment.End)
-                        .heightIn(min = CONTROL_SIZE)
-                        .clickable(onClick = onOpenSettings)
-                        .padding(horizontal = spacing.s, vertical = spacing.xs),
-            )
-        }
-    }
-}
-
-@Composable
-private fun ImageSaveState.bannerText(shareFailed: Boolean): String? =
-    when (this) {
-        ImageSaveState.Idle -> if (shareFailed) stringResource(R.string.chat_image_share_failed) else null
-        ImageSaveState.Saving -> stringResource(R.string.chat_image_saving)
-        is ImageSaveState.Saved -> stringResource(R.string.chat_image_saved, location)
-        ImageSaveState.Denied -> stringResource(R.string.chat_image_save_denied)
-        ImageSaveState.Failed -> stringResource(R.string.chat_image_save_failed)
-    }
-
 private val CONTROL_SIZE = 48.dp
 
 private val CONTROL_CORNER = 20.dp
 
 private val PILL_CORNER = 12.dp
 
-private val BANNER_CORNER = 12.dp
+private val PILL_BOTTOM_INSET = 12.dp
 
 private const val PILL_FADE_MILLIS = 1_500L

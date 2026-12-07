@@ -1,9 +1,11 @@
 package org.mercurio.client.feature.entry.presentation
 
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -20,6 +22,8 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-notnight")
 class ChatImageLightboxTest {
+    private var retried = 0
+
     @get:Rule
     val composeTestRule = createComposeRule()
 
@@ -51,7 +55,9 @@ class ChatImageLightboxTest {
         composeTestRule.onNodeWithContentDescription("Image actions").performClick()
         composeTestRule.onNodeWithText("Save image").performClick()
 
-        composeTestRule.onNodeWithText("Allow storage access to save this image.").assertIsDisplayed()
+        composeTestRule.onNodeWithText(
+            "Storage permission denied. Allow storage in Settings › Apps › Mercurio › Permissions.",
+        ).assertIsDisplayed()
         composeTestRule.onNodeWithText("[ open settings ]").performClick()
         assertEquals(1, openedSettings)
     }
@@ -64,6 +70,41 @@ class ChatImageLightboxTest {
         composeTestRule.onNodeWithText("Save image").performClick()
 
         composeTestRule.onNodeWithText("The image could not be saved.").assertIsDisplayed()
+    }
+
+    @Test
+    fun an_inherited_loading_state_states_that_the_image_is_loading() {
+        show(state = MessageImageState.Loading)
+
+        composeTestRule.onNodeWithText("Loading image…").assertIsDisplayed()
+        composeTestRule.onNodeWithText(ALT).assertIsDisplayed()
+        composeTestRule.onAllNodesWithContentDescription("Image actions").assertCountEquals(0)
+    }
+
+    @Test
+    fun an_inherited_failed_state_offers_retry_inside_the_viewer() {
+        show(state = MessageImageState.Failed(MessageImageFailure.LOAD))
+
+        composeTestRule.onNodeWithText("Image could not be loaded.").assertIsDisplayed()
+        composeTestRule.onNodeWithText("[ try again ]").performClick()
+
+        assertEquals(1, retried)
+    }
+
+    @Test
+    fun a_failed_save_offers_the_same_save_again() {
+        var saves = 0
+        show(save = {
+            saves++
+            MessageImageSaveResult.Failed
+        })
+
+        composeTestRule.onNodeWithContentDescription("Image actions").performClick()
+        composeTestRule.onNodeWithText("Save image").performClick()
+        composeTestRule.onNodeWithText("The image could not be saved.").assertIsDisplayed()
+        composeTestRule.onNodeWithText("[ try again ]").performClick()
+
+        assertEquals(2, saves)
     }
 
     @Test
@@ -94,6 +135,7 @@ class ChatImageLightboxTest {
     }
 
     private fun show(
+        state: MessageImageState = loadedState(),
         save: suspend (
             MessageImageExport,
         ) -> MessageImageSaveResult = { MessageImageSaveResult.Saved("Pictures/Mercurio") },
@@ -101,19 +143,26 @@ class ChatImageLightboxTest {
         onOpenSettings: () -> Unit = {},
         onClose: () -> Unit = {},
     ) {
+        val lightboxRequest = request(state)
         composeTestRule.setContent {
             HermesTheme {
                 MessageImageExportProvider(save = save, share = share, openSettings = onOpenSettings) {
-                    ChatImageLightbox(request = request(), onClose = onClose)
+                    ChatImageLightbox(request = lightboxRequest, onClose = onClose)
                 }
             }
         }
     }
 
-    private fun request(): OpenMessageImage =
+    private fun request(state: MessageImageState = loadedState()): OpenMessageImage =
         OpenMessageImage(
             destination = DESTINATION,
             alt = ALT,
+            state = mutableStateOf(state),
+            retry = { retried++ },
+        )
+
+    private fun loadedState(): MessageImageState.Loaded =
+        MessageImageState.Loaded(
             image = ImageBitmap(IMAGE_SIZE, IMAGE_SIZE),
             bytes = byteArrayOf(1, 2, 3),
             mediaType = "image/png",
