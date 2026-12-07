@@ -41,7 +41,7 @@ install one:
 5. Copy the APK to the device and open it. Android asks you to allow installing from this source;
    confirm it, then finish the installation.
 
-The application is not distributed through an application store. The published artifact is the
+The project publishes the application directly, not on Google Play. The published artifact is the
 signed APK attached to the release; a locally built unsigned APK is not a distribution artifact.
 
 ## Add one Gateway Connection
@@ -69,7 +69,8 @@ plain text.
 ## Settings
 
 The **Settings** button in the Session list header opens the Settings surface. It is a list of
-sections: **Connection**, **Security**, **Notifications**, **Media**, **Diagnostics**, and **About**.
+sections: **Connection**, **Security**, **Notifications**, **Media**, **Diagnostics**, **App updates**,
+and **About**.
 A section whose capability has not shipped is absent. Opening Settings keeps the
 Session list in memory: the back gesture restores your search query and the loaded Sessions.
 
@@ -178,6 +179,39 @@ verification, a Session-list load, or a Run submission succeeded, failed, or was
   (SLA), and no compatibility promise beyond the compatibility statement published in that release's
   notes.
 - Both are GitHub prereleases, and neither implies support beyond the published statement.
+
+### Update a Nightly from inside the app
+
+A Nightly build can update itself from the GitHub Nightly channel. The app makes no GitHub request
+until you tap **Check for updates**, and it never checks in the background.
+
+1. Open **Settings › App updates**. The section shows the installed version and the **Check for
+   updates** action.
+2. Tap **Check for updates**. The app reads the published Nightly releases and the signing metadata
+   of the newest candidate. If no newer build exists, it reports **Up to date** with the check time.
+3. If a newer build exists, the offer states its Nightly version name, short source commit,
+   publication time, and release tag. Tap **Download**. The transfer shows its progress and can be
+   cancelled. A cancelled transfer leaves no installable file.
+4. Before any install, the app verifies the download against the published byte count, SHA-256,
+   embedded version code and name, native ABI list, and signing certificate. The certificate must
+   also equal the certificate of the installed app. A file that fails any check is deleted and is
+   never offered to the installer.
+5. Android must allow installs from the app's source. When that permission is missing, the app
+   explains it and offers **open settings**, which opens the exact per-app **Allow from this source**
+   settings page. Return to the app; the install continues from the verified file.
+6. Android shows its own install prompt. Complete it. Android installs the update and may end the old
+   app process; open Mercurio again, and **Settings › App updates** shows the new installed version.
+   While the old process still runs, the section reports **Installed** and offers **Restart to
+   finish**.
+
+The app cannot install the update silently. Android shows the final prompt for a normal app.
+
+A copy installed from Google Play, if a Play distribution exists, does not use this path. Its App
+updates section reports that Google Play manages updates for the app, and its actions stay disabled,
+because Play policy does not allow another self-update route.
+
+A Nightly is a development snapshot. It can contain regressions, and it carries no stable-support
+promise.
 
 ## Troubleshooting
 
