@@ -165,9 +165,11 @@ private fun ChatComposerDraft(
             modifier = Modifier.padding(bottom = tokens.spacing.xs),
         )
         ChatComposerField(state = state, composer = composer, onEvent = onEvent, modifier = Modifier.weight(1f))
-        val sendDescription = stringResource(R.string.chat_send_message)
+        val steering = composer.action == ChatComposerAction.STEER
+        val sendDescription =
+            stringResource(if (steering) R.string.chat_steer_message else R.string.chat_send_message)
         ChatTextControl(
-            label = stringResource(R.string.chat_send),
+            label = stringResource(if (steering) R.string.chat_steer else R.string.chat_send),
             enabled = composer.sendEnabled,
             onClick = {
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)

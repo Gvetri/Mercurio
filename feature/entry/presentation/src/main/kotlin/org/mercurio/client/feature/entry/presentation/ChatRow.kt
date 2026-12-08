@@ -24,6 +24,7 @@ internal data class ChatRow(
     val runIdLabel: UiText?,
     val timestamp: Instant?,
     val payload: String?,
+    val origin: UiText? = null,
 )
 
 internal const val CHAT_LOCAL_MESSAGE_PREFIX = "local-user:"
@@ -53,6 +54,7 @@ internal fun chatRow(
         runIdLabel = message.runId?.let(::chatRunLabel),
         timestamp = message.timestamp,
         payload = payload,
+        origin = message.origin,
     )
 }
 

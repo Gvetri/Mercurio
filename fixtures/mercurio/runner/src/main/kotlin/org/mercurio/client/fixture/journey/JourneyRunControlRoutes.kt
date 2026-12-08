@@ -3,7 +3,11 @@ package org.mercurio.client.fixture.journey
 import com.sun.net.httpserver.HttpExchange
 import org.mercurio.client.fixture.GatewayHttpSupport
 
-/** The Run-control routes: the status projection, Stop, and the approval answer. */
+private const val RUNNING_STATUS = "running"
+
+private const val HTTP_CONFLICT = 409
+
+/** The Run-control routes: the status projection, Stop, the approval answer, and steer. */
 internal object JourneyRunControlRoutes {
     internal fun handleResource(
         exchange: HttpExchange,
@@ -42,6 +46,7 @@ internal object JourneyRunControlRoutes {
             null -> handleStatusRead(exchange, behavior, runId)
             "events" -> JourneyGatewaySse.streamRunEvents(exchange, behavior, runId)
             "approval" -> handleApproval(exchange, behavior, runId, body)
+            "steer" -> handleSteer(exchange, behavior, runId, body)
             else -> handleStop(exchange, behavior, runId)
         }
     }
@@ -94,6 +99,39 @@ internal object JourneyRunControlRoutes {
         )
     }
 
+    internal fun handleSteer(
+        exchange: HttpExchange,
+        behavior: JourneyGatewayBehavior,
+        runId: String,
+        body: String?,
+    ) {
+        val status = behavior.runStatus(runId)
+        val note = JourneyGatewayBodyJson.parseStringField(body, "note")
+        when {
+            status == null -> respond(exchange, HTTP_NOT_FOUND, """{"error":"run-not-found"}""")
+            note.isNullOrBlank() ->
+                respond(exchange, HTTP_BAD_REQUEST, """{"error":"invalid-steer-request"}""")
+            status != RUNNING_STATUS ->
+                respond(exchange, HTTP_CONFLICT, """{"error":"run_not_accepting_steer"}""")
+            else -> acceptSteer(exchange, behavior, runId, note)
+        }
+    }
+
+    private fun acceptSteer(
+        exchange: HttpExchange,
+        behavior: JourneyGatewayBehavior,
+        runId: String,
+        note: String,
+    ) {
+        behavior.steerRequests.incrementAndGet()
+        behavior.steerNotes += note
+        respond(
+            exchange,
+            HTTP_OK,
+            """{"run_id":${GatewayHttpSupport.quote(runId)},"status":"running"}""",
+        )
+    }
+
     internal fun handleApproval(
         exchange: HttpExchange,
         behavior: JourneyGatewayBehavior,
@@ -132,6 +170,7 @@ private val RUN_RESOURCES =
         "events" to "GET",
         "approval" to "POST",
         "stop" to "POST",
+        "steer" to "POST",
     )
 
 private val RUN_SUBRESOURCES = RUN_RESOURCES.keys.filterNotNull().toSet()

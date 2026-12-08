@@ -6,6 +6,8 @@ data class RunEvent(
     val status: String = "",
     val text: String? = null,
     val eventId: String? = null,
+    /** A note the Gateway never delivered, returned on the terminal record so the client replays it. */
+    val pendingSteer: String? = null,
 ) {
     val delta: String?
         get() = text

@@ -31,6 +31,17 @@ interface RunGatewayPort {
     suspend fun stopRun(runId: RunId): RunStopOutcome = RunStopOutcome.Unsupported
 
     /**
+     * Sends `POST /v1/runs/{run_id}/steer` with `{note}` while the Run is `running`.
+     *
+     * A `200` means the note is queued, not consumed. A port without the surface returns
+     * [RunSteerOutcome.Unsupported], and the caller replays the note as the next user turn.
+     */
+    suspend fun steerRun(
+        runId: RunId,
+        note: String,
+    ): RunSteerOutcome = RunSteerOutcome.Unsupported
+
+    /**
      * Answer one approval prompt. The request body is exactly
      * `{request_id, execution_generation, choice}`.
      */

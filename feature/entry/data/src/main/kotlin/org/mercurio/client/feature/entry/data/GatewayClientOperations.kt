@@ -24,6 +24,7 @@ import org.mercurio.client.feature.entry.domain.RunCreateRequest
 import org.mercurio.client.feature.entry.domain.RunEventObservation
 import org.mercurio.client.feature.entry.domain.RunGatewayPort
 import org.mercurio.client.feature.entry.domain.RunId
+import org.mercurio.client.feature.entry.domain.RunSteerOutcome
 import org.mercurio.client.feature.entry.domain.RunStopOutcome
 import org.mercurio.client.feature.entry.domain.Session
 import org.mercurio.client.feature.entry.domain.SessionGatewayPort
@@ -42,6 +43,7 @@ private const val HTTP_UNAUTHORIZED = 401
 private const val HTTP_FORBIDDEN = 403
 private const val HTTP_OK = 200
 private const val HTTP_NOT_FOUND = 404
+private const val HTTP_CONFLICT = 409
 
 internal data class GatewayOperationRequest(
     val operation: String,
@@ -454,6 +456,39 @@ internal class GatewayRunOperations(
             }
             HTTP_NOT_FOUND -> RunStopOutcome.Unknown
             else -> RunStopOutcome.AlreadySettled
+        }
+    }
+
+    override suspend fun steerRun(
+        runId: RunId,
+        note: String,
+    ): RunSteerOutcome {
+        val operation = "run steer"
+        val body = JsonObject(mapOf("note" to JsonPrimitive(note))).toString()
+        val response =
+            calls.execute(
+                GatewayOperationRequest(
+                    operation = operation,
+                    method = "POST",
+                    path = "/v1/runs/${sessionPathSegment(runId.value, operation)}/steer",
+                    body = body,
+                    expectedStatus = HTTP_OK,
+                    acceptedStatuses = RUN_CONTROL_SETTLED_STATUSES,
+                ),
+            )
+        return when (response.statusCode) {
+            HTTP_OK -> {
+                val queuedRunId =
+                    GatewayRunControlParser.parseRunSteer(
+                        operation,
+                        GatewayJsonParser.parseObject(operation, response.body),
+                    )
+                requireIdentity(operation, "run_id", runId.value, queuedRunId.value)
+                RunSteerOutcome.Queued(queuedRunId)
+            }
+            HTTP_CONFLICT -> RunSteerOutcome.NotAccepting
+            HTTP_NOT_FOUND -> RunSteerOutcome.Unknown
+            else -> RunSteerOutcome.NotAccepting
         }
     }
 

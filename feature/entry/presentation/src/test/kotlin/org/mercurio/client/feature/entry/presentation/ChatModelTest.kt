@@ -204,13 +204,13 @@ class ChatModelTest {
     }
 
     @Test
-    fun a_live_run_disables_the_action_but_keeps_the_field_editable() {
+    fun a_live_run_turns_the_action_into_steer_and_keeps_the_field_editable() {
         val runId = RunId("4b2a-run")
         val composer =
             chatComposerState(
                 detail(
                     content(
-                        composerText = "Draft",
+                        composerText = "No museums, only viewpoints",
                         latestRun = Run(runId, SessionId("session"), "running"),
                         latestRunState = RunPresentationState.RUNNING,
                     ),
@@ -218,8 +218,44 @@ class ChatModelTest {
             )
 
         assertTrue(composer.fieldEnabled)
-        assertFalse(composer.sendEnabled)
+        assertTrue(composer.sendEnabled)
+        assertEquals(ChatComposerAction.STEER, composer.action)
         assertNull(composer.reason)
+    }
+
+    @Test
+    fun a_queued_steer_waits_before_the_next_note() {
+        val runId = RunId("4b2a-run")
+        val composer =
+            chatComposerState(
+                detail(
+                    content(
+                        composerText = "Second note",
+                        latestRun = Run(runId, SessionId("session"), "running"),
+                        latestRunState = RunPresentationState.RUNNING,
+                        steerNotes =
+                            listOf(
+                                SteerNoteUiState(
+                                    id = "steer-1",
+                                    text = "First note",
+                                    delivery = SteerDelivery.QUEUED,
+                                ),
+                            ),
+                    ),
+                ),
+            )
+
+        assertTrue(composer.fieldEnabled)
+        assertFalse(composer.sendEnabled)
+        assertEquals(UiText.Resource(R.string.chat_reason_steer_queued), composer.reason)
+    }
+
+    @Test
+    fun without_a_live_run_the_action_stays_send() {
+        val composer = chatComposerState(detail(content(composerText = "Draft")))
+
+        assertEquals(ChatComposerAction.SEND, composer.action)
+        assertTrue(composer.sendEnabled)
     }
 
     @Test
@@ -329,6 +365,7 @@ class ChatModelTest {
         isReconciliationInProgress: Boolean = false,
         hasUnresolvedSubmission: Boolean = false,
         sendErrorCategory: MessageSendErrorCategory? = null,
+        steerNotes: List<SteerNoteUiState> = emptyList(),
     ): OpenSessionUiState =
         OpenSessionUiState(
             session = SessionItemUiState(SessionId("session"), "Session", null, false),
@@ -344,6 +381,7 @@ class ChatModelTest {
             isReconciliationInProgress = isReconciliationInProgress,
             hasUnresolvedSubmission = hasUnresolvedSubmission,
             sendErrorCategory = sendErrorCategory,
+            steerNotes = steerNotes,
         )
 
     private fun detail(content: OpenSessionUiState): SessionDetailState =

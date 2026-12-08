@@ -41,6 +41,7 @@ journeys=(
     sse-idle-gap-streaming
     composer-stop
     run-control
+    steer-mid-run
     terminal-success
     terminal-failure
     explicit-retry

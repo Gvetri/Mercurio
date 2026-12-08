@@ -42,6 +42,7 @@ fun GatewayCapabilities.runControl(): RunControlAvailability =
         stop = advertises(RunControlSurface.RUN_STOP),
         approval = advertises(RunControlSurface.RUN_APPROVAL),
         clarify = advertises(RunControlSurface.RUN_CLARIFY),
+        steer = advertises(RunControlSurface.RUN_STEER),
     )
 
 private fun GatewayCapabilities.advertises(surface: RunControlSurface): Boolean =

@@ -13,4 +13,6 @@ enum class RunEventType {
     CANCELLED,
     APPROVAL_REQUEST,
     CLARIFY_REQUEST,
+    STEERED,
+    TOOL_STARTED,
 }

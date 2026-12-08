@@ -1,0 +1,10 @@
+data: {"hermes_revision":"d9833c5615b80e199a174cd67d90ab430695a972","event":"fixture.metadata"}
+
+data: {"event":"message.delta","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","delta":"Checking the next stop"}
+
+data: {"event":"run.steered","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","note":"No museums, only viewpoints"}
+
+data: {"event":"tool.started","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","tool":"terminal","preview":"route --viewpoints"}
+
+data: {"event":"run.completed","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","status":"completed","pending_steer":"Check the harbour"}
+

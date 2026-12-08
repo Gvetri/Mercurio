@@ -3,6 +3,9 @@ package org.mercurio.client.fixture.journey
 import org.mercurio.client.fixture.GatewayHttpSupport
 
 internal object JourneyGatewayJson {
+    fun steerNotesJson(notes: List<String>): String =
+        notes.joinToString(",", "[", "]") { note -> GatewayHttpSupport.quote(note) }
+
     internal fun capabilitiesJson(scenario: JourneyScenario): String =
         buildString {
             append("""{"object":"hermes.api_server.capabilities","platform":"hermes-agent",""")

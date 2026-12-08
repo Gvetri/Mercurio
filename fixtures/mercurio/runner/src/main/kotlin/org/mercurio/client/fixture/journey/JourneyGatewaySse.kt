@@ -1,6 +1,7 @@
 package org.mercurio.client.fixture.journey
 
 import com.sun.net.httpserver.HttpExchange
+import org.mercurio.client.fixture.GatewayHttpSupport
 import java.util.concurrent.atomic.AtomicInteger
 
 internal object JourneyGatewaySse {
@@ -83,7 +84,7 @@ internal object JourneyGatewaySse {
         events: List<JourneyRunEvent>,
     ) {
         if (script.holdOpen) {
-            writeKeepAliveEvents(exchange)
+            writeKeepAliveEvents(exchange, behavior, runId)
             if (script.finalizeOnDisconnect) {
                 behavior.observationDelivered[runId] = true
             }
@@ -96,15 +97,32 @@ internal object JourneyGatewaySse {
         }
     }
 
-    private fun writeKeepAliveEvents(exchange: HttpExchange) {
+    private fun writeKeepAliveEvents(
+        exchange: HttpExchange,
+        behavior: JourneyGatewayBehavior,
+        runId: String,
+    ) {
+        var deliveredSteers = 0
         try {
             while (true) {
+                val steers = behavior.steerRequests.get()
+                if (steers > deliveredSteers) {
+                    deliveredSteers = steers
+                    exchange.responseBody.write(steerDeliveryFrames(runId).toByteArray())
+                    exchange.responseBody.flush()
+                }
                 exchange.responseBody.write(keepAliveComment)
                 exchange.responseBody.flush()
                 Thread.sleep(HOLD_OPEN_KEEPALIVE_MILLIS)
             }
         } catch (_: Exception) {
         }
+    }
+
+    private fun steerDeliveryFrames(runId: String): String {
+        val quoted = GatewayHttpSupport.quote(runId)
+        return "data: {\"event\":\"run.steered\",\"run_id\":$quoted}\n\n" +
+            "data: {\"event\":\"tool.started\",\"run_id\":$quoted,\"tool\":\"terminal\",\"preview\":\"route\"}\n\n"
     }
 }
 

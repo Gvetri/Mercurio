@@ -14,6 +14,7 @@ import org.mercurio.client.feature.entry.domain.GatewayException
 import org.mercurio.client.feature.entry.domain.PendingControlKind
 import org.mercurio.client.feature.entry.domain.RunEventType
 import org.mercurio.client.feature.entry.domain.RunId
+import org.mercurio.client.feature.entry.domain.RunSteerOutcome
 import org.mercurio.client.feature.entry.domain.RunStopOutcome
 import java.io.File
 import java.net.URI
@@ -86,6 +87,46 @@ class GatewayRunControlOperationsTest {
 
             assertEquals(RunStopOutcome.Accepted(RunId(RUN_ID), "stopping"), outcome)
             assertFixtureRequest(transport.requests.single(), "runs/stop-request.json")
+        }
+
+    @Test
+    fun steer_sends_the_pinned_body_and_reads_the_queued_run() =
+        runBlocking {
+            val transport = RecordingTransport(listOf(response("runs/steer-response.json")))
+            val client = client(transport)
+
+            val outcome = client.steerRun(RunId(RUN_ID), "No museums, only viewpoints")
+
+            assertEquals(RunSteerOutcome.Queued(RunId(RUN_ID)), outcome)
+            assertFixtureRequest(transport.requests.single(), "runs/steer-request.json")
+        }
+
+    @Test
+    fun steer_treats_a_settled_run_as_not_accepting() =
+        runBlocking {
+            val transport = RecordingTransport(listOf(response("runs/steer-not-accepting-response.json")))
+            val client = client(transport)
+
+            assertEquals(RunSteerOutcome.NotAccepting, client.steerRun(RunId(RUN_ID), "late note"))
+        }
+
+    @Test
+    fun steer_treats_a_missing_run_as_unknown() =
+        runBlocking {
+            val client = client(RecordingTransport(listOf(GatewayHttpResponse(404, "{}"))))
+
+            assertEquals(RunSteerOutcome.Unknown, client.steerRun(RunId(RUN_ID), "late note"))
+        }
+
+    @Test
+    fun steer_rejects_a_200_that_does_not_name_a_running_run() =
+        runBlocking {
+            val body = """{"run_id":"$RUN_ID","status":"completed"}"""
+            val client = client(RecordingTransport(listOf(GatewayHttpResponse(200, body))))
+
+            val failure = runCatching { client.steerRun(RunId(RUN_ID), "late note") }
+
+            assertTrue(failure.isFailure)
         }
 
     @Test

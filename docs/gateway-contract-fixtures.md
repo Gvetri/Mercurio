@@ -89,8 +89,13 @@ additive endpoints and unknown additive JSON fields are allowed when every
 required endpoint is present. The pinned SSE stream uses `data:` records with
 an `event` discriminator inside JSON, not named SSE `event:` or `id:` lines.
 The client consumes `message.delta`, `run.completed`, `run.failed`,
-`run.cancelled`, and `run.stopping`. Known tool, approval, reasoning, subagent,
-and steering events indicate an active Run but do not expose tool or provider
+`run.cancelled`, `run.stopping`, and `run.steered`. A `run.steered` record means
+the Gateway queued a note, not that the agent read it: the next `tool.started`
+record on the same Run is the delivery boundary the client reads. A terminal
+`run.completed`, `run.failed`, or `run.cancelled` record may carry
+`pending_steer`, a note that never reached the agent; the client replays it as
+the next user turn rather than dropping it. Known tool, approval, reasoning, and
+subagent events indicate an active Run but do not expose tool or provider
 administration. Other event types are ignored. The current adapter has no
 server event cursor or event-ID deduplication claim; it prevents duplicate
 observers locally. Unknown fields and events must not invent client behavior.
@@ -106,6 +111,7 @@ disables only the control that needs it.
 | `run_stop` | `POST` | `/v1/runs/{run_id}/stop` | The Gateway Stop request |
 | `run_approval` | `POST` | `/v1/runs/{run_id}/approval` | Approval cards |
 | `run_clarify` | `POST` | `/v1/runs/{run_id}/clarify` | Clarification cards |
+| `run_steer` | `POST` | `/v1/runs/{run_id}/steer` | Sending a note into a live Run |
 
 Without `run_stop`, Stop keeps its local-only behaviour: it closes the local
 observation and reconciles like any interrupted stream. Without
@@ -162,6 +168,10 @@ Pinned fixtures:
 | Stale approval response | [`runs/approval-stale-response.json`](../fixtures/mercurio/contracts/runs/approval-stale-response.json) |
 | Clarification request | [`runs/clarify-request.json`](../fixtures/mercurio/contracts/runs/clarify-request.json) |
 | Resolved clarification response | [`runs/clarify-response.json`](../fixtures/mercurio/contracts/runs/clarify-response.json) |
+| Steer request | [`runs/steer-request.json`](../fixtures/mercurio/contracts/runs/steer-request.json) |
+| Queued steer response | [`runs/steer-response.json`](../fixtures/mercurio/contracts/runs/steer-response.json) |
+| Not-accepting steer response | [`runs/steer-not-accepting-response.json`](../fixtures/mercurio/contracts/runs/steer-not-accepting-response.json) |
+| Steer queued then delivered, with an undelivered note on the terminal record | [`runs/observation-steered.sse`](../fixtures/mercurio/contracts/runs/observation-steered.sse) |
 
 ### Run model catalog
 

@@ -26,7 +26,13 @@ data class OpenSessionUiState(
     val pendingPrompts: List<PendingPromptUiState> = emptyList(),
     val isStopRequested: Boolean = false,
     val stoppedRunId: RunId? = null,
+    /** The notes sent into the live Run, oldest first. One is queued at a time. */
+    val steerNotes: List<SteerNoteUiState> = emptyList(),
 )
+
+/** The note the composer is waiting on: one queued steer at a time. */
+internal fun OpenSessionUiState.pendingSteer(): SteerNoteUiState? =
+    steerNotes.lastOrNull { note -> note.delivery == SteerDelivery.QUEUED }
 
 /** A Run owns the screen: its answer streams, or its state is still starting or completing. */
 internal fun OpenSessionUiState.chatStreamingRun(): Boolean =
