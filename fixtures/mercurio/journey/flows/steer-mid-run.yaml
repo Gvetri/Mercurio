@@ -21,7 +21,15 @@ name: steer-mid-run
     timeout: 30000
 - tapOn: "Steer Session"
 - extendedWaitUntil:
-    visible: "Checking the next stop before I route further."
+    visible: "Back to Sessions"
+    timeout: 30000
+- tapOn:
+    id: "conversation-message-input"
+- inputText: "Plan the route north"
+- hideKeyboard
+- tapOn: '\[ send \]'
+- extendedWaitUntil:
+    visible: ".*· streaming"
     timeout: 30000
 - assertVisible: '\[ steer \]'
 - tapOn:
