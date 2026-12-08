@@ -22,6 +22,7 @@ runs:
           mkdir -p "$target/$version"
           echo "downloading: $version"
           curl --fail --location --silent --show-error \
+            --connect-timeout 15 --max-time 300 \
             --retry 3 --retry-delay 5 --retry-all-errors \
             --output "$jar" \
             "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$version/android-all-instrumented-$version.jar"
