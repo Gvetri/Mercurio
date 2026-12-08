@@ -23,12 +23,12 @@ name: steer-mid-run
 - extendedWaitUntil:
     visible: "Checking the next stop before I route further."
     timeout: 30000
-- assertVisible: "[ steer ]"
+- assertVisible: '\[ steer \]'
 - tapOn:
     id: "conversation-message-input"
 - inputText: "No museums, only viewpoints"
 - hideKeyboard
-- tapOn: "[ steer ]"
+- tapOn: '\[ steer \]'
 - extendedWaitUntil:
     visible: "steer queued"
     timeout: 20000
