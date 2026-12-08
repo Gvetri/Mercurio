@@ -72,6 +72,11 @@ repository's documented standards?) and **Spec** (does it do what the issue aske
 reach the pull request itself, as one comment, so a later reviewer continues from the record instead
 of re-deriving the review, and the merge stays auditable after the session that ran it is gone.
 
+The record is required on every merged pull request. One author is exempt: `dependabot[bot]`, whose
+pull requests carry a generated body and no reviewed diff of our own. Every other author, including
+the operator and any agent, leaves the record before the merge; a merge without one is a delivery
+defect, not a shortcut.
+
 The record is one comment that carries, in order:
 
 1. **Verdicts.** `Standards: PASS` or `Standards: CHANGES REQUESTED`, and the same for `Spec`, each
