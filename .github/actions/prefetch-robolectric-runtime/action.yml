@@ -11,9 +11,6 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        # The versions come from the SDK levels the build configures: 28 and 35 under Robolectric 4.17.
-        # A Robolectric bump changes them, so this list is updated in the change that bumps it; the
-        # verification below fails loudly rather than silently letting the fetch fall back to test time.
         versions="9-robolectric-4913185-2-i7 15-robolectric-12650502-i7"
         target="$HOME/.m2/repository/org/robolectric/android-all-instrumented"
         for version in $versions; do
