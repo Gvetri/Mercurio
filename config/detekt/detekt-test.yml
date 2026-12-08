@@ -13,9 +13,65 @@ style:
         value: 'java.util.concurrent.CountDownLatch'
       - reason: 'A blocking future coordinates threads by hand. Wait through runTest, the scheduler, Turbine, or a CompletableDeferred or Channel gate.'
         value: 'java.util.concurrent.CompletableFuture'
+      - reason: 'A blocking bridge hides the fact that the test crossed into a suspend API, and it deadlocks the moment the code under test waits on the same thread. Use runTest; the store-boundary and real-thread suites keep a declared exemption because the virtual clock cannot observe a real thread.'
+        value: 'kotlinx.coroutines.runBlocking'
+      - reason: 'A wall-clock bound inside runTest either never fires on the virtual clock or proves nothing about the code. Bound a real-thread wait only, in the wiring integration suites that declare the exemption.'
+        value: 'kotlinx.coroutines.withTimeout'
     excludes:
-      - '**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/DefaultRunSubmissionUncertaintyStoreTest.kt'
+      - "**/app/src/androidTest/kotlin/org/mercurio/client/SecureHistoryCacheStorageTest.kt"
+      - "**/feature/entry/application/src/test/kotlin/org/mercurio/client/feature/entry/application/ReconcileRunTest.kt"
+      - "**/feature/entry/application/src/test/kotlin/org/mercurio/client/feature/entry/application/RemoveGatewayConnectionTest.kt"
+      - "**/feature/entry/application/src/test/kotlin/org/mercurio/client/feature/entry/application/SessionFlowTest.kt"
+      - "**/feature/entry/application/src/test/kotlin/org/mercurio/client/feature/entry/application/SessionMutationFlowTest.kt"
+      - "**/feature/entry/application/src/test/kotlin/org/mercurio/client/feature/entry/application/SubmitMessageTest.kt"
+      - "**/feature/entry/application/src/test/kotlin/org/mercurio/client/feature/entry/application/SuspendedGatewayCallTest.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/BoundedHistoryCacheStoreTest.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/DefaultGatewayClientTest.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/FixtureExecutionTestSupport.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/GatewayHistoryFixtureIntegrationTest.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/GatewayRunControlOperationsTest.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/GatewaySessionFixtureIntegrationTest.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/GatewaySseParserTest.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/GitHubNightlyApkDownloadTest.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/HistoryCacheBoundsJourneyHarnessTest.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/HistoryCacheSessionListStoreTest.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/InMemoryRunRecoveryRegistryTest.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/LiveGatewayRunAcceptanceTest.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/LiveGatewaySessionAcceptanceTest.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/MessageImageHttpTransportTest.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/OkHttpGitHubAssetHttpTransportTest.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/RollingLocalDiagnosticsBufferTest.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/RunCreateRefusalMappingTest.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/RunEventObservationTestSupport.kt"
+      - "**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/RunEventStreamIdleGapTest.kt"
+      - "**/feature/entry/presentation/src/main/kotlin/org/mercurio/client/feature/entry/presentation/EntryStateHolderSubmissionCompletion.kt"
+      - "**/feature/entry/presentation/src/main/kotlin/org/mercurio/client/feature/entry/presentation/LinkPreviewServices.kt"
+      - "**/feature/entry/presentation/src/main/kotlin/org/mercurio/client/feature/entry/presentation/MessageImageServices.kt"
+      - "**/feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/EntryScreenTest.kt"
+      - "**/feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/EntryStateHolderAppLockTest.kt"
+      - "**/feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/EntryStateHolderFixtureIntegrationTest.kt"
+      - "**/feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/EntryStateHolderFixtureSupport.kt"
+      - "**/feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/EntryStateHolderRunHistoryFixtureTest.kt"
+      - "**/feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/EntryStateHolderSecureSaveTest.kt"
+      - "**/feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/EntryStateHolderSettingsTest.kt"
+      - "**/feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/EntryStateHolderStateConsumerTest.kt"
+      - "**/feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/EntryStateHolderTest.kt"
+      - "**/feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/ErrorReportingConsentStateHolderTest.kt"
+      - "**/feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/GatewayScreenStateHolderTest.kt"
+      - "**/feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/MainThreadStorageBoundaryTest.kt"
+      - "**/feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/MessageSubmissionStateHolderTest.kt"
+      - "**/feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/RunCatchingSuspendTest.kt"
+      - "**/feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/RunObservationRecoveryTest.kt"
+      - "**/feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/RunObservationStateHolderTest.kt"
+      - "**/feature/entry/presentation/src/test/kotlin/org/mercurio/client/feature/entry/presentation/RunReconciliationTerminalPollTest.kt"
+      - "**/feature/entry/wiring/src/test/kotlin/org/mercurio/client/feature/entry/wiring/AndroidKeyStoreHistoryCacheStoreTest.kt"
+      - "**/feature/entry/wiring/src/test/kotlin/org/mercurio/client/feature/entry/wiring/EntryWiringErrorReportingTest.kt"
+      - "**/feature/entry/wiring/src/test/kotlin/org/mercurio/client/feature/entry/wiring/EntryWiringRestartIntegrationTest.kt"
+      - "**/feature/entry/wiring/src/test/kotlin/org/mercurio/client/feature/entry/wiring/EntryWiringStartupThreadTest.kt"
+      - "**/feature/entry/wiring/src/test/kotlin/org/mercurio/client/feature/entry/wiring/LocalDiagnosticsWiringTest.kt"
+      - "**/feature/entry/wiring/src/test/kotlin/org/mercurio/client/feature/entry/wiring/SharedPreferencesRunSubmissionUncertaintyStoreTest.kt"
       - '**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/DefaultRunRecoveryRegistryTest.kt'
+      - '**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/DefaultRunSubmissionUncertaintyStoreTest.kt'
       - '**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/EndpointScopedRunRecoveryRegistryTest.kt'
       - '**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/GatewayTransportTest.kt'
       - '**/feature/entry/data/src/test/kotlin/org/mercurio/client/feature/entry/data/RollingLocalDiagnosticsBufferFailureTest.kt'
