@@ -118,6 +118,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
+      - uses: ./.github/actions/prefetch-robolectric-runtime
       - run: ./gradlew verifyRequiredUnitTests --no-daemon
       - name: Redact JVM test reports
         id: redact_jvm_reports
@@ -148,6 +149,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+      - uses: ./.github/actions/prefetch-robolectric-runtime
       - name: Repeat every changed entry async test class ten times at the runner default and ten times at one CPU
         timeout-minutes: 70
         env:
@@ -444,6 +446,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a
+      - uses: ./.github/actions/prefetch-robolectric-runtime
       - name: Verify Roborazzi baseline manifest
         run: ./gradlew :feature:entry:presentation:verifyRoborazziBaselineManifest --no-daemon --console=plain
       - name: Verify Roborazzi pixels
