@@ -1,0 +1,39 @@
+name: Prefetch the Robolectric runtime jars
+description: >-
+  Download the android-all-instrumented jars this build needs into the Maven cache once per job,
+  with retries, before any Robolectric test runs. A transient fetch failure then fails this one step
+  instead of every test class at initialization.
+
+runs:
+  using: composite
+  steps:
+    - name: Download the runtime jars
+      shell: bash
+      run: |
+        set -euo pipefail
+        # The versions come from the SDK levels the build configures: 28 and 35 under Robolectric 4.17.
+        # A Robolectric bump changes them, so this list is updated in the change that bumps it; the
+        # verification below fails loudly rather than silently letting the fetch fall back to test time.
+        versions="9-robolectric-4913185-2-i7 15-robolectric-12650502-i7"
+        target="$HOME/.m2/repository/org/robolectric/android-all-instrumented"
+        for version in $versions; do
+          jar="$target/$version/android-all-instrumented-$version.jar"
+          if [ -s "$jar" ]; then
+            echo "already cached: $version"
+            continue
+          fi
+          mkdir -p "$target/$version"
+          echo "downloading: $version"
+          curl --fail --location --silent --show-error \
+            --retry 3 --retry-delay 5 --retry-all-errors \
+            --output "$jar" \
+            "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$version/android-all-instrumented-$version.jar"
+        done
+        for version in $versions; do
+          jar="$target/$version/android-all-instrumented-$version.jar"
+          if [ ! -s "$jar" ]; then
+            echo "The Robolectric runtime jar for $version is missing after the prefetch." >&2
+            exit 1
+          fi
+        done
+        echo "Robolectric runtime jars ready: $versions"
