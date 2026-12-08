@@ -385,6 +385,28 @@ stays a declared exception.
 | `fixtures/mercurio/runner/.../JourneyGatewayProcessTest.kt`, `JourneyTestSupport.kt` | the waits for the gateway child process | the fixture runner drives a real subprocess and reads its output |
 | `buildSrc/.../QualityGateConfigurationTest.kt` | the quiet window after a timed-out child exits | the claim is that a killed descendant stops writing its evidence file |
 
+### Blocking bridges and wall-clock waits
+
+Two more constructs carry a decided policy, and both are banned by import:
+
+- **`kotlinx.coroutines.runBlocking`**. It is banned in test sources. The accepted replacement is
+  `runTest`, whose scheduler steps a wait rather than sleeping through it. The ban carries a declared
+  exemption list, per module, because the virtual clock cannot observe a real thread: the application,
+  data, presentation and wiring suites bridge a plain test method into a suspend port that way today,
+  and the instrumented storage suite has no coroutine test rule. The exempted files are the allow-list,
+  named line by line in `config/detekt/detekt-test.yml`; a new file that wants the bridge must join the
+  list in a change that states its reason.
+- **`kotlinx.coroutines.withTimeout`**. It is banned as a wait. Inside `runTest` it either never fires
+  on the virtual clock or proves nothing about the code under test, so the accepted pattern is a
+  scheduler step with its own failure. The only accepted use is a bounded wait on a real thread or a
+  real subprocess, which is why the wiring integration suites and the fixture-runner sources are on the
+  same declared list.
+
+The list is one `excludes` entry in the `ForbiddenImport` block, so a reader can see every accepted
+site in one place, and the rule reports zero findings on the tree it guards. `ForbiddenMethodCall`
+keeps no test-source exclusion, so the `synchronized` and `Thread.sleep` bans still cover the exempted
+files.
+
 A source fixture in `buildSrc/.../ArchitectureCheckTest.kt` carries a `synchronized` call as a
 string: it is the deliberate violation the `state-holder/no-monitor-locks` rule must reject, not a
 wait.

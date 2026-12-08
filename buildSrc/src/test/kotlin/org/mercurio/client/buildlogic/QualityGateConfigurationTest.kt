@@ -1252,6 +1252,8 @@ class QualityGateConfigurationTest {
             "ForbiddenImport:",
             "java.util.concurrent.CountDownLatch",
             "java.util.concurrent.CompletableFuture",
+            "kotlinx.coroutines.runBlocking",
+            "kotlinx.coroutines.withTimeout",
         ).forEach { declaration ->
             assertTrue(
                 "The test-source detekt configuration must declare $declaration.",
