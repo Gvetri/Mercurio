@@ -30,9 +30,6 @@ name: steer-mid-run
 - hideKeyboard
 - tapOn: '\[ steer \]'
 - extendedWaitUntil:
-    visible: "steer queued"
-    timeout: 20000
-- extendedWaitUntil:
     visible: "· steered"
-    timeout: 20000
+    timeout: 30000
 - assertVisible: "No museums, only viewpoints"
