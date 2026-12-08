@@ -23,6 +23,8 @@ data class SessionMessageUiState(
     val failureMessage: UiText? = null,
     val failureTechnicalDetail: String? = null,
     val retryAvailable: Boolean = false,
+    /** A permanent origin marker, such as `· steered`, drawn beside the row label. */
+    val origin: UiText? = null,
 ) {
     val isFailedRun: Boolean
         get() =

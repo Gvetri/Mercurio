@@ -274,7 +274,7 @@ class EntryScreenSessionFlowsTest {
         composeTestRule.onNodeWithText("Partial answer").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("[ stop ]").assertIsDisplayed()
         composeTestRule.onNodeWithText("streaming", substring = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("[ send ]").assertIsDisplayed().assertIsNotEnabled()
+        composeTestRule.onNodeWithText("[ steer ]").assertIsDisplayed().assertIsNotEnabled()
         composeTestRule.onNodeWithText("Run state: Running").assertDoesNotExist()
     }
 }

@@ -225,25 +225,37 @@ internal object GatewayJsonParser {
             runId = runId,
             status = runEventStatus(operation, root, eventType),
             text = runEventText(operation, root, eventName, eventType),
+            pendingSteer = GatewayJsonFields.optionalString(root, "pending_steer", operation),
         )
     }
 }
 
 private object GatewayJsonElements {
     fun eventTypeFor(eventName: String): RunEventType? =
-        when (eventName) {
-            "message.delta" -> RunEventType.MESSAGE_DELTA
-            "run.completed" -> RunEventType.COMPLETED
-            "run.failed" -> RunEventType.FAILED
-            "run.cancelled" -> RunEventType.CANCELLED
-            "run.stopping" -> RunEventType.COMPLETING
-            "approval.request" -> RunEventType.APPROVAL_REQUEST
-            "clarify.request" -> RunEventType.CLARIFY_REQUEST
-            "tool.started", "tool.completed", "reasoning.available", "subagent.start",
-            "subagent.complete", "approval.responded", "run.steered",
-            -> RunEventType.RUNNING
-            else -> null
-        }
+        TYPED_RUN_EVENTS[eventName]
+            ?: if (eventName in ACTIVE_RUN_ONLY_EVENTS) RunEventType.RUNNING else null
+
+    private val TYPED_RUN_EVENTS: Map<String, RunEventType> =
+        mapOf(
+            "message.delta" to RunEventType.MESSAGE_DELTA,
+            "run.completed" to RunEventType.COMPLETED,
+            "run.failed" to RunEventType.FAILED,
+            "run.cancelled" to RunEventType.CANCELLED,
+            "run.stopping" to RunEventType.COMPLETING,
+            "approval.request" to RunEventType.APPROVAL_REQUEST,
+            "clarify.request" to RunEventType.CLARIFY_REQUEST,
+            "run.steered" to RunEventType.STEERED,
+            "tool.started" to RunEventType.TOOL_STARTED,
+        )
+
+    private val ACTIVE_RUN_ONLY_EVENTS: Set<String> =
+        setOf(
+            "tool.completed",
+            "reasoning.available",
+            "subagent.start",
+            "subagent.complete",
+            "approval.responded",
+        )
 
     fun parseSession(
         value: JsonElement,
@@ -400,6 +412,24 @@ internal object GatewayRunControlParser {
     ): Pair<RunId, String> =
         RunId(GatewayJsonFields.requiredNonBlankString(root, "run_id", operation)) to
             GatewayJsonFields.requiredNonBlankString(root, "status", operation)
+
+    /**
+     * Parses the `POST /v1/runs/{run_id}/steer` answer.
+     *
+     * The pinned answer is `{run_id, status}` and `status` must be `running`: a `200` only
+     * queues the note, so any other status is a contract break rather than an accepted steer.
+     */
+    fun parseRunSteer(
+        operation: String,
+        root: JsonObject,
+    ): RunId {
+        val runId = RunId(GatewayJsonFields.requiredNonBlankString(root, "run_id", operation))
+        val status = GatewayJsonFields.requiredNonBlankString(root, "status", operation)
+        require(status == "running") {
+            "$operation: the Gateway answered status '$status' for a steer, but only 'running' accepts one."
+        }
+        return runId
+    }
 
     /**
      * Parses the `POST /v1/runs/{run_id}/approval` answer.
@@ -624,6 +654,8 @@ private fun RunEventType.defaultStatus(): String =
         RunEventType.MESSAGE_DELTA,
         RunEventType.APPROVAL_REQUEST,
         RunEventType.CLARIFY_REQUEST,
+        RunEventType.STEERED,
+        RunEventType.TOOL_STARTED,
         -> "running"
         RunEventType.COMPLETING -> "completing"
         RunEventType.COMPLETED -> "succeeded"

@@ -234,6 +234,12 @@
 
     <string name="chat_placeholder">write a message</string>
     <string name="chat_send">[ send ]</string>
+    <string name="chat_steer">[ steer ]</string>
+    <string name="chat_steer_message">Send this note into the live run</string>
+    <string name="chat_steer_origin">· steered</string>
+    <string name="chat_steer_queued">steer queued</string>
+    <string name="chat_steer_delivered">steered</string>
+    <string name="chat_steer_rejected">steer rejected</string>
     <string name="chat_stop">[ stop ]</string>
     <string name="chat_refresh">[ refresh ]</string>
     <string name="chat_refresh_history">[ refresh history ]</string>
@@ -311,6 +317,7 @@
     <string name="chat_run_pending">· %1$d pending</string>
     <string name="chat_run_messages">· %1$d messages</string>
     <string name="chat_reason_waiting_accept">Waiting for the Gateway to accept the message.</string>
+    <string name="chat_reason_steer_queued">Waiting for the run to read the last note.</string>
     <string name="chat_reason_reconciling">Reconciling the Run state.</string>
     <string name="chat_reason_history_loading">Sending is unavailable until the history loads.</string>
     <string name="chat_reason_refreshing">Refreshing history.</string>

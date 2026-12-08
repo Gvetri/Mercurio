@@ -187,6 +187,7 @@ internal fun EntryStateHolder.applyRunEventState(
     event: RunEvent,
     next: RunObservationState,
 ) {
+    steerDeliveryOnEvent(sessionId, event)
     val submissionAwaitingConfirmation = recordRunEventSubmissionState(sessionId, event, next)
     recordRunEventRunState(sessionId, event, next)
     updateRunEventSessionUi(sessionId, next, submissionAwaitingConfirmation)

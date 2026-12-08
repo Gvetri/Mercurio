@@ -88,7 +88,7 @@ class MessageComposerScreenTest {
     }
 
     @Test
-    fun active_observed_run_keeps_send_in_place_and_offers_stop_on_the_run_line() {
+    fun active_observed_run_turns_the_action_into_steer_and_offers_stop_on_the_run_line() {
         val events = mutableListOf<EntryUiEvent>()
         composeTestRule.setContent {
             HermesTheme {
@@ -105,7 +105,8 @@ class MessageComposerScreenTest {
         }
 
         composeTestRule.onNodeWithTag("conversation-message-input").assertIsEnabled()
-        composeTestRule.onNodeWithText("[ send ]").assertIsDisplayed().assertIsNotEnabled()
+        composeTestRule.onNodeWithText("[ send ]").assertDoesNotExist()
+        composeTestRule.onNodeWithText("[ steer ]").assertIsDisplayed().assertIsEnabled()
         composeTestRule.onNodeWithText("[ stop ]").assertHasClickAction().assertIsEnabled().performClick()
 
         assertEquals(listOf<EntryUiEvent>(EntryUiEvent.StopRunClicked), events)
@@ -135,7 +136,7 @@ class MessageComposerScreenTest {
     }
 
     @Test
-    fun active_run_keeps_the_composer_editable_but_disables_send() {
+    fun active_run_keeps_the_composer_editable_and_turns_the_action_into_steer() {
         composeTestRule.setContent {
             HermesTheme {
                 EntryScreen(
@@ -151,7 +152,8 @@ class MessageComposerScreenTest {
         }
 
         composeTestRule.onNodeWithTag("conversation-message-input").assertIsEnabled()
-        composeTestRule.onNodeWithText("[ send ]").assertIsDisplayed().assertIsNotEnabled()
+        composeTestRule.onNodeWithText("[ send ]").assertDoesNotExist()
+        composeTestRule.onNodeWithText("[ steer ]").assertIsDisplayed().assertIsEnabled()
         composeTestRule.onNodeWithText("[ stop ]").assertHasClickAction()
     }
 

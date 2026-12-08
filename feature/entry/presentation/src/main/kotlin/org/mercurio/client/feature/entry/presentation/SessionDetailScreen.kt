@@ -50,7 +50,7 @@ internal fun SessionDetailContent(
     val transcriptScroll = rememberTranscriptScroll()
     var openTable by remember(state.session.id) { mutableStateOf<MarkdownBlock.Table?>(null) }
     BackHandler(enabled = openTable != null) { openTable = null }
-    val items = rememberChatItems(state.messages, state.activeResponse, detail.visiblePrompts())
+    val items = rememberChatItems(state.messages, state.activeResponse, detail.visiblePrompts(), state.steerNotes)
     val messageActions = rememberMessageActions()
     val callbacks =
         rememberChatCallbacks(detail, messageActions, state.session.id, { table -> openTable = table }, onEvent)
@@ -95,10 +95,29 @@ private fun rememberChatItems(
     messages: List<SessionMessageUiState>,
     activeResponse: SessionMessageUiState?,
     prompts: List<PendingPromptUiState>,
+    steers: List<SteerNoteUiState>,
 ): List<ChatTranscriptItem> =
-    remember(messages, activeResponse, prompts) {
-        chatTranscriptItems(messages + listOfNotNull(activeResponse), prompts = prompts)
+    remember(messages, activeResponse, prompts, steers) {
+        chatTranscriptItems(
+            messages + listOfNotNull(activeResponse) + steers.map(::steeredMessage),
+            prompts = prompts,
+        )
     }
+
+private fun steeredMessage(note: SteerNoteUiState): SessionMessageUiState =
+    SessionMessageUiState(
+        id = note.id,
+        role = "user",
+        content = note.text,
+        origin =
+            UiText.Resource(
+                when (note.delivery) {
+                    SteerDelivery.QUEUED -> R.string.chat_steer_queued
+                    SteerDelivery.DELIVERED -> R.string.chat_steer_origin
+                    SteerDelivery.NOT_ACCEPTED -> R.string.chat_steer_rejected
+                },
+            ),
+    )
 
 @Composable
 private fun rememberChatCallbacks(

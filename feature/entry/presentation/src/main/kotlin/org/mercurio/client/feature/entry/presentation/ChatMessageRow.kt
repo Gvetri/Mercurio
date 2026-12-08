@@ -239,6 +239,20 @@ private fun ChatFailureActions(
 }
 
 @Composable
+private fun ChatRowOrigin(
+    origin: UiText,
+    colors: ChatHeaderColors,
+) {
+    Text(
+        text = origin.resolve(),
+        style = MaterialTheme.typography.labelSmall,
+        color = colors.time,
+        maxLines = 1,
+        modifier = Modifier.padding(start = LocalHermesDesignTokens.current.spacing.xs),
+    )
+}
+
+@Composable
 private fun ChatMessageHeader(
     row: ChatRow,
     colors: ChatHeaderColors,
@@ -257,6 +271,7 @@ private fun ChatMessageHeader(
             color = colors.label,
             maxLines = 1,
         )
+        row.origin?.let { origin -> ChatRowOrigin(origin = origin, colors = colors) }
         Spacer(modifier = Modifier.weight(1f))
         row.timeLabel?.let { time ->
             Text(

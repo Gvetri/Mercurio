@@ -2,11 +2,19 @@ package org.mercurio.client.feature.entry.presentation
 
 import org.mercurio.client.feature.entry.domain.RunPresentationState
 
+/** What the one composer action does right now: a new turn, or a note into the live Run. */
+internal enum class ChatComposerAction {
+    SEND,
+    STEER,
+}
+
 /** The composer's enabled state, its stated reason, and whether the action can run. */
 internal data class ChatComposerState(
     val fieldEnabled: Boolean,
     val sendEnabled: Boolean,
     val reason: UiText?,
+    /** Steering is the default while a Run is live; there is no toggle. */
+    val action: ChatComposerAction = ChatComposerAction.SEND,
 )
 
 /**
@@ -16,16 +24,21 @@ internal data class ChatComposerState(
 internal fun chatComposerState(detail: SessionDetailState): ChatComposerState {
     val state = detail.content
     val fieldEnabled = state.chatFieldEnabled()
+    val steering = state.chatStreamingRun()
     val sendEnabled =
         fieldEnabled &&
-            chatCanSubmit(detail) &&
-            !state.chatStreamingRun() &&
             state.composerText.isNotBlank() &&
-            !state.blocksRunSubmission()
+            !state.blocksRunSubmission() &&
+            if (steering) {
+                state.pendingSteer() == null
+            } else {
+                chatCanSubmit(detail)
+            }
     return ChatComposerState(
         fieldEnabled = fieldEnabled,
         sendEnabled = sendEnabled,
         reason = state.chatComposerReason(),
+        action = if (steering) ChatComposerAction.STEER else ChatComposerAction.SEND,
     )
 }
 
@@ -38,7 +51,9 @@ private fun OpenSessionUiState.chatFieldEnabled(): Boolean =
         !chatLoadingFirstHistory() &&
         !chatStaleRun()
 
-private fun OpenSessionUiState.chatComposerReason(): UiText? =
+private fun OpenSessionUiState.chatComposerReason(): UiText? = steerWaitReason() ?: submissionBlockReason()
+
+private fun OpenSessionUiState.submissionBlockReason(): UiText? =
     when {
         isSending -> UiText.Resource(R.string.chat_reason_waiting_accept)
         isReconciliationInProgress -> UiText.Resource(R.string.chat_reason_reconciling)
@@ -50,3 +65,6 @@ private fun OpenSessionUiState.chatComposerReason(): UiText? =
         hasUnresolvedSubmission -> UiText.Resource(R.string.chat_reason_stale_run)
         else -> null
     }
+
+private fun OpenSessionUiState.steerWaitReason(): UiText? =
+    if (pendingSteer() == null) null else UiText.Resource(R.string.chat_reason_steer_queued)

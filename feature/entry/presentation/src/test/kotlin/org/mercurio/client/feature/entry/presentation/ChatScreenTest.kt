@@ -74,7 +74,7 @@ class ChatScreenTest {
     }
 
     @Test
-    fun the_streaming_state_offers_stop_on_the_run_line_and_keeps_send_in_place() {
+    fun the_streaming_state_offers_stop_on_the_run_line_and_steer_in_the_composer() {
         composeTestRule.setContent {
             HermesTheme(darkTheme = false) {
                 SessionDetailContent(detail = ChatDesignFixtures.streamingWithDraft(), onEvent = {})
@@ -82,7 +82,7 @@ class ChatScreenTest {
         }
 
         composeTestRule.onNodeWithText("[ stop ]").assertExists()
-        composeTestRule.onNodeWithText("[ send ]").assertExists()
+        composeTestRule.onNodeWithText("[ steer ]").assertExists()
         composeTestRule.onNodeWithText("run 4b2a · streaming").assertExists()
     }
 

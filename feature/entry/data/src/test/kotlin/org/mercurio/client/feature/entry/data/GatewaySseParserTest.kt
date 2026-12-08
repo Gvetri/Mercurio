@@ -56,7 +56,7 @@ class GatewaySseParserTest {
             val events = frames.mapNotNull { GatewayJsonParser.parseRunEvent("run observation", it) }
 
             assertEquals(
-                listOf(RunEventType.RUNNING, RunEventType.MESSAGE_DELTA, RunEventType.COMPLETED),
+                listOf(RunEventType.TOOL_STARTED, RunEventType.MESSAGE_DELTA, RunEventType.COMPLETED),
                 events.map { it.type },
             )
             assertEquals("Hello", events[1].text)
@@ -198,7 +198,7 @@ class GatewaySseParserTest {
                 "run.failed" to RunEventType.FAILED,
                 "run.cancelled" to RunEventType.CANCELLED,
                 "run.stopping" to RunEventType.COMPLETING,
-                "tool.started" to RunEventType.RUNNING,
+                "tool.started" to RunEventType.TOOL_STARTED,
                 "tool.completed" to RunEventType.RUNNING,
                 "reasoning.available" to RunEventType.RUNNING,
                 "subagent.start" to RunEventType.RUNNING,
@@ -206,7 +206,7 @@ class GatewaySseParserTest {
                 "approval.request" to RunEventType.APPROVAL_REQUEST,
                 "clarify.request" to RunEventType.CLARIFY_REQUEST,
                 "approval.responded" to RunEventType.RUNNING,
-                "run.steered" to RunEventType.RUNNING,
+                "run.steered" to RunEventType.STEERED,
             )
         expected.forEach { (wireName, type) ->
             val delta = ",\"delta\":\"x\"".takeIf { type == RunEventType.MESSAGE_DELTA }.orEmpty()
@@ -219,6 +219,29 @@ class GatewaySseParserTest {
                 GatewaySseFrame("{\"event\":\"unknown.event\",\"run_id\":\"run-1\"}"),
             ),
         )
+    }
+
+    @Test
+    fun a_steered_record_is_its_own_type_and_a_terminal_one_carries_the_undelivered_note() {
+        val queued =
+            GatewayJsonParser.parseRunEvent(
+                "run observation",
+                GatewaySseFrame(
+                    """{"event":"run.steered","run_id":"run-1","note":"No museums"}""",
+                ),
+            )
+        val terminal =
+            GatewayJsonParser.parseRunEvent(
+                "run observation",
+                GatewaySseFrame(
+                    """{"event":"run.completed","run_id":"run-1","status":"succeeded",""" +
+                        """"pending_steer":"Check the harbour"}""",
+                ),
+            )
+
+        assertEquals(RunEventType.STEERED, queued?.type)
+        assertEquals(RunEventType.COMPLETED, terminal?.type)
+        assertEquals("Check the harbour", terminal?.pendingSteer)
     }
 
     @Test

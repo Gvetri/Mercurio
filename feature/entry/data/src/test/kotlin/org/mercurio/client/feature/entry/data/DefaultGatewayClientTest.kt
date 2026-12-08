@@ -106,7 +106,7 @@ class DefaultGatewayClientTest {
         assertEquals(sessionId, run.sessionId)
         assertEquals("completed", client.getRunStatus(RunId(RUN_ID)).status)
         assertEquals(
-            listOf(RunEventType.RUNNING, RunEventType.MESSAGE_DELTA, RunEventType.COMPLETED),
+            listOf(RunEventType.TOOL_STARTED, RunEventType.MESSAGE_DELTA, RunEventType.COMPLETED),
             client.observeRun(RunId(RUN_ID)).collectEvents().map { it.type },
         )
         assertTrue(transport.eventStreamClosed)

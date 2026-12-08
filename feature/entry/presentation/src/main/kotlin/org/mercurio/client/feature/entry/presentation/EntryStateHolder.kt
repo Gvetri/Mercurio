@@ -110,6 +110,9 @@ class EntryStateHolder(
     internal var runGateway: RunGatewayPort? = null
     internal var catalogGateway: ModelGatewayPort? = null
     internal var runControl: RunControlAvailability = RunControlAvailability.NONE
+
+    /** Names each steered note so its transcript row is stable across recompositions. */
+    internal var steerOrdinal: Long = 0
     internal val promptStates = mutableMapOf<SessionId, MutableMap<String, PendingPromptUiState>>()
     internal val stopReconcileJobs = ConcurrentHashMap<SessionId, Job>()
     internal val localDiagnosticsClearInFlight = AtomicBoolean(false)
@@ -339,7 +342,7 @@ private fun EntryStateHolder.dispatchSessionPinDeleteEvent(event: EntryUiEvent.S
 private suspend fun EntryStateHolder.dispatchRunEvent(event: EntryUiEvent.Run) {
     when (event) {
         is EntryUiEvent.ComposerTextChanged -> updateComposerText(event.value)
-        is EntryUiEvent.SendMessageClicked -> dispatchSendMessage()
+        is EntryUiEvent.SendMessageClicked -> dispatchComposerAction()
         is EntryUiEvent.StopRunClicked -> requestRunStop()
         is EntryUiEvent.Prompt -> dispatchPromptEvent(event)
         is EntryUiEvent.DiscardUnresolvedSendClicked -> showDiscardUnresolvedSendConfirmation()
