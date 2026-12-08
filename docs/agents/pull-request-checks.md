@@ -76,13 +76,31 @@ The record is one comment that carries, in order:
 
 1. **Verdicts.** `Standards: PASS` or `Standards: CHANGES REQUESTED`, and the same for `Spec`, each
    pinned to the exact head SHA the review read. A review binds to that head: when the head moves,
-   the record is stale, and the re-review posts a fresh record for the new head.
+   the record is stale, and the re-review posts a fresh record for the new head. The two lines are
+   literal: the words `Standards:` and `Spec:` each start their own line, so a reader — and the
+   retro that samples merged pull requests — can find them without interpreting prose.
 2. **Applied findings.** Each finding the review raised that was then fixed, with what changed.
 3. **Rejected findings.** Each finding that was not applied, with the evidence that refutes it, so a
    reader can re-check the rejection instead of trusting it.
 
 The comment stands on its own: no session transcript, no thread elsewhere, nothing outside the pull
-request needed to read the verdicts. It is a plain comment, never an approving GitHub review — the
+request needed to read the verdicts. A compliant record reads like this:
+
+```
+Review record — head `a31904a3`.
+
+Standards: PASS
+Spec: PASS
+
+Applied findings:
+- the loader retried on a cancelled job — it now discards the in-flight entry under NonCancellable.
+
+Rejected findings:
+- none.
+```
+
+The head, the two literal lines, the applied findings, and the rejected findings are all present; a
+record that says `both axes pass` in prose fails this contract even when the review really did pass. It is a plain comment, never an approving GitHub review — the
 protected branch requires zero approvals, and the deliverer's own approval would dress self-review up
 as independent review. The required-approval count stays at zero.
 
