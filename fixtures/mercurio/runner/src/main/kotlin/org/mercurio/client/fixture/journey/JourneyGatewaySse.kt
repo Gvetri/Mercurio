@@ -119,7 +119,6 @@ internal object JourneyGatewaySse {
         }
     }
 
-    /** The queued acknowledgement and the tool boundary that proves the agent read the note. */
     private fun steerDeliveryFrames(runId: String): String {
         val quoted = GatewayHttpSupport.quote(runId)
         return "data: {\"event\":\"run.steered\",\"run_id\":$quoted}\n\n" +

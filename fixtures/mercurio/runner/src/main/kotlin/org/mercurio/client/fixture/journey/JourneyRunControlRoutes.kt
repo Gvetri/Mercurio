@@ -3,11 +3,11 @@ package org.mercurio.client.fixture.journey
 import com.sun.net.httpserver.HttpExchange
 import org.mercurio.client.fixture.GatewayHttpSupport
 
-/** The Run-control routes: the status projection, Stop, and the approval answer. */
 private const val RUNNING_STATUS = "running"
 
 private const val HTTP_CONFLICT = 409
 
+/** The Run-control routes: the status projection, Stop, the approval answer, and steer. */
 internal object JourneyRunControlRoutes {
     internal fun handleResource(
         exchange: HttpExchange,
@@ -106,19 +106,23 @@ internal object JourneyRunControlRoutes {
         body: String?,
     ) {
         val status = behavior.runStatus(runId)
-        if (status == null) {
-            respond(exchange, HTTP_NOT_FOUND, """{"error":"run-not-found"}""")
-            return
-        }
         val note = JourneyGatewayBodyJson.parseStringField(body, "note")
-        if (note.isNullOrBlank()) {
-            respond(exchange, HTTP_BAD_REQUEST, """{"error":"invalid-steer-request"}""")
-            return
+        when {
+            status == null -> respond(exchange, HTTP_NOT_FOUND, """{"error":"run-not-found"}""")
+            note.isNullOrBlank() ->
+                respond(exchange, HTTP_BAD_REQUEST, """{"error":"invalid-steer-request"}""")
+            status != RUNNING_STATUS ->
+                respond(exchange, HTTP_CONFLICT, """{"error":"run_not_accepting_steer"}""")
+            else -> acceptSteer(exchange, behavior, runId, note)
         }
-        if (status != RUNNING_STATUS) {
-            respond(exchange, HTTP_CONFLICT, """{"error":"run_not_accepting_steer"}""")
-            return
-        }
+    }
+
+    private fun acceptSteer(
+        exchange: HttpExchange,
+        behavior: JourneyGatewayBehavior,
+        runId: String,
+        note: String,
+    ) {
         behavior.steerRequests.incrementAndGet()
         behavior.steerNotes += note
         respond(
