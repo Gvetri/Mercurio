@@ -28,7 +28,7 @@
     {
       "run_id": "steer-run",
       "session_id": "session-steer",
-      "create_status": "started",
+      "create_status": "running",
       "hold_open": true,
       "finalize_on_disconnect": true,
       "observation": [
