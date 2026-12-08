@@ -38,6 +38,8 @@ import kotlin.coroutines.ContinuationInterceptor
 object EntryWiring {
     fun createMessageImagePort(): MessageImagePort = HttpMessageImagePort(defaultMessageImageHttpTransport())
 
+    fun createMessageImageExport(context: Context): AndroidMessageImageExport = AndroidMessageImageExport(context)
+
     fun createLinkPreviewPort(): LinkPreviewPort = HttpLinkPreviewPort(defaultLinkPreviewHttpTransport())
 
     @Suppress("LongMethod")

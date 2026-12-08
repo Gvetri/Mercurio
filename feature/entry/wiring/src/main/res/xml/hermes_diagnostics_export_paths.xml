@@ -3,4 +3,7 @@
     <cache-path
         name="diagnostics_export"
         path="diagnostics/" />
+    <cache-path
+        name="image_export"
+        path="images/" />
 </paths>
