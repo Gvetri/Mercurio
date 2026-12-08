@@ -115,8 +115,9 @@ that belong to the matrix. Each entry maps to one test method in
 shell window contracts, in `SelectedMarkdownVisualRegressionTest` for the
 Markdown rendering contracts, in `ChatDesignStatesTest` for the chat states, in
 `HistoryCacheVisualRegressionTest` for the cache states, in `SettingsDesignStatesTest`
-for the approved `mercurio/settings` states, or in `AppLockGateVisualRegressionTest`
-for the app-lock gate.
+for the approved `mercurio/settings` states, in `AppLockGateVisualRegressionTest`
+for the app-lock gate, or in `SelectedLightboxVisualRegressionTest` for the approved
+`mercurio/image-lightbox` states.
 
 | State | Compose surface | Reason for inclusion |
 | --- | --- | --- |
@@ -248,6 +249,24 @@ issues that add those capabilities.
 | `settings_25_error_reporting_on_dark` | `w360dp-h800dp-night` | The same row on the dark token set |
 | `settings_error_reporting_absent_light` | `w360dp-h800dp-notnight` | A build with no reporting endpoint: the row is absent, not disabled |
 | `settings_error_reporting_absent_dark` | `w360dp-h800dp-night` | The same absent row on the dark token set |
+| `lightbox_fit_light` | `w411dp-h891dp-notnight` | The viewer with the whole image fitted, on the light token set |
+| `lightbox_fit_dark` | `w411dp-h891dp-night` | The same fitted viewer on the dark token set |
+| `lightbox_zoomed_light` | `w411dp-h891dp-notnight` | A pinch above the fit scale with the transient zoom pill |
+| `lightbox_zoomed_dark` | `w411dp-h891dp-night` | The same zoomed state on the dark token set |
+| `lightbox_actions_menu_light` | `w411dp-h891dp-notnight` | The system actions menu open from the overflow control |
+| `lightbox_actions_menu_dark` | `w411dp-h891dp-night` | The same menu on the dark token set |
+| `lightbox_saving_light` | `w411dp-h891dp-notnight` | The save banner while the write is in flight |
+| `lightbox_saving_dark` | `w411dp-h891dp-night` | The same saving banner on the dark token set |
+| `lightbox_saved_light` | `w411dp-h891dp-notnight` | The save banner naming the album it landed in |
+| `lightbox_saved_dark` | `w411dp-h891dp-night` | The same saved banner on the dark token set |
+| `lightbox_save_denied_light` | `w411dp-h891dp-notnight` | A denied storage permission with the settings path |
+| `lightbox_save_denied_dark` | `w411dp-h891dp-night` | The same denial on the dark token set |
+| `lightbox_loading_light` | `w411dp-h891dp-notnight` | The source image's loading state inherited by the viewer |
+| `lightbox_loading_dark` | `w411dp-h891dp-night` | The same inherited loading state on the dark token set |
+| `lightbox_failed_light` | `w411dp-h891dp-notnight` | The source image's failed state with retry inside the viewer |
+| `lightbox_failed_dark` | `w411dp-h891dp-night` | The same failed state on the dark token set |
+| `lightbox_font_scale_light` | `w411dp-h891dp-notnight` | The viewer at 200% font scale on the light token set |
+| `lightbox_font_scale_dark` | `w411dp-h891dp-night` | The same 200% font scale on the dark token set |
 
 The Session list has no creation dialog: `+ new session` creates the Session and keeps
 the list in place, and the new row carries the pending-title preview until the Gateway

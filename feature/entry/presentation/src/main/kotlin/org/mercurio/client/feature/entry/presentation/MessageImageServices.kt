@@ -21,14 +21,16 @@ internal class MessageImageServices(
         concurrency.withPermit {
             withTimeoutOrNull(timeoutMillis) {
                 when (val fetch = loadImage(destination)) {
-                    is MessageImageFetch.Fetched -> fetch.bytes.toImageState()
+                    is MessageImageFetch.Fetched -> fetch.toImageState()
                     is MessageImageFetch.Refused -> MessageImageState.Failed(MessageImageFailure.LOAD)
                 }
             } ?: MessageImageState.Failed(MessageImageFailure.LOAD)
         }
 
-    private suspend fun ByteArray.toImageState(): MessageImageState =
-        decoder.decode(this)?.let(MessageImageState::Loaded) ?: MessageImageState.Failed(MessageImageFailure.DECODE)
+    private suspend fun MessageImageFetch.Fetched.toImageState(): MessageImageState =
+        decoder.decode(bytes)?.let { image ->
+            MessageImageState.Loaded(image = image, bytes = bytes, mediaType = contentType)
+        } ?: MessageImageState.Failed(MessageImageFailure.DECODE)
 }
 
 internal const val MAX_CONCURRENT_IMAGE_LOADS = 3

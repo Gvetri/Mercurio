@@ -22,7 +22,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,11 +51,25 @@ fun EntryScreen(
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
         ) {
-            if (state.appLock.isUnlockRequired) {
-                AppLockContent(onEvent = onEvent, modifier = Modifier.fillMaxSize())
-            } else {
-                EntryContent(state = state, onEvent = onEvent)
+            EntryLightboxHost {
+                if (state.appLock.isUnlockRequired) {
+                    AppLockContent(onEvent = onEvent, modifier = Modifier.fillMaxSize())
+                } else {
+                    EntryContent(state = state, onEvent = onEvent)
+                }
             }
+        }
+    }
+}
+
+@Composable
+private fun EntryLightboxHost(content: @Composable () -> Unit) {
+    val opened = remember { mutableStateOf<OpenMessageImage?>(null) }
+    val open = remember { { request: OpenMessageImage -> opened.value = request } }
+    CompositionLocalProvider(LocalOpenMessageImage provides open) {
+        content()
+        opened.value?.let { request ->
+            ChatImageLightbox(request = request, onClose = { opened.value = null })
         }
     }
 }
