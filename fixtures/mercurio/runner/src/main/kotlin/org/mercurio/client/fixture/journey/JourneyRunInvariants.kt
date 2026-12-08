@@ -71,6 +71,20 @@ internal object JourneyRunInvariants {
         }
     }
 
+    internal fun verifySteerMidRun(telemetry: JsonObject) {
+        val steerRequests = telemetry.getValue("steer_requests").jsonPrimitive.int
+        check(steerRequests == 1) { "The client sent $steerRequests steer requests; expected exactly 1." }
+        val notes = telemetry.getValue("steer_notes").jsonArray.map { note -> note.jsonPrimitive.content }
+        check(notes == listOf("No museums, only viewpoints")) {
+            "The steer request carried $notes; expected the typed note."
+        }
+        check(runCreatesFor(telemetry, JourneyInvariants.STEER_SESSION_ID) == 1) {
+            "The client created a second Run; the note must stay on the same Run."
+        }
+        val stopRequests = telemetry.getValue("stop_requests").jsonPrimitive.int
+        check(stopRequests == 0) { "The composer action stopped the Run instead of steering it." }
+    }
+
     internal fun verifyRunControl(telemetry: JsonObject) {
         requireConnectionAttempted(telemetry)
         val approveRequests = telemetry.getValue("approval_requests").jsonPrimitive.int

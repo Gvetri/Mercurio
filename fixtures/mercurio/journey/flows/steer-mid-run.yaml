@@ -1,0 +1,38 @@
+appId: org.mercurio.client
+name: steer-mid-run
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    when:
+      visible: "Send crash and error reports[?]"
+    commands:
+      - tapOn: "Don't send"
+- tapOn: "Add Gateway Connection"
+- tapOn: "Gateway address"
+- inputText: "https://10.0.2.2:18443"
+- hideKeyboard
+- tapOn: "Gateway credential"
+- inputText: "synthetic-token"
+- hideKeyboard
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "mercurio"
+    timeout: 30000
+- tapOn: "Steer Session"
+- extendedWaitUntil:
+    visible: "Checking the next stop before I route further."
+    timeout: 30000
+- assertVisible: "[ steer ]"
+- tapOn:
+    id: "conversation-message-input"
+- inputText: "No museums, only viewpoints"
+- hideKeyboard
+- tapOn: "[ steer ]"
+- extendedWaitUntil:
+    visible: "steer queued"
+    timeout: 20000
+- extendedWaitUntil:
+    visible: "· steered"
+    timeout: 20000
+- assertVisible: "No museums, only viewpoints"

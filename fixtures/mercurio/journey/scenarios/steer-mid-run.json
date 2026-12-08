@@ -1,0 +1,43 @@
+{
+  "name": "steer-mid-run",
+  "hermes_revision": "d9833c5615b80e199a174cd67d90ab430695a972",
+  "port": 18443,
+  "tls": true,
+  "capabilities": [
+    "sessions",
+    "session_create",
+    "session",
+    "session_update",
+    "session_delete",
+    "session_messages",
+    "runs",
+    "run_status",
+    "run_events",
+    "run_stop",
+    "run_steer"
+  ],
+  "sessions": [
+    {
+      "id": "session-steer",
+      "title": "Steer Session",
+      "preview": "Synthetic preview",
+      "pinned": false
+    }
+  ],
+  "runs": [
+    {
+      "run_id": "steer-run",
+      "session_id": "session-steer",
+      "create_status": "started",
+      "hold_open": true,
+      "finalize_on_disconnect": true,
+      "observation": [
+        {
+          "type": "message.delta",
+          "delta": "Checking the next stop before I route further."
+        }
+      ],
+      "final_status": "completed"
+    }
+  ]
+}

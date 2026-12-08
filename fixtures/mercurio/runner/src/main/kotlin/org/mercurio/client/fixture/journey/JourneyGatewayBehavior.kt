@@ -35,6 +35,10 @@ internal class JourneyGatewayBehavior(
     val runStatusRequests = AtomicInteger(0)
     val approvalRequests = AtomicInteger(0)
     val stopRequests = AtomicInteger(0)
+
+    val steerRequests = AtomicInteger(0)
+
+    val steerNotes: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
     val approvalChoices = CopyOnWriteArrayList<Pair<String, String>>()
     val stoppedRunIds = CopyOnWriteArrayList<String>()
 
@@ -115,6 +119,8 @@ internal class JourneyGatewayBehavior(
             append(""", "run_status_requests":${runStatusRequests.get()}""")
             append(""", "approval_requests":${approvalRequests.get()}""")
             append(""", "stop_requests":${stopRequests.get()}""")
+            append(""", "steer_requests":${steerRequests.get()}""")
+            append(""", "steer_notes":${JourneyGatewayJson.steerNotesJson(steerNotes)}""")
             append(
                 """, "approval_choices":[""" +
                     approvalChoices.joinToString(",") { (runId, choice) ->

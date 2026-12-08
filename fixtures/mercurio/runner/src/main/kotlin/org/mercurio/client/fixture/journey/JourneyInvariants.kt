@@ -28,6 +28,7 @@ internal object JourneyInvariants {
             "sse-idle-gap-streaming" to ::verifyIdleGapStreaming,
             "composer-stop" to JourneyRunInvariants::verifyComposerStop,
             "run-control" to JourneyRunInvariants::verifyRunControl,
+            "steer-mid-run" to JourneyRunInvariants::verifySteerMidRun,
             "terminal-success" to JourneyRunInvariants::verifyTerminal,
             "terminal-failure" to JourneyRunInvariants::verifyTerminal,
             "explicit-retry" to JourneyRunInvariants::verifyExplicitRetry,
@@ -163,6 +164,8 @@ internal object JourneyInvariants {
 
     const val ACTIVE_RUN_ID = "active-run"
     const val ACTIVE_SESSION_ID = "session-alpha"
+
+    const val STEER_SESSION_ID = "session-steer"
     const val STREAMING_RUN_ID = "streaming-run"
     const val MIN_CACHE_REPOPULATION_LIST_READS = 4
     const val MIN_CACHE_REPOPULATION_RESOURCE_READS = 4
