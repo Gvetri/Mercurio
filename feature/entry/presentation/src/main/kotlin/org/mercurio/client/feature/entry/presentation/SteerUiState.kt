@@ -18,8 +18,4 @@ data class SteerNoteUiState(
     val id: String,
     val text: String,
     val delivery: SteerDelivery,
-) {
-    /** The transcript row keeps `· steered` for ever once the note entered the Run. */
-    val enteredRun: Boolean
-        get() = delivery != SteerDelivery.NOT_ACCEPTED
-}
+)

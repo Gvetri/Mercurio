@@ -1,6 +1,8 @@
 package org.mercurio.client.feature.entry.presentation
 
 import kotlinx.coroutines.launch
+import org.mercurio.client.feature.entry.domain.RunEvent
+import org.mercurio.client.feature.entry.domain.RunEventType
 import org.mercurio.client.feature.entry.domain.RunSteerOutcome
 import org.mercurio.client.feature.entry.domain.SessionId
 import kotlin.coroutines.cancellation.CancellationException
@@ -17,11 +19,6 @@ internal fun EntryStateHolder.dispatchComposerAction() {
     if (streaming) dispatchSteer() else dispatchSendMessage()
 }
 
-internal fun EntryStateHolder.nextSteerOrdinal(): Long {
-    steerOrdinal += 1
-    return steerOrdinal
-}
-
 internal fun EntryStateHolder.dispatchSteer() {
     val opened = mutableUiState.value.sessionList?.openedSession ?: return
     dispatchSteerFor(opened)
@@ -33,12 +30,12 @@ private fun EntryStateHolder.dispatchSteerFor(opened: OpenSessionUiState) {
     if (note.isEmpty() || opened.pendingSteer() != null || runId == null) return
     val pending =
         SteerNoteUiState(
-            id = "steer-${nextSteerOrdinal()}",
+            id = "steer-${opened.steerNotes.size + 1}",
             text = note,
             delivery = SteerDelivery.QUEUED,
         )
     updateSteerNotes(opened.session.id) { notes -> notes + pending }
-    updateComposerText(opened.session.id, "")
+    updateComposerText("")
     val gateway = runGateway
     if (gateway == null) {
         replaySteer(opened.session.id, pending)
@@ -53,27 +50,59 @@ private fun EntryStateHolder.dispatchSteerFor(opened: OpenSessionUiState) {
             } catch (_: Exception) {
                 RunSteerOutcome.NotAccepting
             }
-        when (outcome) {
-            is RunSteerOutcome.Queued -> Unit
-            RunSteerOutcome.NotAccepting,
-            RunSteerOutcome.Unknown,
-            RunSteerOutcome.Unsupported,
-            -> replaySteer(opened.session.id, pending)
+        applyStateChange {
+            when (outcome) {
+                is RunSteerOutcome.Queued -> Unit
+                RunSteerOutcome.NotAccepting,
+                RunSteerOutcome.Unknown,
+                RunSteerOutcome.Unsupported,
+                -> replaySteer(opened.session.id, pending)
+            }
         }
     }
 }
 
-/** The tool boundary: the agent read the queued note, so its row says `steered`. */
+/**
+ * Where the notes stand after one Run event.
+ *
+ * `tool.started` is the delivery boundary, and a terminal record either settles the queued note as
+ * delivered or returns it as `pending_steer`, which the caller replays as the next user turn.
+ */
+internal fun steerAfterEvent(
+    notes: List<SteerNoteUiState>,
+    event: RunEvent,
+): List<SteerNoteUiState> =
+    when (event.type) {
+        RunEventType.TOOL_STARTED -> notes.deliveredOnce()
+        RunEventType.COMPLETED,
+        RunEventType.FAILED,
+        RunEventType.CANCELLED,
+        -> notes.settledOnTerminal(event.pendingSteer)
+        else -> notes
+    }
+
+private fun List<SteerNoteUiState>.deliveredOnce(): List<SteerNoteUiState> {
+    val queued = firstOrNull { note -> note.delivery == SteerDelivery.QUEUED }
+    return if (queued == null) this else mappedDelivery(queued.id, SteerDelivery.DELIVERED)
+}
+
+private fun List<SteerNoteUiState>.settledOnTerminal(pendingSteer: String?): List<SteerNoteUiState> {
+    val queued = firstOrNull { note -> note.delivery == SteerDelivery.QUEUED } ?: return this
+    return if (pendingSteer != null && queued.text == pendingSteer) {
+        mappedDelivery(queued.id, SteerDelivery.NOT_ACCEPTED)
+    } else {
+        deliveredOnce()
+    }
+}
+
+private fun List<SteerNoteUiState>.mappedDelivery(
+    id: String,
+    delivery: SteerDelivery,
+): List<SteerNoteUiState> = map { note -> if (note.id == id) note.copy(delivery = delivery) else note }
+
 internal fun EntryStateHolder.deliverQueuedSteer(sessionId: SessionId) {
     updateSteerNotes(sessionId) { notes ->
-        val queued = notes.indexOfFirst { note -> note.delivery == SteerDelivery.QUEUED }
-        if (queued < 0) {
-            notes
-        } else {
-            notes.toMutableList().also { list ->
-                list[queued] = list[queued].copy(delivery = SteerDelivery.DELIVERED)
-            }
-        }
+        notes.deliveredOnce()
     }
 }
 
@@ -93,38 +122,20 @@ internal fun EntryStateHolder.replaySteer(
 /** A terminal record may carry the note the Gateway never delivered; it comes back the same way. */
 internal fun EntryStateHolder.steerDeliveryOnEvent(
     sessionId: SessionId,
-    event: org.mercurio.client.feature.entry.domain.RunEvent,
+    event: RunEvent,
 ) {
-    when (event.type) {
-        org.mercurio.client.feature.entry.domain.RunEventType.TOOL_STARTED -> deliverQueuedSteer(sessionId)
-        org.mercurio.client.feature.entry.domain.RunEventType.COMPLETED,
-        org.mercurio.client.feature.entry.domain.RunEventType.FAILED,
-        org.mercurio.client.feature.entry.domain.RunEventType.CANCELLED,
-        -> {
-            val undelivered = event.pendingSteer
-            val note =
-                if (undelivered != null) {
-                    mutableUiState.value.sessionList?.openedSession
-                        ?.takeIf { opened -> opened.session.id == sessionId }
-                        ?.steerNotes
-                        ?.lastOrNull { entry -> entry.delivery == SteerDelivery.QUEUED && entry.text == undelivered }
-                } else {
-                    null
-                }
-            if (note != null) replaySteer(sessionId, note) else deliverQueuedSteer(sessionId)
+    val opened =
+        mutableUiState.value.sessionList?.openedSession?.takeIf { session -> session.session.id == sessionId }
+            ?: return
+    val next = steerAfterEvent(opened.steerNotes, event)
+    if (next == opened.steerNotes) return
+    val replayed =
+        next.firstOrNull { note ->
+            note.delivery == SteerDelivery.NOT_ACCEPTED &&
+                opened.steerNotes.none { previous -> previous.id == note.id && previous.delivery == note.delivery }
         }
-        org.mercurio.client.feature.entry.domain.RunEventType.STARTED,
-        org.mercurio.client.feature.entry.domain.RunEventType.RUNNING,
-        org.mercurio.client.feature.entry.domain.RunEventType.COMPLETING,
-        org.mercurio.client.feature.entry.domain.RunEventType.MESSAGE_DELTA,
-        org.mercurio.client.feature.entry.domain.RunEventType.TEXT_DELTA,
-        org.mercurio.client.feature.entry.domain.RunEventType.SUCCEEDED,
-        org.mercurio.client.feature.entry.domain.RunEventType.INTERRUPTED,
-        org.mercurio.client.feature.entry.domain.RunEventType.APPROVAL_REQUEST,
-        org.mercurio.client.feature.entry.domain.RunEventType.CLARIFY_REQUEST,
-        org.mercurio.client.feature.entry.domain.RunEventType.STEERED,
-        -> Unit
-    }
+    updateSteerNotes(sessionId) { next }
+    if (replayed != null) restoreComposerText(sessionId, replayed.text)
 }
 
 internal fun EntryStateHolder.updateSteerNotes(
@@ -139,23 +150,11 @@ internal fun EntryStateHolder.updateSteerNotes(
         )
 }
 
-internal fun EntryStateHolder.updateComposerText(
-    sessionId: SessionId,
-    text: String,
-) {
-    val current = mutableUiState.value.sessionList ?: return
-    val opened = current.openedSession?.takeIf { it.session.id == sessionId } ?: return
-    mutableUiState.value =
-        mutableUiState.value.copy(
-            sessionList = current.copy(openedSession = opened.copy(composerText = text)),
-        )
-}
-
 /** A replay wins over a newer draft only when the draft is empty. */
 internal fun EntryStateHolder.restoreComposerText(
     sessionId: SessionId,
     text: String,
 ) {
     val opened = mutableUiState.value.sessionList?.openedSession?.takeIf { it.session.id == sessionId }
-    if (opened != null && opened.composerText.isBlank()) updateComposerText(sessionId, text)
+    if (opened != null && opened.composerText.isBlank()) updateComposerText(text)
 }

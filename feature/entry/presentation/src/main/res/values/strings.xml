@@ -238,7 +238,6 @@
     <string name="chat_steer_message">Send this note into the live run</string>
     <string name="chat_steer_origin">· steered</string>
     <string name="chat_steer_queued">steer queued</string>
-    <string name="chat_steer_delivered">steered</string>
     <string name="chat_steer_rejected">steer rejected</string>
     <string name="chat_stop">[ stop ]</string>
     <string name="chat_refresh">[ refresh ]</string>

@@ -111,8 +111,6 @@ class EntryStateHolder(
     internal var catalogGateway: ModelGatewayPort? = null
     internal var runControl: RunControlAvailability = RunControlAvailability.NONE
 
-    /** Names each steered note so its transcript row is stable across recompositions. */
-    internal var steerOrdinal: Long = 0
     internal val promptStates = mutableMapOf<SessionId, MutableMap<String, PendingPromptUiState>>()
     internal val stopReconcileJobs = ConcurrentHashMap<SessionId, Job>()
     internal val localDiagnosticsClearInFlight = AtomicBoolean(false)
