@@ -1,4 +1,5 @@
 """Execute the checked-in CI shell with controlled job outcomes."""
+import http.server
 import os
 import json
 import re
@@ -8,10 +9,14 @@ import shutil
 import subprocess
 import textwrap
 import tempfile
+import threading
 import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[3]
+PREFETCH_ACTION = ROOT / ".github/actions/prefetch-robolectric-runtime/action.yml"
+PREFETCH_ATTEMPTS = 2
+PREFETCH_HOSTS = 2
 WORKFLOW = ROOT / ".github/workflows/quality-gate.yml"
 JOURNEY_RUNNER = ROOT / ".github/scripts/journey-run.sh"
 JOURNEY_RETRY_TARGET = "session-lifecycle"
@@ -2021,6 +2026,89 @@ class NightlyFailureReporterGuardTest(unittest.TestCase):
         self.assertIn("run 123", result.stderr)
         self.assertIn("issue 60", result.stderr)
         self.assertEqual(["PATCH"], (self.root / "writes").read_text().splitlines())
+
+
+def prefetch_script():
+    return textwrap.dedent(PREFETCH_ACTION.read_text().split("      run: |\n", 1)[1])
+
+
+class PrefetchRobolectricRuntimeTest(unittest.TestCase):
+    def run_prefetch(self, statuses):
+        jar_body = b"robolectric-runtime-jar-fixture\n"
+        requests = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                requests.append(self.path)
+                status = statuses.pop(0) if statuses else 429
+                if status == 429:
+                    self.send_response(429)
+                    self.send_header("Retry-After", "600")
+                    self.end_headers()
+                    return
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(jar_body)))
+                self.end_headers()
+                self.wfile.write(jar_body)
+
+            def log_message(self, format, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as home:
+                bin_dir = Path(home) / "bin"
+                bin_dir.mkdir()
+                curl = bin_dir / "curl"
+                curl.write_text(
+                    "#!/usr/bin/env python3\n"
+                    "import os, sys\n"
+                    "base = os.environ['PREFETCH_TEST_BASE_URL']\n"
+                    "args = [arg.replace('https://repo1.maven.org/maven2', base).replace('https://maven-central.storage-download.googleapis.com/maven2', base) for arg in sys.argv[1:]]\n"
+                    "if not any(arg.startswith(base) for arg in args):\n"
+                    "    raise SystemExit('unexpected download URL: %r' % (args,))\n"
+                    "os.execv(os.environ['PREFETCH_TEST_CURL'], ['curl', *args])\n"
+                )
+                curl.chmod(0o755)
+                env = {
+                    **os.environ,
+                    "HOME": home,
+                    "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
+                    "PREFETCH_TEST_BASE_URL": f"http://127.0.0.1:{server.server_port}",
+                    "PREFETCH_TEST_CURL": shutil.which("curl") or "curl",
+                }
+                try:
+                    result = subprocess.run(
+                        ["bash", "-c", prefetch_script()],
+                        env=env,
+                        capture_output=True,
+                        text=True,
+                        timeout=30,
+                    )
+                except subprocess.TimeoutExpired:
+                    self.fail("the prefetch waited on the server's Retry-After instead of its own bound")
+                jars = [(jar.name, jar.read_bytes()) for jar in sorted(Path(home).rglob("*.jar"))]
+                return result, jars, requests, jar_body
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_prefetch_retries_a_rate_limited_download_instead_of_waiting_on_retry_after(self):
+        result, jars, requests, jar_body = self.run_prefetch([429, 200, 429, 200])
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(4, len(requests), requests)
+        self.assertEqual(2, len(jars), jars)
+        for _, body in jars:
+            self.assertEqual(jar_body, body)
+
+    def test_prefetch_fails_after_bounded_attempts_on_a_persistent_rate_limit(self):
+        result, jars, requests, _ = self.run_prefetch([])
+        self.assertNotEqual(0, result.returncode)
+        self.assertEqual(PREFETCH_ATTEMPTS * PREFETCH_HOSTS, len(requests), requests)
+        self.assertEqual([], jars)
+        self.assertIn("could not be downloaded", result.stderr)
 
 
 if __name__ == "__main__":

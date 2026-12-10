@@ -1,8 +1,8 @@
 name: Prefetch the Robolectric runtime jars
 description: >-
   Download the android-all-instrumented jars this build needs into the Maven cache once per job,
-  with retries, before any Robolectric test runs. A transient fetch failure then fails this one step
-  instead of every test class at initialization.
+  with bounded retries, before any Robolectric test runs. A transient fetch failure then fails this
+  one step instead of every test class at initialization.
 
 runs:
   using: composite
@@ -12,6 +12,9 @@ runs:
       run: |
         set -euo pipefail
         versions="9-robolectric-4913185-2-i7 15-robolectric-12650502-i7"
+        hosts="https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2"
+        attempts=2
+        deadline=$((SECONDS + 180))
         target="$HOME/.m2/repository/org/robolectric/android-all-instrumented"
         for version in $versions; do
           jar="$target/$version/android-all-instrumented-$version.jar"
@@ -20,12 +23,30 @@ runs:
             continue
           fi
           mkdir -p "$target/$version"
-          echo "downloading: $version"
-          curl --fail --location --silent --show-error \
-            --connect-timeout 15 --max-time 300 \
-            --retry 3 --retry-delay 5 --retry-all-errors \
-            --output "$jar" \
-            "https://repo1.maven.org/maven2/org/robolectric/android-all-instrumented/$version/android-all-instrumented-$version.jar"
+          downloaded=0
+          for ((attempt = 1; attempt <= attempts; attempt++)); do
+            for host in $hosts; do
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                break 2
+              fi
+              echo "downloading: $version (attempt $attempt from $host)"
+              if curl --fail --location --silent --show-error \
+                --connect-timeout 15 --max-time 90 \
+                --output "$jar" \
+                "$host/org/robolectric/android-all-instrumented/$version/android-all-instrumented-$version.jar"; then
+                downloaded=1
+                break 2
+              fi
+              rm -f -- "$jar"
+            done
+            if [ "$attempt" -lt "$attempts" ]; then
+              sleep 5
+            fi
+          done
+          if [ "$downloaded" -ne 1 ]; then
+            echo "The Robolectric runtime jar for $version could not be downloaded within $attempts attempts and the prefetch time budget." >&2
+            exit 1
+          fi
         done
         for version in $versions; do
           jar="$target/$version/android-all-instrumented-$version.jar"
