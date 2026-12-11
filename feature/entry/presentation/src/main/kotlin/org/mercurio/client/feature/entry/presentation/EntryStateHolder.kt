@@ -375,12 +375,13 @@ private suspend fun EntryStateHolder.dispatchSettingsEvent(event: EntryUiEvent.S
         is EntryUiEvent.ConfirmClearHistoryCacheClicked,
         is EntryUiEvent.CancelClearHistoryCacheClicked,
         -> dispatchSettingsHistoryEvent(event)
-        is EntryUiEvent.TextFontChanged -> updateTextSettings { current -> current.copy(textFont = event.value) }
-        is EntryUiEvent.CodeFontChanged -> updateTextSettings { current -> current.copy(codeFont = event.value) }
-        is EntryUiEvent.TextScaleChanged -> updateTextSettings { current -> current.copy(textScale = event.value) }
-        is EntryUiEvent.CodeScaleChanged -> updateTextSettings { current -> current.copy(codeScale = event.value) }
-        is EntryUiEvent.TextSpacingChanged -> updateTextSettings { current -> current.copy(spacing = event.value) }
-        is EntryUiEvent.ResetTextSettingsClicked -> resetTextSettings()
+        is EntryUiEvent.TextFontChanged,
+        is EntryUiEvent.CodeFontChanged,
+        is EntryUiEvent.TextScaleChanged,
+        is EntryUiEvent.CodeScaleChanged,
+        is EntryUiEvent.TextSpacingChanged,
+        is EntryUiEvent.ResetTextSettingsClicked,
+        -> dispatchTextSettingsEvent(event)
     }
 }
 

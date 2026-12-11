@@ -67,7 +67,11 @@ private class TextMenuState(
 /**
  * The Appearance section: the Text block with its five choice rows, the live type preview and the
  * reset action, placed under the Media section as the approved design page composes it. No icon
- * row: one shipped icon needs no switcher.
+ * row: one shipped icon needs no switcher. Each row keeps its label and current value behind its
+ * open menu; the menu is a sibling of the clickable row inside the choice anchor and marks
+ * exactly one choice with a fixed 24 dp column. The preview shows prose with inline code, a code
+ * block and a label: the code block follows the code step alone, prose and label follow the text
+ * step, and the preview adds no control.
  */
 @Composable
 internal fun SettingsAppearanceSection(
@@ -110,12 +114,17 @@ private fun TextFontRow(
                 key = TextChoiceMenu.TextFont,
                 items = TextFont.entries.toList(),
                 current = settings.textFont,
-                labelOf = { it.displayLabel() },
+                labelOf = {
+                    when (it) {
+                        TextFont.PlexSans -> stringResource(R.string.settings_font_plex_sans)
+                        TextFont.PlexMono -> stringResource(R.string.settings_font_plex_mono)
+                        TextFont.SystemSans -> stringResource(R.string.settings_font_system_sans)
+                    }
+                },
                 tagOf = { "text-font-${it.persistedKey}" },
             ),
         menu = menu,
         label = stringResource(R.string.settings_text_font_row),
-        value = settings.textFont.displayLabel(),
         tag = SETTINGS_TEXT_FONT_ROW_TAG,
         onPick = { onEvent(EntryUiEvent.TextFontChanged(it)) },
     )
@@ -133,12 +142,16 @@ private fun CodeFontRow(
                 key = TextChoiceMenu.CodeFont,
                 items = CodeFont.entries.toList(),
                 current = settings.codeFont,
-                labelOf = { it.displayLabel() },
+                labelOf = {
+                    when (it) {
+                        CodeFont.PlexMono -> stringResource(R.string.settings_font_plex_mono)
+                        CodeFont.SystemMono -> stringResource(R.string.settings_font_system_mono)
+                    }
+                },
                 tagOf = { "code-font-${it.persistedKey}" },
             ),
         menu = menu,
         label = stringResource(R.string.settings_code_font_row),
-        value = settings.codeFont.displayLabel(),
         tag = SETTINGS_CODE_FONT_ROW_TAG,
         onPick = { onEvent(EntryUiEvent.CodeFontChanged(it)) },
     )
@@ -161,7 +174,6 @@ private fun TextSizeRow(
             ),
         menu = menu,
         label = stringResource(R.string.settings_text_size_row),
-        value = stringResource(R.string.settings_size_percent, settings.textScale.percent),
         tag = SETTINGS_TEXT_SIZE_ROW_TAG,
         onPick = { onEvent(EntryUiEvent.TextScaleChanged(it)) },
     )
@@ -184,7 +196,6 @@ private fun CodeSizeRow(
             ),
         menu = menu,
         label = stringResource(R.string.settings_code_size_row),
-        value = stringResource(R.string.settings_size_percent, settings.codeScale.percent),
         tag = SETTINGS_CODE_SIZE_ROW_TAG,
         onPick = { onEvent(EntryUiEvent.CodeScaleChanged(it)) },
     )
@@ -202,32 +213,32 @@ private fun SpacingRow(
                 key = TextChoiceMenu.Spacing,
                 items = TextSpacing.entries.toList(),
                 current = settings.spacing,
-                labelOf = { it.displayLabel() },
+                labelOf = {
+                    when (it) {
+                        TextSpacing.Compact -> stringResource(R.string.settings_spacing_compact)
+                        TextSpacing.Normal -> stringResource(R.string.settings_spacing_normal)
+                        TextSpacing.Relaxed -> stringResource(R.string.settings_spacing_relaxed)
+                    }
+                },
                 tagOf = { "spacing-${it.persistedKey}" },
             ),
         menu = menu,
         label = stringResource(R.string.settings_spacing_row),
-        value = settings.spacing.displayLabel(),
         tag = SETTINGS_SPACING_ROW_TAG,
         onPick = { onEvent(EntryUiEvent.TextSpacingChanged(it)) },
     )
 }
 
-/**
- * A choice row with its single-select menu: the row keeps its label and current value behind the
- * open menu, and the menu is a sibling of the clickable row inside the choice anchor. The menu
- * marks exactly one choice with a fixed 24 dp marker column.
- */
 @Composable
 private fun <T> TextChoiceRow(
     options: TextChoiceOptions<T>,
     menu: TextMenuState,
     label: String,
-    value: String,
     tag: String,
     onPick: (T) -> Unit,
 ) {
     val expanded = menu.openMenu == options.key
+    val value = options.labelOf(options.current)
     val tokens = LocalHermesDesignTokens.current
     val choiceMark = stringResource(R.string.settings_choice_mark)
     val menuMark = stringResource(R.string.settings_text_menu_mark)
@@ -276,34 +287,6 @@ private fun <T> TextChoiceRow(
     }
 }
 
-@Composable
-private fun TextFont.displayLabel(): String =
-    when (this) {
-        TextFont.PlexSans -> stringResource(R.string.settings_font_plex_sans)
-        TextFont.PlexMono -> stringResource(R.string.settings_font_plex_mono)
-        TextFont.SystemSans -> stringResource(R.string.settings_font_system_sans)
-    }
-
-@Composable
-private fun CodeFont.displayLabel(): String =
-    when (this) {
-        CodeFont.PlexMono -> stringResource(R.string.settings_font_plex_mono)
-        CodeFont.SystemMono -> stringResource(R.string.settings_font_system_mono)
-    }
-
-@Composable
-private fun TextSpacing.displayLabel(): String =
-    when (this) {
-        TextSpacing.Compact -> stringResource(R.string.settings_spacing_compact)
-        TextSpacing.Normal -> stringResource(R.string.settings_spacing_normal)
-        TextSpacing.Relaxed -> stringResource(R.string.settings_spacing_relaxed)
-    }
-
-/**
- * The live type preview: prose with inline code, a code block and a label, built from the scaled
- * roles so the reader sees the effect before leaving the screen. The code block follows the code
- * step alone; prose and label follow the text step. The preview adds no control.
- */
 @Composable
 private fun SettingsTypePreview() {
     val tokens = LocalHermesDesignTokens.current

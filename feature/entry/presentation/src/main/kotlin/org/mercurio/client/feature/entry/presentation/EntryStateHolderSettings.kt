@@ -34,3 +34,30 @@ internal fun EntryStateHolder.updateTextSettings(transform: (TextSettings) -> Te
 internal fun EntryStateHolder.resetTextSettings() {
     updateTextSettings { TextSettings() }
 }
+
+/** Routes the six Text-settings events onto the shared update and reset paths. */
+internal fun EntryStateHolder.dispatchTextSettingsEvent(event: EntryUiEvent.Settings) {
+    when {
+        event is EntryUiEvent.TextFontChanged ->
+            updateTextSettings { current ->
+                current.copy(textFont = event.value)
+            }
+        event is EntryUiEvent.CodeFontChanged ->
+            updateTextSettings { current ->
+                current.copy(codeFont = event.value)
+            }
+        event is EntryUiEvent.TextScaleChanged ->
+            updateTextSettings { current ->
+                current.copy(textScale = event.value)
+            }
+        event is EntryUiEvent.CodeScaleChanged ->
+            updateTextSettings { current ->
+                current.copy(codeScale = event.value)
+            }
+        event is EntryUiEvent.TextSpacingChanged ->
+            updateTextSettings { current ->
+                current.copy(spacing = event.value)
+            }
+        event is EntryUiEvent.ResetTextSettingsClicked -> resetTextSettings()
+    }
+}

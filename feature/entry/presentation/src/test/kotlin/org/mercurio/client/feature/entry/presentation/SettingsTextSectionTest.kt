@@ -260,7 +260,6 @@ class SettingsTextSectionTest {
             }
         }
 
-        composeTestRule.onNodeWithTag(SETTINGS_TEXT_FONT_ROW_TAG)
         composeTestRule.onNodeWithTag(SETTINGS_TEXT_FONT_ROW_TAG).assertHeightIsAtLeast(48.dp)
         composeTestRule.onNodeWithTag(SETTINGS_SPACING_ROW_TAG).assertHeightIsAtLeast(48.dp)
     }
