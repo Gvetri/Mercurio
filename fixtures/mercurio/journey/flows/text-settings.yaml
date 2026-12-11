@@ -38,11 +38,30 @@ name: text-settings
     timeout: 30000
 - scrollUntilVisible:
     element:
-      id: "settings-type-preview"
+      id: "settings-preview-label"
     direction: DOWN
     timeout: 30000
 - assertVisible:
     id: "settings-preview-label"
+- scrollUntilVisible:
+    element:
+      id: "settings-preview-prose"
+    direction: UP
+    timeout: 30000
+- assertVisible:
+    id: "settings-preview-prose"
+- scrollUntilVisible:
+    element:
+      id: "settings-preview-code"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: "settings-preview-code"
+- scrollUntilVisible:
+    element:
+      text: "gateway :: connected · 2 messages"
+    direction: DOWN
+    timeout: 30000
 - assertVisible: "gateway :: connected · 2 messages"
 - takeScreenshot: text-settings-preview-keyboard
 - scrollUntilVisible:
