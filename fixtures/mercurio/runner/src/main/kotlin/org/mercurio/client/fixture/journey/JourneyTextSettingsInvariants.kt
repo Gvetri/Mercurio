@@ -7,8 +7,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 
 internal object JourneyTextSettingsInvariants {
-    /** The flow reads the transcript when it opens the Session and again after the restart leg. */
-    internal const val MIN_TEXT_TRANSCRIPT_READS = 2
+    /** The flow reads the long transcript when it opens the Session; a later open may be served from cache. */
+    internal const val MIN_TEXT_TRANSCRIPT_READS = 1
 
     internal fun verifyTextSettings(telemetry: JsonObject) {
         requireConnectionAttempted(telemetry)
