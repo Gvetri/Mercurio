@@ -75,10 +75,10 @@ class SharedPreferencesTextSettingsStoreTest {
     @Test
     fun an_unknown_value_loads_the_default_for_that_field_alone() {
         writeRaw("text_font", "comic-sans")
-        writeRaw("spacing", "normal")
+        writeRaw("spacing", "relaxed")
 
         assertEquals(TextFont.PlexSans, newStore().load().textFont)
-        assertEquals(TextSpacing.Normal, newStore().load().spacing)
+        assertEquals(TextSpacing.Relaxed, newStore().load().spacing)
     }
 
     @Test

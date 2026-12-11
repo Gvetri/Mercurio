@@ -46,16 +46,41 @@ name: text-settings
 - assertVisible: "gateway :: connected · 2 messages"
 - takeScreenshot: text-settings-preview-keyboard
 - hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "settings-text-size-row"
+    direction: DOWN
+    timeout: 30000
 - tapOn:
     id: "settings-text-size-row"
-- tapOn:
-    id: "text-size-140"
+- tapOn: "140 %"
 - assertVisible: "140 %"
 - tapOn:
     id: "settings-code-size-row"
-- tapOn:
-    id: "code-size-125"
+- tapOn: "125 %"
 - assertVisible: "125 %"
+- scrollUntilVisible:
+    element:
+      id: "settings-code-font-row"
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: "settings-code-font-row"
+- tapOn: "System monospace"
+- assertVisible: "System monospace"
+- tapOn:
+    id: "settings-text-font-row"
+- tapOn: "Plex Mono"
+- assertVisible: "Plex Mono"
+- scrollUntilVisible:
+    element:
+      id: "settings-spacing-row"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "settings-spacing-row"
+- tapOn: "Relaxed"
+- assertVisible: "Relaxed"
 - takeScreenshot: text-settings-block-changed
 - back
 - extendedWaitUntil:
@@ -99,12 +124,13 @@ name: text-settings
     timeout: 30000
 - assertVisible: '\[ show more \]'
 - assertNotVisible: "Fold line 16"
+- tapOn: '\[ show more \]'
 - scrollUntilVisible:
     element:
-      text: "Fold line 12"
+      text: "Fold line 16"
     direction: DOWN
     timeout: 30000
-- assertVisible: "Fold line 12"
+- assertVisible: "Fold line 16"
 - takeScreenshot: text-settings-fold-250
 - tapOn: "Back to Sessions"
 - extendedWaitUntil:
@@ -116,11 +142,24 @@ name: text-settings
     timeout: 30000
 - scrollUntilVisible:
     element:
-      text: "140 %"
+      id: "settings-text-font-row"
+    direction: UP
+    timeout: 30000
+- assertVisible: "Plex Mono"
+- assertVisible: "System monospace"
+- scrollUntilVisible:
+    element:
+      text: "125 %"
     direction: DOWN
     timeout: 30000
 - assertVisible: "140 %"
 - assertVisible: "125 %"
+- scrollUntilVisible:
+    element:
+      text: "Relaxed"
+    direction: DOWN
+    timeout: 30000
+- assertVisible: "Relaxed"
 - scrollUntilVisible:
     element:
       id: "settings-preview-label"

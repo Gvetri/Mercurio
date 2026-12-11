@@ -94,25 +94,24 @@ enum class CodeScale(
 }
 
 /**
- * The prose spacing step. Each choice names its line-height ratio and paragraph gap, measured at
- * the body role; [lineHeightScale] is that ratio against the designed Normal ratio, so Normal
- * keeps every body and title role at its designed line height and the other steps move the
+ * The prose spacing step. Each choice names its line-height scale and paragraph gap, measured at
+ * the body role; [lineHeightScale] is the step's ratio against the designed Normal ratio, so
+ * Normal keeps every body and title role at its designed line height and the other steps move the
  * prose roles by one tenth. Display and headline roles keep their designed ratios at every step.
  */
 enum class TextSpacing(
     val persistedKey: String,
-    val lineHeightRatio: Float,
     val lineHeightScale: Float,
     val paragraphGapDp: Int,
 ) {
-    /** 1.35 line-height ratio and a 4 dp paragraph gap. */
-    Compact(persistedKey = "compact", lineHeightRatio = 1.35f, lineHeightScale = 0.9f, paragraphGapDp = 4),
+    /** 1.35 line-height ratio at body and a 4 dp paragraph gap. */
+    Compact(persistedKey = "compact", lineHeightScale = 0.9f, paragraphGapDp = 4),
 
-    /** 1.50 line-height ratio and an 8 dp paragraph gap: the designed default. */
-    Normal(persistedKey = "normal", lineHeightRatio = 1.50f, lineHeightScale = 1.0f, paragraphGapDp = 8),
+    /** 1.50 line-height ratio at body and an 8 dp paragraph gap: the designed default. */
+    Normal(persistedKey = "normal", lineHeightScale = 1.0f, paragraphGapDp = 8),
 
-    /** 1.65 line-height ratio and a 12 dp paragraph gap. */
-    Relaxed(persistedKey = "relaxed", lineHeightRatio = 1.65f, lineHeightScale = 1.1f, paragraphGapDp = 12),
+    /** 1.65 line-height ratio at body and a 12 dp paragraph gap. */
+    Relaxed(persistedKey = "relaxed", lineHeightScale = 1.1f, paragraphGapDp = 12),
     ;
 
     companion object {

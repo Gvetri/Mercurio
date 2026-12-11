@@ -39,7 +39,6 @@ import org.mercurio.client.feature.entry.domain.TextScale
 import org.mercurio.client.feature.entry.domain.TextSettings
 import org.mercurio.client.feature.entry.domain.TextSpacing
 
-/** The five choice menus of the Text block; at most one is open at a time. */
 private enum class TextChoiceMenu {
     TextFont,
     CodeFont,
@@ -48,7 +47,6 @@ private enum class TextChoiceMenu {
     Spacing,
 }
 
-/** The choices of one row: which menu it opens, its values, the current one, and the copy. */
 private class TextChoiceOptions<T>(
     val key: TextChoiceMenu,
     val items: List<T>,
@@ -57,7 +55,6 @@ private class TextChoiceOptions<T>(
     val tagOf: (T) -> String,
 )
 
-/** Which menu is open, with the two transitions the rows drive. */
 private class TextMenuState(
     val openMenu: TextChoiceMenu?,
     val onToggle: (TextChoiceMenu) -> Unit,
@@ -68,10 +65,10 @@ private class TextMenuState(
  * The Appearance section: the Text block with its five choice rows, the live type preview and the
  * reset action, placed under the Media section as the approved design page composes it. No icon
  * row: one shipped icon needs no switcher. Each row keeps its label and current value behind its
- * open menu; the menu is a sibling of the clickable row inside the choice anchor and marks
- * exactly one choice with a fixed 24 dp column. The preview shows prose with inline code, a code
- * block and a label: the code block follows the code step alone, prose and label follow the text
- * step, and the preview adds no control.
+ * open menu; at most one menu is open at a time, the menu is a sibling of the clickable row
+ * inside the choice anchor and marks exactly one choice with a fixed 24 dp column. The preview
+ * shows prose with inline code, a code block and a label: the code block follows the code step
+ * alone, prose and label follow the text step, and the preview adds no control.
  */
 @Composable
 internal fun SettingsAppearanceSection(
@@ -241,7 +238,6 @@ private fun <T> TextChoiceRow(
     val value = options.labelOf(options.current)
     val tokens = LocalHermesDesignTokens.current
     val choiceMark = stringResource(R.string.settings_choice_mark)
-    val menuMark = stringResource(R.string.settings_text_menu_mark)
     Box {
         Row(
             modifier =
@@ -265,24 +261,45 @@ private fun <T> TextChoiceRow(
                 Text(text = choiceMark, style = MaterialTheme.typography.labelMedium)
             }
         }
-        DropdownMenu(expanded = expanded, onDismissRequest = menu.onDismiss) {
-            options.items.forEach { choice ->
-                DropdownMenuItem(
-                    text = { Text(text = options.labelOf(choice)) },
-                    leadingIcon = {
-                        Box(modifier = Modifier.width(SETTINGS_CHOICE_MARK_COLUMN_WIDTH)) {
-                            if (choice == options.current) {
-                                Text(text = menuMark, style = MaterialTheme.typography.labelMedium)
-                            }
+        TextChoiceMenu(
+            options = options,
+            expanded = expanded,
+            menuMark = stringResource(R.string.settings_text_menu_mark),
+            onDismiss = menu.onDismiss,
+            onPick = onPick,
+        )
+    }
+}
+
+@Composable
+private fun <T> TextChoiceMenu(
+    options: TextChoiceOptions<T>,
+    expanded: Boolean,
+    menuMark: String,
+    onDismiss: () -> Unit,
+    onPick: (T) -> Unit,
+) {
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        modifier = Modifier.semantics { testTagsAsResourceId = true },
+    ) {
+        options.items.forEach { choice ->
+            DropdownMenuItem(
+                text = { Text(text = options.labelOf(choice)) },
+                leadingIcon = {
+                    Box(modifier = Modifier.width(SETTINGS_CHOICE_MARK_COLUMN_WIDTH)) {
+                        if (choice == options.current) {
+                            Text(text = menuMark, style = MaterialTheme.typography.labelMedium)
                         }
-                    },
-                    onClick = {
-                        onPick(choice)
-                        menu.onDismiss()
-                    },
-                    modifier = Modifier.testTag(options.tagOf(choice)),
-                )
-            }
+                    }
+                },
+                onClick = {
+                    onPick(choice)
+                    onDismiss()
+                },
+                modifier = Modifier.testTag(options.tagOf(choice)),
+            )
         }
     }
 }

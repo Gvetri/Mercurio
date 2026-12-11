@@ -319,7 +319,7 @@ class SettingsDesignStatesTest {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
                 HermesTheme(darkTheme = dark, textSettings = textSettings) {
-                    EntryScreen(state = state, onEvent = {})
+                    EntryScreen(state = state.copy(textSettings = textSettings), onEvent = {})
                 }
             }
         }
