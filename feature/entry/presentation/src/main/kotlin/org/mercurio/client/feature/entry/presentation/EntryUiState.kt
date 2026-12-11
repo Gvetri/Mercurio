@@ -2,6 +2,7 @@ package org.mercurio.client.feature.entry.presentation
 
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsent
 import org.mercurio.client.feature.entry.domain.InstallSource
+import org.mercurio.client.feature.entry.domain.TextSettings
 
 data class EntryUiState(
     val title: UiText,
@@ -33,4 +34,5 @@ data class EntryUiState(
     val errorReportingConsent: ErrorReportingConsent = ErrorReportingConsent.Undecided,
     val isErrorReportingConfigured: Boolean = false,
     val appLock: AppLockUiState = AppLockUiState(),
+    val textSettings: TextSettings = TextSettings(),
 )

@@ -49,7 +49,7 @@ internal fun ChatMessageBody(
                 MarkdownContent(
                     markdown = content,
                     actions = callbacks.actions,
-                    blockSpacing = LocalHermesDesignTokens.current.spacing.xs,
+                    blockSpacing = LocalHermesDesignTokens.current.proseParagraphGap,
                     onTableExpand = callbacks.onTableExpand,
                 )
             }

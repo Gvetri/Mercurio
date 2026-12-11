@@ -174,7 +174,7 @@ private fun MarkdownMathSourceText(source: String) {
     MarkdownMathSurface(centered = false) {
         Text(
             text = source,
-            style = MercurioCodeStyle,
+            style = tokens.codeStyle,
             color = tokens.colorScheme.onSurfaceVariant,
             softWrap = false,
             modifier =

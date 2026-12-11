@@ -16,6 +16,11 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mercurio.client.feature.entry.domain.CodeScale
+import org.mercurio.client.feature.entry.domain.TextFont
+import org.mercurio.client.feature.entry.domain.TextScale
+import org.mercurio.client.feature.entry.domain.TextSettings
+import org.mercurio.client.feature.entry.domain.TextSpacing
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -392,6 +397,115 @@ class ChatDesignStatesTest {
         captureChat(ChatDesignFixtures.clarificationFiveOptions(), dark = false)
 
     @Test
+    fun chat_53_text_default_light() = captureChat(ChatDesignFixtures.codeBlock(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_53_text_default_dark() = captureChat(ChatDesignFixtures.codeBlock(), dark = true)
+
+    @Test
+    fun chat_54_mono_text_font_light() =
+        captureChat(
+            ChatDesignFixtures.codeBlock(),
+            dark = false,
+            textSettings = TextSettings(textFont = TextFont.PlexMono),
+        )
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_54_mono_text_font_dark() =
+        captureChat(
+            ChatDesignFixtures.codeBlock(),
+            dark = true,
+            textSettings = TextSettings(textFont = TextFont.PlexMono),
+        )
+
+    @Test
+    fun chat_55_text_max_relaxed_light() =
+        captureChat(
+            ChatDesignFixtures.codeBlock(),
+            dark = false,
+            textSettings = TextSettings(textScale = TextScale.OneHundredForty, spacing = TextSpacing.Relaxed),
+        )
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_55_text_max_relaxed_dark() =
+        captureChat(
+            ChatDesignFixtures.codeBlock(),
+            dark = true,
+            textSettings = TextSettings(textScale = TextScale.OneHundredForty, spacing = TextSpacing.Relaxed),
+        )
+
+    @Test
+    fun chat_56_text_min_compact_light() =
+        captureChat(
+            ChatDesignFixtures.codeBlock(),
+            dark = false,
+            textSettings = TextSettings(textScale = TextScale.Ninety, spacing = TextSpacing.Compact),
+        )
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_56_text_min_compact_dark() =
+        captureChat(
+            ChatDesignFixtures.codeBlock(),
+            dark = true,
+            textSettings = TextSettings(textScale = TextScale.Ninety, spacing = TextSpacing.Compact),
+        )
+
+    @Test
+    fun chat_57_code_max_light() =
+        captureChat(
+            ChatDesignFixtures.codeBlock(),
+            dark = false,
+            textSettings = TextSettings(codeScale = CodeScale.OneHundredTwentyFive),
+        )
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_57_code_max_dark() =
+        captureChat(
+            ChatDesignFixtures.codeBlock(),
+            dark = true,
+            textSettings = TextSettings(codeScale = CodeScale.OneHundredTwentyFive),
+        )
+
+    @Test
+    fun chat_58_font_scale_200_text_light() = captureChat(ChatDesignFixtures.codeBlock(), dark = false, fontScale = 2f)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_58_font_scale_200_text_dark() = captureChat(ChatDesignFixtures.codeBlock(), dark = true, fontScale = 2f)
+
+    @Test
+    fun chat_59_combined_scale_250_light() =
+        captureChat(
+            ChatDesignFixtures.codeBlock(),
+            dark = false,
+            fontScale = 2f,
+            textSettings =
+                TextSettings(
+                    textScale = TextScale.OneHundredForty,
+                    codeScale = CodeScale.OneHundredTwentyFive,
+                ),
+        )
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_59_combined_scale_250_dark() =
+        captureChat(
+            ChatDesignFixtures.codeBlock(),
+            dark = true,
+            fontScale = 2f,
+            textSettings =
+                TextSettings(
+                    textScale = TextScale.OneHundredForty,
+                    codeScale = CodeScale.OneHundredTwentyFive,
+                ),
+        )
+
+    @Test
     @Config(qualifiers = "w360dp-h800dp-night")
     fun chat_52_clarification_five_options_dark() =
         captureChat(ChatDesignFixtures.clarificationFiveOptions(), dark = true)
@@ -400,12 +514,13 @@ class ChatDesignStatesTest {
         detail: SessionDetailState,
         dark: Boolean,
         fontScale: Float = 1f,
+        textSettings: TextSettings = TextSettings(),
         beforeCapture: () -> Unit = {},
     ) {
         composeTestRule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
-                HermesTheme(darkTheme = dark) {
+                HermesTheme(darkTheme = dark, textSettings = textSettings) {
                     SessionDetailContent(detail = detail, onEvent = {})
                 }
             }

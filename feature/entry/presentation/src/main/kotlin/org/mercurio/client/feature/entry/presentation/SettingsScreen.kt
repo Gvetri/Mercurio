@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -56,12 +57,14 @@ internal fun SettingsContent(
                     .clip(tokens.shapes.large)
                     .background(tokens.colorScheme.surface)
                     .verticalScroll(rememberScrollState())
+                    .imePadding()
                     .padding(horizontal = tokens.spacing.m, vertical = tokens.spacing.s),
         ) {
             SettingsConnectionSection(state = state)
             SettingsSecuritySection(state = state, onEvent = onEvent)
             SettingsNotificationSection(state = state, onEvent = onEvent)
             SettingsMediaSection(state = state, onEvent = onEvent)
+            SettingsAppearanceSection(state = state, onEvent = onEvent)
             SettingsDiagnosticsSection(state = state, onEvent = onEvent)
             SettingsAppUpdatesSection(state = state, onEvent = onEvent)
             SettingsAboutSection(state = state)

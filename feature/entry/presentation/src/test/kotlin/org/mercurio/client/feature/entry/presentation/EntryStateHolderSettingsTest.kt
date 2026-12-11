@@ -8,9 +8,16 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mercurio.client.feature.entry.application.EntryState
+import org.mercurio.client.feature.entry.domain.CodeFont
+import org.mercurio.client.feature.entry.domain.CodeScale
 import org.mercurio.client.feature.entry.domain.ImageLoadingSettingsStore
 import org.mercurio.client.feature.entry.domain.InstallSource
 import org.mercurio.client.feature.entry.domain.SessionPage
+import org.mercurio.client.feature.entry.domain.TextFont
+import org.mercurio.client.feature.entry.domain.TextScale
+import org.mercurio.client.feature.entry.domain.TextSettings
+import org.mercurio.client.feature.entry.domain.TextSettingsStore
+import org.mercurio.client.feature.entry.domain.TextSpacing
 
 class EntryStateHolderSettingsTest {
     @Test
@@ -195,6 +202,124 @@ class EntryStateHolderSettingsTest {
             holder.close()
         }
     }
+
+    @Test
+    fun a_stored_text_selection_lands_in_the_initial_state_before_any_composition() {
+        val store =
+            FakeTextSettingsStore(TextSettings(textFont = TextFont.PlexMono, spacing = TextSpacing.Relaxed))
+        val holder =
+            EntryStateHolder(
+                initialState = EntryState(),
+                dependencies = EntryStateHolderDependencies(textSettingsStore = store),
+            )
+
+        try {
+            assertEquals(TextFont.PlexMono, holder.uiState.value.textSettings.textFont)
+            assertEquals(TextSpacing.Relaxed, holder.uiState.value.textSettings.spacing)
+        } finally {
+            holder.close()
+        }
+    }
+
+    @Test
+    fun changing_each_text_value_updates_the_state_and_persists_the_selection() =
+        runTest {
+            val store = FakeTextSettingsStore()
+            val holder = holderWithTextStore(store)
+
+            try {
+                holder.onEvent(EntryUiEvent.TextFontChanged(TextFont.SystemSans))
+                holder.onEvent(EntryUiEvent.CodeFontChanged(CodeFont.SystemMono))
+                holder.onEvent(EntryUiEvent.TextScaleChanged(TextScale.OneHundredForty))
+                holder.onEvent(EntryUiEvent.CodeScaleChanged(CodeScale.OneHundredTwelve))
+                holder.onEvent(EntryUiEvent.TextSpacingChanged(TextSpacing.Compact))
+                awaitStateChangesApplied(holder)
+
+                assertEquals(
+                    TextSettings(
+                        textFont = TextFont.SystemSans,
+                        codeFont = CodeFont.SystemMono,
+                        textScale = TextScale.OneHundredForty,
+                        codeScale = CodeScale.OneHundredTwelve,
+                        spacing = TextSpacing.Compact,
+                    ),
+                    holder.uiState.value.textSettings,
+                )
+                assertEquals(5, store.saveCount)
+                assertEquals(holder.uiState.value.textSettings, store.load())
+            } finally {
+                holder.close()
+            }
+        }
+
+    @Test
+    fun resetting_writes_all_five_defaults_in_one_transition_and_one_save() =
+        runTest {
+            val store = FakeTextSettingsStore(TextSettings(textScale = TextScale.OneHundredTwentyFive))
+            val holder = holderWithTextStore(store)
+
+            try {
+                holder.onEvent(EntryUiEvent.ResetTextSettingsClicked)
+                awaitStateChangesApplied(holder)
+
+                assertEquals(TextSettings(), holder.uiState.value.textSettings)
+                assertEquals(1, store.saveCount)
+                assertEquals(TextSettings(), store.load())
+            } finally {
+                holder.close()
+            }
+        }
+
+    @Test
+    fun the_text_settings_flow_never_touches_the_gateway() =
+        runTest {
+            val gateway = FakeSessionGateway()
+            gateway.enqueueList(SessionPage(listOf(entrySession("session-one", "Listed title")), null))
+            val store = FakeTextSettingsStore()
+            val holder =
+                holder(
+                    repository = FakeGatewayConnectionRepository(),
+                    verifier = { _, _ ->
+                        clientManifestCapabilities()
+                    },
+                    gateway = gateway,
+                    dependencies = EntryStateHolderDependencies(textSettingsStore = store),
+                )
+
+            try {
+                verify(holder)
+                awaitSessions(holder, "session-one")
+                holder.onEvent(EntryUiEvent.OpenSettingsClicked)
+                val requestsAfterOpen = gateway.listRequests.size
+
+                holder.onEvent(EntryUiEvent.TextFontChanged(TextFont.PlexMono))
+                holder.onEvent(EntryUiEvent.TextScaleChanged(TextScale.Ninety))
+                awaitStateChangesApplied(holder)
+                assertEquals(
+                    TextSettings(textFont = TextFont.PlexMono, textScale = TextScale.Ninety),
+                    holder.uiState.value.textSettings,
+                )
+
+                holder.onEvent(EntryUiEvent.ResetTextSettingsClicked)
+                awaitStateChangesApplied(holder)
+
+                assertEquals(requestsAfterOpen, gateway.listRequests.size)
+                assertEquals(TextSettings(), holder.uiState.value.textSettings)
+                assertEquals(TextSettings(), store.load())
+            } finally {
+                holder.close()
+            }
+        }
+
+    private fun holderWithTextStore(store: FakeTextSettingsStore): EntryStateHolder =
+        EntryStateHolder(
+            initialState = EntryState(),
+            dependencies = EntryStateHolderDependencies(textSettingsStore = store),
+        )
+
+    private suspend fun awaitStateChangesApplied(holder: EntryStateHolder) {
+        holder.awaitStateChangesApplied()
+    }
 }
 
 private class FakeImageLoadingSettingsStore(
@@ -204,5 +329,19 @@ private class FakeImageLoadingSettingsStore(
 
     override fun saveEnabled(enabled: Boolean) {
         this.enabled = enabled
+    }
+}
+
+private class FakeTextSettingsStore(
+    private var settings: TextSettings = TextSettings(),
+) : TextSettingsStore {
+    var saveCount = 0
+        private set
+
+    override fun load(): TextSettings = settings
+
+    override fun save(settings: TextSettings) {
+        this.settings = settings
+        saveCount++
     }
 }

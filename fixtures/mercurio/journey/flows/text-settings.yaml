@@ -1,0 +1,142 @@
+appId: org.mercurio.client
+name: text-settings
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    when:
+      visible: "Send crash and error reports[?]"
+    commands:
+      - tapOn: "Don't send"
+- tapOn: "Add Gateway Connection"
+- tapOn: "Gateway address"
+- inputText: "https://10.0.2.2:18443"
+- hideKeyboard
+- tapOn: "Gateway credential"
+- inputText: "synthetic-token"
+- hideKeyboard
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "mercurio"
+    timeout: 30000
+- tapOn: "Text Session"
+- extendedWaitUntil:
+    visible: "Back to Sessions"
+    timeout: 30000
+- assertVisible: '\[ show more \]'
+- assertNotVisible: "Fold line 16"
+- takeScreenshot: text-settings-fold-default
+- tapOn: "Back to Sessions"
+- extendedWaitUntil:
+    visible: "Text Session"
+    timeout: 30000
+- tapOn: "Search Sessions"
+- inputText: "Text"
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "CONNECTION"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "settings-type-preview"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: "settings-preview-label"
+- assertVisible: "gateway :: connected · 2 messages"
+- takeScreenshot: text-settings-preview-keyboard
+- hideKeyboard
+- tapOn:
+    id: "settings-text-size-row"
+- tapOn:
+    id: "text-size-140"
+- assertVisible: "140 %"
+- tapOn:
+    id: "settings-code-size-row"
+- tapOn:
+    id: "code-size-125"
+- assertVisible: "125 %"
+- takeScreenshot: text-settings-block-changed
+- back
+- extendedWaitUntil:
+    visible: "Text Session"
+    timeout: 30000
+- tapOn: "Text Session"
+- extendedWaitUntil:
+    visible: "Back to Sessions"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: '\[ show more \]'
+    direction: DOWN
+    timeout: 30000
+- assertVisible: '\[ show more \]'
+- assertNotVisible: "Fold line 16"
+- takeScreenshot: text-settings-fold-after-change
+- tapOn: "Back to Sessions"
+- extendedWaitUntil:
+    visible: "Text Session"
+    timeout: 30000
+- runAdbCommand: shell settings put system font_scale 2.0
+- launchApp:
+    clearState: false
+- runFlow:
+    when:
+      notVisible: "Text Session"
+    commands:
+      - tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "Text Session"
+    timeout: 30000
+- tapOn: "Text Session"
+- extendedWaitUntil:
+    visible: "Back to Sessions"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: '\[ show more \]'
+    direction: DOWN
+    timeout: 30000
+- assertVisible: '\[ show more \]'
+- assertNotVisible: "Fold line 16"
+- scrollUntilVisible:
+    element:
+      text: "Fold line 12"
+    direction: DOWN
+    timeout: 30000
+- assertVisible: "Fold line 12"
+- takeScreenshot: text-settings-fold-250
+- tapOn: "Back to Sessions"
+- extendedWaitUntil:
+    visible: "Text Session"
+    timeout: 30000
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "CONNECTION"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "140 %"
+    direction: DOWN
+    timeout: 30000
+- assertVisible: "140 %"
+- assertVisible: "125 %"
+- scrollUntilVisible:
+    element:
+      id: "settings-preview-label"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: "settings-preview-prose"
+- assertVisible: "The Gateway streams one answer\\. Run git add \\. before you send\\."
+- assertVisible:
+    id: "settings-preview-code"
+- assertVisible: "fun main\\(\\) \\{\n    val session = gateway\\.open\\(\\)\n    println\\(session\\.id\\)\n\\}"
+- assertVisible: "gateway :: connected · 2 messages"
+- takeScreenshot: text-settings-preview-250
+- runAdbCommand: shell settings put system font_scale 1.0
+- back
+- extendedWaitUntil:
+    visible: "Text Session"
+    timeout: 30000
+- takeScreenshot: text-settings-returned-to-sessions

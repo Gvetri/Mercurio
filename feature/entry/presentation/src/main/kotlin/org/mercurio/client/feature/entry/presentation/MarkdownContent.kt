@@ -57,11 +57,10 @@ internal fun MarkdownContent(
     blockSpacing: Dp? = null,
 ) {
     val tokens = LocalHermesDesignTokens.current
-    val spacing = tokens.spacing
     val blocks = remember(markdown) { parseSafeMarkdown(markdown) }
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(blockSpacing ?: spacing.s),
+        verticalArrangement = Arrangement.spacedBy(blockSpacing ?: tokens.proseParagraphGap),
     ) {
         blocks.forEach { block ->
             MarkdownBlockContent(block = block, actions = actions, onTableExpand = onTableExpand)
@@ -124,6 +123,7 @@ private fun MarkdownSpans(
                     onOpenLink = actions.openLink,
                     codeBackground = tokens.componentColors.inset,
                     math = math,
+                    inlineCodeSpan = tokens.inlineCodeSpan,
                 ),
             inlineContent = math?.contents.orEmpty(),
         )
@@ -142,6 +142,7 @@ private fun MarkdownSpans(
                                 onOpenLink = actions.openLink,
                                 codeBackground = tokens.componentColors.inset,
                                 math = math,
+                                inlineCodeSpan = tokens.inlineCodeSpan,
                             ),
                         inlineContent = math?.contents.orEmpty(),
                     )
@@ -207,6 +208,7 @@ private fun MarkdownHeading(
                 onOpenLink = actions.openLink,
                 codeBackground = tokens.componentColors.inset,
                 math = math,
+                inlineCodeSpan = tokens.inlineCodeSpan,
             ),
         style = style,
         modifier = Modifier.semantics { heading() },
@@ -253,6 +255,7 @@ private fun MarkdownBlockquote(
                     onOpenLink = actions.openLink,
                     codeBackground = tokens.componentColors.inset,
                     math = math,
+                    inlineCodeSpan = tokens.inlineCodeSpan,
                 ),
             modifier = Modifier.weight(1f),
             inlineContent = math?.contents.orEmpty(),
@@ -308,9 +311,10 @@ internal fun List<MarkdownSpan>.toAnnotatedString(
     onOpenLink: (String) -> Unit,
     codeBackground: Color?,
     math: InlineMathContent? = null,
+    inlineCodeSpan: SpanStyle = HermesInlineCodeSpan,
 ): AnnotatedString =
     buildAnnotatedString {
-        val codeStyle = HermesInlineCodeSpan.copy(background = codeBackground ?: Color.Unspecified)
+        val codeStyle = inlineCodeSpan.copy(background = codeBackground ?: Color.Unspecified)
         this@toAnnotatedString.forEachIndexed { index, span ->
             val mathId = math?.idFor(index)
             if (mathId != null) {

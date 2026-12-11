@@ -23,6 +23,7 @@ import org.mercurio.client.feature.entry.domain.RunStatusNotificationSettingsSto
 import org.mercurio.client.feature.entry.domain.RunStatusNotifier
 import org.mercurio.client.feature.entry.domain.RunSubmissionUncertaintyStore
 import org.mercurio.client.feature.entry.domain.SessionDraftStore
+import org.mercurio.client.feature.entry.domain.TextSettingsStore
 
 data class EntryStateHolderDependencies(
     val loadEntryState: (suspend () -> EntryState)? = null,
@@ -41,6 +42,7 @@ data class EntryStateHolderDependencies(
     val requestRunStatusNotificationPermission: (() -> Unit)? = null,
     val runStatusNotificationSettingsStore: RunStatusNotificationSettingsStore? = null,
     val imageLoadingSettingsStore: ImageLoadingSettingsStore? = null,
+    val textSettingsStore: TextSettingsStore? = null,
     val runStatusNotificationPermission: RunStatusNotificationPermission? = null,
     val runStatusNotifier: RunStatusNotifier? = null,
     val localDiagnostics: LocalDiagnosticsPorts? = null,

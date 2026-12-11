@@ -18,6 +18,7 @@ import org.mercurio.client.feature.entry.domain.NightlyUpdateFeed
 import org.mercurio.client.feature.entry.domain.RunGatewayPort
 import org.mercurio.client.feature.entry.domain.RunStatusNotificationSettingsStore
 import org.mercurio.client.feature.entry.domain.SessionGatewayPort
+import org.mercurio.client.feature.entry.domain.TextSettingsStore
 
 data class EntryWiringOverrides(
     val capabilityDiscovery: ((String, String) -> GatewayCapabilities)? = null,
@@ -39,5 +40,6 @@ data class EntryWiringOverrides(
     val imageLoadingSettingsStore: ImageLoadingSettingsStore? = null,
     val appLockSettingsStore: AppLockSettingsStore? = null,
     val appLockEnrolment: AppLockEnrolment? = null,
+    val textSettingsStore: TextSettingsStore? = null,
     val sentryDsn: String? = null,
 )

@@ -149,7 +149,7 @@ internal data class SettingsSwitchRowModel(
 
 private val SETTINGS_SECTION_HEADER_HEIGHT = 28.dp
 
-private val SETTINGS_ROW_HEIGHT = 56.dp
+internal val SETTINGS_ROW_HEIGHT = 56.dp
 
 private val SETTINGS_ACTION_ROW_HEIGHT = 48.dp
 

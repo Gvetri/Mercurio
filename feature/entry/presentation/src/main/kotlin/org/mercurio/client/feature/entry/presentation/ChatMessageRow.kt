@@ -178,7 +178,7 @@ private fun ChatFailedRow(
                 MarkdownContent(
                     markdown = body,
                     actions = callbacks.actions,
-                    blockSpacing = tokens.spacing.xs,
+                    blockSpacing = tokens.proseParagraphGap,
                     onTableExpand = callbacks.onTableExpand,
                 )
             }

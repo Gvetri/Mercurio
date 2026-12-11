@@ -5,6 +5,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -15,12 +16,17 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mercurio.client.feature.entry.application.NightlyUpdateRefusal
+import org.mercurio.client.feature.entry.domain.CodeScale
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsent
 import org.mercurio.client.feature.entry.domain.InstallSource
 import org.mercurio.client.feature.entry.domain.NightlyApk
 import org.mercurio.client.feature.entry.domain.NightlyDownloadProgress
 import org.mercurio.client.feature.entry.domain.NightlyUpdateOffer
 import org.mercurio.client.feature.entry.domain.SessionId
+import org.mercurio.client.feature.entry.domain.TextFont
+import org.mercurio.client.feature.entry.domain.TextScale
+import org.mercurio.client.feature.entry.domain.TextSettings
+import org.mercurio.client.feature.entry.domain.TextSpacing
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -305,13 +311,14 @@ class SettingsDesignStatesTest {
         dark: Boolean,
         state: EntryUiState = settingsState(),
         fontScale: Float = 1f,
+        textSettings: TextSettings = TextSettings(),
         beforeCapture: () -> Unit = {},
     ) {
         composeTestRule.activity.actionBar?.hide()
         composeTestRule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
-                HermesTheme(darkTheme = dark) {
+                HermesTheme(darkTheme = dark, textSettings = textSettings) {
                     EntryScreen(state = state, onEvent = {})
                 }
             }
@@ -320,6 +327,184 @@ class SettingsDesignStatesTest {
         beforeCapture()
         composeTestRule.waitForIdle()
         captureScreenRoboImage()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-notnight")
+    fun settings_28_text_block_default_light() = captureSettings(dark = false, beforeCapture = ::scrollToTextBlock)
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-night")
+    fun settings_28_text_block_default_dark() = captureSettings(dark = true, beforeCapture = ::scrollToTextBlock)
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-notnight")
+    fun settings_29_text_font_menu_light() =
+        captureSettings(dark = false, beforeCapture = { openTextMenu(SETTINGS_TEXT_FONT_ROW_TAG) })
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-night")
+    fun settings_29_text_font_menu_dark() =
+        captureSettings(dark = true, beforeCapture = { openTextMenu(SETTINGS_TEXT_FONT_ROW_TAG) })
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-notnight")
+    fun settings_30_code_font_menu_light() =
+        captureSettings(dark = false, beforeCapture = { openTextMenu(SETTINGS_CODE_FONT_ROW_TAG) })
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-night")
+    fun settings_30_code_font_menu_dark() =
+        captureSettings(dark = true, beforeCapture = { openTextMenu(SETTINGS_CODE_FONT_ROW_TAG) })
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-notnight")
+    fun settings_31_text_size_menu_light() =
+        captureSettings(dark = false, beforeCapture = { openTextMenu(SETTINGS_TEXT_SIZE_ROW_TAG) })
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-night")
+    fun settings_31_text_size_menu_dark() =
+        captureSettings(dark = true, beforeCapture = { openTextMenu(SETTINGS_TEXT_SIZE_ROW_TAG) })
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-notnight")
+    fun settings_32_code_size_menu_light() =
+        captureSettings(dark = false, beforeCapture = { openTextMenu(SETTINGS_CODE_SIZE_ROW_TAG) })
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-night")
+    fun settings_32_code_size_menu_dark() =
+        captureSettings(dark = true, beforeCapture = { openTextMenu(SETTINGS_CODE_SIZE_ROW_TAG) })
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-notnight")
+    fun settings_33_spacing_menu_light() =
+        captureSettings(dark = false, beforeCapture = { openTextMenu(SETTINGS_SPACING_ROW_TAG) })
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-night")
+    fun settings_33_spacing_menu_dark() =
+        captureSettings(dark = true, beforeCapture = { openTextMenu(SETTINGS_SPACING_ROW_TAG) })
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-notnight")
+    fun settings_34_text_max_relaxed_light() =
+        captureSettings(
+            dark = false,
+            textSettings = TextSettings(textScale = TextScale.OneHundredForty, spacing = TextSpacing.Relaxed),
+            beforeCapture = ::scrollToTextBlock,
+        )
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-night")
+    fun settings_34_text_max_relaxed_dark() =
+        captureSettings(
+            dark = true,
+            textSettings = TextSettings(textScale = TextScale.OneHundredForty, spacing = TextSpacing.Relaxed),
+            beforeCapture = ::scrollToTextBlock,
+        )
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-notnight")
+    fun settings_35_mono_text_preview_light() =
+        captureSettings(
+            dark = false,
+            textSettings = TextSettings(textFont = TextFont.PlexMono),
+            beforeCapture = ::scrollToTextBlock,
+        )
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-night")
+    fun settings_35_mono_text_preview_dark() =
+        captureSettings(
+            dark = true,
+            textSettings = TextSettings(textFont = TextFont.PlexMono),
+            beforeCapture = ::scrollToTextBlock,
+        )
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-notnight")
+    fun settings_36_text_min_compact_light() =
+        captureSettings(
+            dark = false,
+            textSettings = TextSettings(textScale = TextScale.Ninety, spacing = TextSpacing.Compact),
+            beforeCapture = ::scrollToTextBlock,
+        )
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-night")
+    fun settings_36_text_min_compact_dark() =
+        captureSettings(
+            dark = true,
+            textSettings = TextSettings(textScale = TextScale.Ninety, spacing = TextSpacing.Compact),
+            beforeCapture = ::scrollToTextBlock,
+        )
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-notnight")
+    fun settings_37_code_max_light() =
+        captureSettings(
+            dark = false,
+            textSettings = TextSettings(codeScale = CodeScale.OneHundredTwentyFive),
+            beforeCapture = ::scrollToTextBlock,
+        )
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-night")
+    fun settings_37_code_max_dark() =
+        captureSettings(
+            dark = true,
+            textSettings = TextSettings(codeScale = CodeScale.OneHundredTwentyFive),
+            beforeCapture = ::scrollToTextBlock,
+        )
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-notnight")
+    fun settings_38_font_scale_200_text_light() =
+        captureSettings(dark = false, fontScale = 2f, beforeCapture = ::scrollToTextBlock)
+
+    @Test
+    @Config(qualifiers = "w360dp-h1100dp-night")
+    fun settings_38_font_scale_200_text_dark() =
+        captureSettings(dark = true, fontScale = 2f, beforeCapture = ::scrollToTextBlock)
+
+    @Test
+    @Config(qualifiers = "w360dp-h1196dp-notnight")
+    fun settings_39_combined_scale_250_light() =
+        captureSettings(
+            dark = false,
+            fontScale = 2f,
+            textSettings =
+                TextSettings(
+                    textScale = TextScale.OneHundredForty,
+                    codeScale = CodeScale.OneHundredTwentyFive,
+                ),
+            beforeCapture = ::scrollToTextBlock,
+        )
+
+    @Test
+    @Config(qualifiers = "w360dp-h1196dp-night")
+    fun settings_39_combined_scale_250_dark() =
+        captureSettings(
+            dark = true,
+            fontScale = 2f,
+            textSettings =
+                TextSettings(
+                    textScale = TextScale.OneHundredForty,
+                    codeScale = CodeScale.OneHundredTwentyFive,
+                ),
+            beforeCapture = ::scrollToTextBlock,
+        )
+
+    private fun scrollToTextBlock() {
+        composeTestRule.onNodeWithText("Text font").performScrollTo()
+    }
+
+    private fun openTextMenu(rowTag: String) {
+        scrollToTextBlock()
+        composeTestRule.onNodeWithTag(rowTag).performClick()
+        composeTestRule.waitForIdle()
     }
 
     private fun openConnectionMenu() {

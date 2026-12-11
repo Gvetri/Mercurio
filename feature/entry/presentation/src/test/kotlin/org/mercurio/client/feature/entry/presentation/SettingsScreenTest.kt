@@ -78,12 +78,19 @@ class SettingsScreenTest {
         composeTestRule.onNodeWithText("SECURITY").assertIsDisplayed()
         composeTestRule.onNodeWithText("NOTIFICATIONS").assertIsDisplayed()
         composeTestRule.onNodeWithText("MEDIA").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("DIAGNOSTICS").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("APP UPDATES").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("Connected · gateway ready").assertIsDisplayed()
-        composeTestRule.onNodeWithText("App lock").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Connected · gateway ready").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("App lock").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Notifications").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Load pictures automatically").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("APPEARANCE").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("TEXT").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Text font").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Code font").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Text size").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Code size").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Spacing").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Reset text settings").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("DIAGNOSTICS").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Local diagnostics").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Clear cached conversations").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Version").performScrollTo().assertIsDisplayed()
@@ -100,6 +107,7 @@ class SettingsScreenTest {
     }
 
     @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h2200dp")
     fun settings_sections_are_ordered_from_top_to_bottom() {
         composeTestRule.setContent {
             HermesTheme {
@@ -108,9 +116,10 @@ class SettingsScreenTest {
         }
 
         val tops =
-            listOf("CONNECTION", "SECURITY", "NOTIFICATIONS", "MEDIA", "DIAGNOSTICS").map { label ->
-                composeTestRule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.top
-            }
+            listOf("CONNECTION", "SECURITY", "NOTIFICATIONS", "MEDIA", "APPEARANCE", "TEXT", "DIAGNOSTICS")
+                .map { label ->
+                    composeTestRule.onNodeWithText(label).fetchSemanticsNode().boundsInRoot.top
+                }
         assertEquals(tops.sorted(), tops)
 
         composeTestRule.onNode(hasScrollAction()).performScrollToNode(hasText("ABOUT"))

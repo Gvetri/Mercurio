@@ -66,6 +66,7 @@ journeys=(
     model-picker-refusal
     model-catalog-row-mismatch
     message-fold
+    text-settings
 )
 
 flow_selection=""
