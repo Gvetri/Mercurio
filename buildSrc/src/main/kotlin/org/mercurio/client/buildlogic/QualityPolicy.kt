@@ -68,6 +68,7 @@ object QualityPolicy {
         BoundaryDoubleRequirement("InstalledBuildProvider", "datasource"),
         BoundaryDoubleRequirement("ErrorReportingConsentStore", "repository"),
         BoundaryDoubleRequirement("AppLockSettingsStore", "repository"),
+        BoundaryDoubleRequirement("TextSettingsStore", "repository"),
         BoundaryDoubleRequirement("AppLockEnrolment", "datasource"),
         BoundaryDoubleRequirement("NightlyUpdateFeed", "repository"),
         BoundaryDoubleRequirement("NightlyApkDownload", "datasource"),

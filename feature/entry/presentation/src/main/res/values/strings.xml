@@ -209,6 +209,29 @@
     <string name="settings_install_source_google_play">Google Play</string>
     <string name="settings_install_source_other">Other source</string>
     <string name="settings_value_unknown">unknown</string>
+    <string name="settings_section_appearance">APPEARANCE</string>
+    <string name="settings_section_text">TEXT</string>
+    <string name="settings_text_font_row">Text font</string>
+    <string name="settings_code_font_row">Code font</string>
+    <string name="settings_text_size_row">Text size</string>
+    <string name="settings_code_size_row">Code size</string>
+    <string name="settings_spacing_row">Spacing</string>
+    <string name="settings_font_plex_sans" translatable="false">Plex Sans</string>
+    <string name="settings_font_plex_mono" translatable="false">Plex Mono</string>
+    <string name="settings_font_system_sans">System sans</string>
+    <string name="settings_font_system_mono">System monospace</string>
+    <string name="settings_size_percent">%1$d %%</string>
+    <string name="settings_spacing_compact">Compact</string>
+    <string name="settings_spacing_normal">Normal</string>
+    <string name="settings_spacing_relaxed">Relaxed</string>
+    <string name="settings_text_reset">Reset text settings</string>
+    <string name="settings_choice_mark" translatable="false">▾</string>
+    <string name="settings_text_menu_mark" translatable="false">✓</string>
+    <string name="settings_text_preview_prose_start">"The Gateway streams one answer. Run "</string>
+    <string name="settings_text_preview_inline_code" translatable="false">git add .</string>
+    <string name="settings_text_preview_prose_end">" before you send."</string>
+    <string name="settings_text_preview_code" translatable="false">fun main() {\n    val session = gateway.open()\n    println(session.id)\n}</string>
+    <string name="settings_text_preview_label">gateway :: connected · 2 messages</string>
     <string name="chat_image_not_loaded">Image not loaded.</string>
     <string name="chat_image_load">Load image</string>
 

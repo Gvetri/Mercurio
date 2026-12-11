@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.takeOrElse
@@ -29,6 +30,8 @@ import androidx.compose.ui.unit.takeOrElse
 data class HermesDesignTokens(
     val colorScheme: ColorScheme,
     val typography: Typography,
+    val codeStyle: TextStyle,
+    val proseParagraphGap: Dp,
     val spacing: HermesSpacing,
     val shapes: Shapes,
     val elevation: HermesElevation,
@@ -73,6 +76,10 @@ val MercurioCodeStyle =
     packDTextStyle(IbmPlexMono, 14f, 21f, FontWeight.Normal)
 
 internal val HermesInlineCodeSpan = SpanStyle(fontFamily = IbmPlexMono)
+
+/** The inline-code face of the current token set: the code family at the surrounding body size. */
+internal val HermesDesignTokens.inlineCodeSpan: SpanStyle
+    get() = SpanStyle(fontFamily = codeStyle.fontFamily)
 
 private fun packDTextStyle(
     family: FontFamily,
@@ -364,6 +371,8 @@ val HermesLightTokens: HermesDesignTokens =
     HermesDesignTokens(
         colorScheme = HermesLightColorScheme,
         typography = HermesTypography,
+        codeStyle = MercurioCodeStyle,
+        proseParagraphGap = HermesSpacingScale.s,
         spacing = HermesSpacingScale,
         shapes = HermesShapes,
         elevation = HermesElevationScale,
@@ -375,6 +384,8 @@ val HermesDarkTokens: HermesDesignTokens =
     HermesDesignTokens(
         colorScheme = HermesDarkColorScheme,
         typography = HermesTypography,
+        codeStyle = MercurioCodeStyle,
+        proseParagraphGap = HermesSpacingScale.s,
         spacing = HermesSpacingScale,
         shapes = HermesShapes,
         elevation = HermesElevationScale,

@@ -79,7 +79,7 @@ internal fun EntryRoot(
     autoLoadImages: Boolean,
     exportHost: MessageImageExportHost,
 ) {
-    HermesTheme {
+    HermesTheme(textSettings = state.textSettings) {
         MessageImageProvider(loadImage = sources.loadImage, autoLoad = autoLoadImages) {
             LinkPreviewProvider(loadPreview = sources.loadPreview) {
                 MessageImageExportProvider(

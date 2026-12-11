@@ -55,6 +55,7 @@ class EntryStateHolder(
     internal val requestRunStatusNotificationPermission = dependencies.requestRunStatusNotificationPermission
     internal val runStatusNotificationSettingsStore = dependencies.runStatusNotificationSettingsStore
     internal val imageLoadingSettingsStore = dependencies.imageLoadingSettingsStore
+    internal val textSettingsStore = dependencies.textSettingsStore
     internal val runStatusNotificationPermission = dependencies.runStatusNotificationPermission
     internal val runStatusNotifier = dependencies.runStatusNotifier
     internal val localDiagnostics = dependencies.localDiagnostics
@@ -374,6 +375,13 @@ private suspend fun EntryStateHolder.dispatchSettingsEvent(event: EntryUiEvent.S
         is EntryUiEvent.ConfirmClearHistoryCacheClicked,
         is EntryUiEvent.CancelClearHistoryCacheClicked,
         -> dispatchSettingsHistoryEvent(event)
+        is EntryUiEvent.TextFontChanged,
+        is EntryUiEvent.CodeFontChanged,
+        is EntryUiEvent.TextScaleChanged,
+        is EntryUiEvent.CodeScaleChanged,
+        is EntryUiEvent.TextSpacingChanged,
+        is EntryUiEvent.ResetTextSettingsClicked,
+        -> dispatchTextSettingsEvent(event)
     }
 }
 

@@ -2,6 +2,7 @@ package org.mercurio.client.feature.entry.presentation
 
 import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsent
+import org.mercurio.client.feature.entry.domain.TextSettings
 
 internal fun EntryStateHolder.restoredUiState(
     entryState: EntryState,
@@ -12,6 +13,7 @@ internal fun EntryStateHolder.restoredUiState(
         .copy(
             runStatusNotifications = restoredRunStatusNotificationState(),
             autoLoadImages = imageLoadingSettingsStore?.loadEnabled() ?: true,
+            textSettings = textSettingsStore?.load() ?: TextSettings(),
             isErrorReportingConsentRequired = consent == ErrorReportingConsent.Undecided,
             errorReportingConsent = consent ?: ErrorReportingConsent.Undecided,
             isErrorReportingConfigured = isErrorReportingConfigured,

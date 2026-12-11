@@ -117,6 +117,7 @@ object EntryWiring {
                     runStatusNotificationSettingsStore =
                         resolvedRunStatusNotificationSettingsStore(context, overrides),
                     imageLoadingSettingsStore = resolvedImageLoadingSettingsStore(context, overrides),
+                    textSettingsStore = resolvedTextSettingsStore(context, overrides),
                     runStatusNotificationPermission = AndroidRunStatusNotificationPermission(context),
                     runStatusNotifier = SystemRunStatusNotifier(context),
                     requestRunStatusNotificationPermission = hostActions.requestRunStatusNotificationPermission,

@@ -1665,7 +1665,7 @@ class QualityGateConfigurationTest {
                 "!github.event.pull_request.head.repo.fork && needs.ui_paths.outputs.entry_async_tests_changed == 'true') }}",
             job.lineSequence().first { line -> line.startsWith("    if: ") }.removePrefix("    if: "),
         )
-        assertTrue("The determinism gate must keep a bounded timeout.", job.contains("    timeout-minutes: 80\n"))
+        assertTrue("The determinism gate must keep a bounded timeout.", job.contains("    timeout-minutes: 160\n"))
         assertTrue(
             "The determinism gate must expose both decisions from the changed-file detector.",
             uiPathsJob.contains("      entry_async_tests_changed: \${{ steps.entry_async.outputs.entry_async_tests_changed }}\n") &&

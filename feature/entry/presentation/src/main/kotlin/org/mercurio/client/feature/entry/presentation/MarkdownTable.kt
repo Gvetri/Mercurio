@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -232,8 +233,8 @@ private fun TableCell(
     val spans = remember(spec.text) { parseInline(spec.text) }
     val math = rememberInlineMath(spans, style, LocalContentColor.current)
     val annotated =
-        remember(spec.text, linkColor, actions, math) {
-            tableCellText(spec.text, linkColor, actions.openLink, math)
+        remember(spec.text, linkColor, actions, math, tokens.inlineCodeSpan) {
+            tableCellText(spec.text, linkColor, actions.openLink, math, tokens.inlineCodeSpan)
         }
     Text(
         text = annotated,
@@ -269,12 +270,14 @@ internal fun tableCellText(
     linkColor: Color,
     onOpenLink: (String) -> Unit,
     math: InlineMathContent? = null,
+    inlineCodeSpan: SpanStyle = HermesInlineCodeSpan,
 ): AnnotatedString =
     parseInline(text).toAnnotatedString(
         linkColor = linkColor,
         onOpenLink = onOpenLink,
         codeBackground = null,
         math = math,
+        inlineCodeSpan = inlineCodeSpan,
     )
 
 private fun MarkdownBlock.Table.collectionInfo(): CollectionInfo {

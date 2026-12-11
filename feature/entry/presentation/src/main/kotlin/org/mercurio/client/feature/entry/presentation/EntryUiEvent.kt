@@ -1,9 +1,14 @@
 package org.mercurio.client.feature.entry.presentation
 
+import org.mercurio.client.feature.entry.domain.CodeFont
+import org.mercurio.client.feature.entry.domain.CodeScale
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsent
 import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.SessionId
+import org.mercurio.client.feature.entry.domain.TextFont
+import org.mercurio.client.feature.entry.domain.TextScale
+import org.mercurio.client.feature.entry.domain.TextSpacing
 
 sealed interface EntryUiEvent {
     sealed interface Intake : EntryUiEvent
@@ -223,6 +228,28 @@ sealed interface EntryUiEvent {
     data object ConfirmClearHistoryCacheClicked : Settings
 
     data object CancelClearHistoryCacheClicked : Settings
+
+    data class TextFontChanged(
+        val value: TextFont,
+    ) : Settings
+
+    data class CodeFontChanged(
+        val value: CodeFont,
+    ) : Settings
+
+    data class TextScaleChanged(
+        val value: TextScale,
+    ) : Settings
+
+    data class CodeScaleChanged(
+        val value: CodeScale,
+    ) : Settings
+
+    data class TextSpacingChanged(
+        val value: TextSpacing,
+    ) : Settings
+
+    data object ResetTextSettingsClicked : Settings
 
     sealed interface Diagnostics : EntryUiEvent
 

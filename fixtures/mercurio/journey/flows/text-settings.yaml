@@ -1,0 +1,124 @@
+appId: org.mercurio.client
+name: text-settings
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    when:
+      visible: "Send crash and error reports[?]"
+    commands:
+      - tapOn: "Don't send"
+- tapOn: "Add Gateway Connection"
+- tapOn: "Gateway address"
+- inputText: "https://10.0.2.2:18443"
+- hideKeyboard
+- tapOn: "Gateway credential"
+- inputText: "synthetic-token"
+- hideKeyboard
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "mercurio"
+    timeout: 30000
+- tapOn: "Text Session"
+- extendedWaitUntil:
+    visible: "Back to Sessions"
+    timeout: 30000
+- assertVisible: '\[ show more \]'
+- assertNotVisible: "Fold line 16"
+- takeScreenshot: text-settings-fold-default
+- tapOn: "Back to Sessions"
+- extendedWaitUntil:
+    visible: "Text Session"
+    timeout: 30000
+- tapOn: "Search Sessions"
+- inputText: "Text"
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "CONNECTION"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: "settings-preview-label"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: "settings-preview-label"
+- scrollUntilVisible:
+    element:
+      id: "settings-preview-prose"
+    direction: UP
+    timeout: 30000
+- assertVisible:
+    id: "settings-preview-prose"
+- scrollUntilVisible:
+    element:
+      id: "settings-preview-code"
+    direction: DOWN
+    timeout: 30000
+- assertVisible:
+    id: "settings-preview-code"
+- scrollUntilVisible:
+    element:
+      text: "gateway :: connected · 2 messages"
+    direction: DOWN
+    timeout: 30000
+- assertVisible: "gateway :: connected · 2 messages"
+- takeScreenshot: text-settings-preview-keyboard
+- scrollUntilVisible:
+    element:
+      id: "settings-text-size-row"
+    direction: UP
+    centerElement: true
+    timeout: 30000
+- tapOn:
+    id: "settings-text-size-row"
+- tapOn: "140 %"
+- assertVisible: "140 %"
+- tapOn:
+    id: "settings-code-size-row"
+- tapOn: "125 %"
+- assertVisible: "125 %"
+- scrollUntilVisible:
+    element:
+      id: "settings-code-font-row"
+    direction: UP
+    timeout: 30000
+- tapOn:
+    id: "settings-code-font-row"
+- tapOn: "System monospace"
+- assertVisible: "System monospace"
+- tapOn:
+    id: "settings-text-font-row"
+- tapOn: "Plex Mono"
+- assertVisible: "Plex Mono"
+- scrollUntilVisible:
+    element:
+      id: "settings-spacing-row"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: "settings-spacing-row"
+- tapOn: "Relaxed"
+- assertVisible: "Relaxed"
+- takeScreenshot: text-settings-block-changed
+- back
+- extendedWaitUntil:
+    visible: "Text Session"
+    timeout: 30000
+- tapOn: "Text Session"
+- extendedWaitUntil:
+    visible: "Back to Sessions"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: '\[ show more \]'
+    direction: DOWN
+    timeout: 30000
+- assertVisible: '\[ show more \]'
+- assertNotVisible: "Fold line 16"
+- takeScreenshot: text-settings-fold-after-change
+- tapOn: "Back to Sessions"
+- extendedWaitUntil:
+    visible: "Text Session"
+    timeout: 30000
+- takeScreenshot: text-settings-returned-to-sessions

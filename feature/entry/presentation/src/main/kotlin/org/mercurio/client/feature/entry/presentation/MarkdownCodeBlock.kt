@@ -74,7 +74,8 @@ internal fun MarkdownCodeBlock(
 
 @Composable
 private fun MarkdownCodeText(block: MarkdownBlock.CodeBlock) {
-    val syntaxColors = LocalHermesDesignTokens.current.syntaxColors
+    val designTokens = LocalHermesDesignTokens.current
+    val syntaxColors = designTokens.syntaxColors
     val code = block.code
     val language = block.language
     val modifier =
@@ -94,7 +95,7 @@ private fun MarkdownCodeText(block: MarkdownBlock.CodeBlock) {
         }
     Text(
         text = text,
-        style = MercurioCodeStyle,
+        style = designTokens.codeStyle,
         color = syntaxColors.punctuation,
         softWrap = false,
         modifier = modifier,
