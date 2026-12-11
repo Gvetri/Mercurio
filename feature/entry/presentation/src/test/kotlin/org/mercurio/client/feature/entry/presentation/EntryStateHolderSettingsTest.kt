@@ -222,6 +222,29 @@ class EntryStateHolderSettingsTest {
     }
 
     @Test
+    fun a_stored_text_selection_lands_in_the_state_through_the_startup_load_path() {
+        val store =
+            FakeTextSettingsStore(TextSettings(textFont = TextFont.PlexMono, spacing = TextSpacing.Relaxed))
+        val holder =
+            EntryStateHolder(
+                initialState = EntryState(),
+                dependencies =
+                    EntryStateHolderDependencies(
+                        textSettingsStore = store,
+                        loadEntryState = { EntryState() },
+                    ),
+            )
+
+        try {
+            runBlocking { holder.startupApplied.await() }
+            assertEquals(TextFont.PlexMono, holder.uiState.value.textSettings.textFont)
+            assertEquals(TextSpacing.Relaxed, holder.uiState.value.textSettings.spacing)
+        } finally {
+            holder.close()
+        }
+    }
+
+    @Test
     fun changing_each_text_value_updates_the_state_and_persists_the_selection() =
         runTest {
             val store = FakeTextSettingsStore()
