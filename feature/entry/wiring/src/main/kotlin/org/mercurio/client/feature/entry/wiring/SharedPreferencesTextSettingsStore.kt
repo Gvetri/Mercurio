@@ -32,14 +32,18 @@ class SharedPreferencesTextSettingsStore(
         )
 
     override fun save(settings: TextSettings) {
-        preferences
-            .edit()
-            .putString(KEY_TEXT_FONT, settings.textFont.persistedKey)
-            .putString(KEY_CODE_FONT, settings.codeFont.persistedKey)
-            .putString(KEY_TEXT_SCALE, settings.textScale.persistedKey)
-            .putString(KEY_CODE_SCALE, settings.codeScale.persistedKey)
-            .putString(KEY_SPACING, settings.spacing.persistedKey)
-            .commit()
+        check(
+            preferences
+                .edit()
+                .putString(KEY_TEXT_FONT, settings.textFont.persistedKey)
+                .putString(KEY_CODE_FONT, settings.codeFont.persistedKey)
+                .putString(KEY_TEXT_SCALE, settings.textScale.persistedKey)
+                .putString(KEY_CODE_SCALE, settings.codeScale.persistedKey)
+                .putString(KEY_SPACING, settings.spacing.persistedKey)
+                .commit(),
+        ) {
+            "Could not persist the text settings."
+        }
     }
 
     private companion object {
