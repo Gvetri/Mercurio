@@ -35,22 +35,36 @@ class HermesTypeScaleTest {
 
     @Test
     fun the_text_step_multiplies_every_role_including_labels() {
-        val scale =
-            buildHermesTypeScale(base, TextSettings(textScale = TextScale.OneHundredForty), systemFontScale = 1f)
+        TextScale.entries.forEach { step ->
+            val scale = buildHermesTypeScale(base, TextSettings(textScale = step), systemFontScale = 1f)
 
-        assertRole(scale.typography.bodyLarge, IbmPlexSans, 22.4f, 33.6f, FontWeight.Normal)
-        assertRole(scale.typography.labelLarge, IbmPlexMono, 19.6f, 28f, FontWeight.Medium)
-        assertRole(scale.typography.displaySmall, IbmPlexSans, 44.8f, 56f, FontWeight.Medium)
+            assertRole(scale.typography.bodyLarge, IbmPlexSans, 16f * step.factor, 24f * step.factor, FontWeight.Normal)
+            assertRole(
+                scale.typography.labelLarge,
+                IbmPlexMono,
+                14f * step.factor,
+                20f * step.factor,
+                FontWeight.Medium,
+            )
+            assertRole(
+                scale.typography.displaySmall,
+                IbmPlexSans,
+                32f * step.factor,
+                40f * step.factor,
+                FontWeight.Medium,
+            )
+        }
     }
 
     @Test
     fun the_code_step_multiplies_the_code_style_only() {
-        val scale =
-            buildHermesTypeScale(base, TextSettings(codeScale = CodeScale.OneHundredTwentyFive), systemFontScale = 1f)
+        CodeScale.entries.forEach { step ->
+            val scale = buildHermesTypeScale(base, TextSettings(codeScale = step), systemFontScale = 1f)
 
-        assertRole(scale.codeStyle, IbmPlexMono, 17.5f, 26.25f, FontWeight.Normal)
-        assertRole(scale.typography.bodyLarge, IbmPlexSans, 16f, 24f, FontWeight.Normal)
-        assertRole(scale.typography.labelLarge, IbmPlexMono, 14f, 20f, FontWeight.Medium)
+            assertRole(scale.codeStyle, IbmPlexMono, 14f * step.factor, 21f * step.factor, FontWeight.Normal)
+            assertRole(scale.typography.bodyLarge, IbmPlexSans, 16f, 24f, FontWeight.Normal)
+            assertRole(scale.typography.labelLarge, IbmPlexMono, 14f, 20f, FontWeight.Medium)
+        }
     }
 
     @Test
@@ -96,12 +110,25 @@ class HermesTypeScaleTest {
     @Test
     fun the_cap_holds_the_combined_scale_at_two_and_a_half() {
         assertEquals(1.4f, cappedTextStep(systemFontScale = 1f, step = 1.4f), 0f)
+        assertEquals(0.9f, cappedTextStep(systemFontScale = 1f, step = 0.9f), 0f)
+        assertEquals(1.12f, cappedTextStep(systemFontScale = 2f, step = 1.12f), 0f)
+        assertEquals(1f, cappedTextStep(systemFontScale = 2f, step = 1f), 0f)
         assertEquals(1.25f, cappedTextStep(systemFontScale = 2f, step = 1.4f), 0f)
         assertEquals(1.25f, cappedTextStep(systemFontScale = 2f, step = 1.25f), 0f)
+        assertEquals(1f, cappedTextStep(systemFontScale = 2.5f, step = 1f), 0f)
         assertEquals(1f, cappedTextStep(systemFontScale = 2.5f, step = 1.4f), 0f)
-        assertEquals(1f, cappedTextStep(systemFontScale = 3f, step = 1f), 0f)
-        assertEquals(0.9f, cappedTextStep(systemFontScale = 1f, step = 0.9f), 0f)
+        assertEquals(5f / 6f, cappedTextStep(systemFontScale = 3f, step = 1f), 1e-6f)
+        assertEquals(5f / 6f, cappedTextStep(systemFontScale = 3f, step = 1.4f), 1e-6f)
         assertEquals(25f / 30f, cappedTextStep(systemFontScale = 3f, step = 0.9f), 1e-6f)
+    }
+
+    @Test
+    fun a_system_scale_above_the_cap_lowers_the_default_step_inside_the_builder() {
+        val scale = buildHermesTypeScale(base, TextSettings(), systemFontScale = 3f)
+
+        assertRole(scale.typography.bodyLarge, IbmPlexSans, 16f * 5f / 6f, 24f * 5f / 6f, FontWeight.Normal)
+        assertRole(scale.typography.labelLarge, IbmPlexMono, 14f * 5f / 6f, 20f * 5f / 6f, FontWeight.Medium)
+        assertRole(scale.codeStyle, IbmPlexMono, 14f * 5f / 6f, 21f * 5f / 6f, FontWeight.Normal)
     }
 
     @Test

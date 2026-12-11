@@ -7,7 +7,6 @@ import androidx.compose.ui.unit.sp
 import org.mercurio.client.feature.entry.domain.CodeFont
 import org.mercurio.client.feature.entry.domain.TextFont
 import org.mercurio.client.feature.entry.domain.TextSettings
-import kotlin.math.max
 import kotlin.math.min
 
 /** The largest product of the system font scale and an app type step. */
@@ -15,18 +14,17 @@ internal const val MAX_EFFECTIVE_TEXT_SCALE = 2.5f
 
 /**
  * The app step that keeps the combined text scale within the cap: the product of the system font
- * scale and [step] never exceeds [MAX_EFFECTIVE_TEXT_SCALE], so a high system scale lowers a step
- * above 100 % only down to 100 % — the platform multiplier is never bypassed and the designed
- * size is never countered. A step at or below 100 % is lowered when the product would exceed the
- * cap, and a non-positive system scale leaves the step untouched.
+ * scale and [step] never exceeds [MAX_EFFECTIVE_TEXT_SCALE], so a high system scale lowers the
+ * step, below 100 % when that is what the cap needs. The platform multiplier is never bypassed:
+ * the system scale always applies, and the app step is the term that drops. A product already
+ * within the cap and a non-positive system scale leave the step untouched.
  */
 internal fun cappedTextStep(
     systemFontScale: Float,
     step: Float,
 ): Float {
     if (systemFontScale <= 0f || systemFontScale * step <= MAX_EFFECTIVE_TEXT_SCALE) return step
-    val allowance = MAX_EFFECTIVE_TEXT_SCALE / systemFontScale
-    return if (step >= 1f) max(1f, allowance) else min(step, allowance)
+    return min(step, MAX_EFFECTIVE_TEXT_SCALE / systemFontScale)
 }
 
 /** The one builder's output: the scaled Material roles and the scaled code style. */
@@ -40,15 +38,17 @@ internal data class HermesTypeScale(
  * system font scale: the text step multiplies every role's size and line height, including the
  * label roles; the code step multiplies the code style alone; the spacing step moves the body and
  * title line heights of prose while display and headline roles keep their designed ratios. The
- * default settings return the base values untouched, so the approved sixteen-role contract holds
- * for a reader who changes nothing.
+ * default settings return the base values untouched while the system scale alone stays within the
+ * cap, so the approved sixteen-role contract holds for a reader who changes nothing; once the
+ * system scale alone exceeds the cap, even the default steps are lowered to hold the product at
+ * 2.5×.
  */
 internal fun buildHermesTypeScale(
     base: HermesDesignTokens,
     settings: TextSettings,
     systemFontScale: Float,
 ): HermesTypeScale {
-    if (settings.isDefault) {
+    if (settings.isDefault && systemFontScale <= MAX_EFFECTIVE_TEXT_SCALE) {
         return HermesTypeScale(base.typography, base.codeStyle)
     }
     val textStep = cappedTextStep(systemFontScale, settings.textScale.factor)
