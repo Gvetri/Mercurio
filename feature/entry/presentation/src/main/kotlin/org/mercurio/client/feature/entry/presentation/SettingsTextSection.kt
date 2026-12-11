@@ -1,11 +1,11 @@
 package org.mercurio.client.feature.entry.presentation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -68,7 +69,11 @@ private class TextMenuState(
  * open menu; at most one menu is open at a time, the menu is a sibling of the clickable row
  * inside the choice anchor and marks exactly one choice with a fixed 24 dp column. The preview
  * shows prose with inline code, a code block and a label: the code block follows the code step
- * alone, prose and label follow the text step, and the preview adds no control.
+ * alone, prose and label follow the text step, and the preview adds no control. The preview is the
+ * approved page's preview container: a surface closed by a top hairline, sixteen dp of padding and
+ * a fixed sixteen dp slot gap that the spacing step never moves. Its inline code and code block sit
+ * on the code surface, the code block carries the outline hairline at the medium shape, and its
+ * label is plain mono in the variant on-surface colour.
  */
 @Composable
 internal fun SettingsAppearanceSection(
@@ -310,7 +315,12 @@ private fun SettingsTypePreview() {
     val prose =
         buildAnnotatedString {
             append(stringResource(R.string.settings_text_preview_prose_start))
-            withStyle(SpanStyle(fontFamily = tokens.codeStyle.fontFamily)) {
+            withStyle(
+                SpanStyle(
+                    fontFamily = tokens.codeStyle.fontFamily,
+                    background = tokens.syntaxColors.codeSurface,
+                ),
+            ) {
                 append(stringResource(R.string.settings_text_preview_inline_code))
             }
             append(stringResource(R.string.settings_text_preview_prose_end))
@@ -320,26 +330,25 @@ private fun SettingsTypePreview() {
             Modifier
                 .fillMaxWidth()
                 .testTag(SETTINGS_TYPE_PREVIEW_TAG)
-                .padding(vertical = tokens.spacing.xs),
-        verticalArrangement = Arrangement.spacedBy(tokens.proseParagraphGap),
+                .background(tokens.colorScheme.surface),
     ) {
-        Text(
-            text = prose,
-            style = tokens.typography.bodyLarge,
-            modifier = Modifier.testTag(SETTINGS_PREVIEW_PROSE_TAG),
-        )
-        SettingsPreviewCodeBlock()
-        Text(
-            text = stringResource(R.string.settings_text_preview_label),
-            style = tokens.typography.labelLarge,
-            modifier =
-                Modifier
-                    .testTag(SETTINGS_PREVIEW_LABEL_TAG)
-                    .width(IntrinsicSize.Max)
-                    .clip(tokens.shapes.small)
-                    .background(tokens.componentColors.inset)
-                    .padding(horizontal = tokens.spacing.xs, vertical = tokens.spacing.xxs),
-        )
+        HorizontalDivider(thickness = 1.dp, color = tokens.colorScheme.outlineVariant)
+        Column(
+            modifier = Modifier.padding(tokens.spacing.l),
+            verticalArrangement = Arrangement.spacedBy(tokens.spacing.l),
+        ) {
+            Text(
+                text = prose,
+                style = tokens.typography.bodyLarge,
+                modifier = Modifier.testTag(SETTINGS_PREVIEW_PROSE_TAG),
+            )
+            SettingsPreviewCodeBlock()
+            Text(
+                text = stringResource(R.string.settings_text_preview_label),
+                style = tokens.typography.labelLarge.copy(color = tokens.colorScheme.onSurfaceVariant),
+                modifier = Modifier.testTag(SETTINGS_PREVIEW_LABEL_TAG),
+            )
+        }
     }
 }
 
@@ -350,9 +359,10 @@ private fun SettingsPreviewCodeBlock() {
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clip(tokens.shapes.small)
+                .clip(tokens.shapes.medium)
                 .background(tokens.syntaxColors.codeSurface)
-                .padding(tokens.spacing.s),
+                .border(1.dp, tokens.colorScheme.outlineVariant, tokens.shapes.medium)
+                .padding(tokens.spacing.m),
     ) {
         Text(
             text = stringResource(R.string.settings_text_preview_code),
