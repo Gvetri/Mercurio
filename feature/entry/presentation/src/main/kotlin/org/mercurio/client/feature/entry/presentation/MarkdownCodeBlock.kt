@@ -21,7 +21,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import java.util.Locale
@@ -95,9 +94,7 @@ private fun MarkdownCodeText(block: MarkdownBlock.CodeBlock) {
         }
     Text(
         text = text,
-        style = MaterialTheme.typography.bodySmall,
-        lineHeight = MaterialTheme.typography.bodyMedium.lineHeight,
-        fontFamily = FontFamily.Monospace,
+        style = MercurioCodeStyle,
         color = syntaxColors.punctuation,
         softWrap = false,
         modifier = modifier,

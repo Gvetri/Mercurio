@@ -1,0 +1,61 @@
+appId: org.mercurio.client
+name: message-fold
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    when:
+      visible: "Send crash and error reports[?]"
+    commands:
+      - tapOn: "Don't send"
+- tapOn: "Add Gateway Connection"
+- tapOn: "Gateway address"
+- inputText: "https://10.0.2.2:18443"
+- hideKeyboard
+- tapOn: "Gateway credential"
+- inputText: "synthetic-token"
+- hideKeyboard
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "mercurio"
+    timeout: 30000
+- tapOn: "Fold Session"
+- extendedWaitUntil:
+    visible: "Back to Sessions"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: '\[ show more \]'
+    direction: DOWN
+    timeout: 30000
+- assertVisible: '\[ show more \]'
+- assertNotVisible: "Fold line 16"
+- takeScreenshot: message-fold-00-collapsed
+- tapOn: '\[ show more \]'
+- scrollUntilVisible:
+    element:
+      text: '\[ show less \]'
+    direction: DOWN
+    timeout: 30000
+- assertVisible: '\[ show less \]'
+- scrollUntilVisible:
+    element:
+      text: "Fold line 16"
+    direction: DOWN
+    timeout: 30000
+- assertVisible: "Fold line 16"
+- takeScreenshot: message-fold-01-expanded
+- scrollUntilVisible:
+    element:
+      text: '\[ show less \]'
+    direction: DOWN
+    timeout: 30000
+- tapOn: '\[ show less \]'
+- scrollUntilVisible:
+    element:
+      text: '\[ show more \]'
+    direction: UP
+    timeout: 30000
+- assertVisible: '\[ show more \]'
+- assertNotVisible: "Fold line 16"
+- takeScreenshot: message-fold-02-refolded

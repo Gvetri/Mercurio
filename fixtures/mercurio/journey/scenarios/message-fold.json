@@ -1,0 +1,32 @@
+{
+  "name": "message-fold",
+  "hermes_revision": "d9833c5615b80e199a174cd67d90ab430695a972",
+  "port": 18443,
+  "tls": true,
+  "capabilities": [
+    "sessions",
+    "session_create",
+    "session",
+    "session_update",
+    "session_delete",
+    "session_messages",
+    "runs",
+    "run_status",
+    "run_events"
+  ],
+  "sessions": [
+    {
+      "id": "session-fold",
+      "title": "Fold Session",
+      "preview": "Synthetic preview",
+      "pinned": false,
+      "history": [
+        {
+          "id": "message-fold-1",
+          "role": "assistant",
+          "content": "Fold line 1\n\nFold line 2\n\nFold line 3\n\nFold line 4\n\nFold line 5\n\nFold line 6\n\nFold line 7\n\nFold line 8\n\nFold line 9\n\nFold line 10\n\nFold line 11\n\nFold line 12\n\nFold line 13\n\nFold line 14\n\nFold line 15\n\nFold line 16"
+        }
+      ]
+    }
+  ]
+}

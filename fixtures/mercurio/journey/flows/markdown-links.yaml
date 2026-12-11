@@ -30,7 +30,12 @@ name: markdown-links
     direction: UP
     timeout: 30000
 - assertVisible: "Safe Markdown text"
-- tapOn: "Message actions for message-markdown-1"
+- scrollUntilVisible:
+    element:
+      text: ".*Visit the safe HTTPS link.*"
+    direction: DOWN
+    timeout: 30000
+- tapOn: "Message actions for message-markdown-2"
 - assertVisible: "Copy message"
 - assertVisible: "Share"
 - takeScreenshot: markdown-links-01-menu-open
