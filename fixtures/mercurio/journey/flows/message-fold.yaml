@@ -32,6 +32,11 @@ name: message-fold
 - assertNotVisible: "Fold line 16"
 - takeScreenshot: message-fold-00-collapsed
 - tapOn: '\[ show more \]'
+- scrollUntilVisible:
+    element:
+      text: '\[ show less \]'
+    direction: DOWN
+    timeout: 30000
 - assertVisible: '\[ show less \]'
 - scrollUntilVisible:
     element:
@@ -46,6 +51,11 @@ name: message-fold
     direction: DOWN
     timeout: 30000
 - tapOn: '\[ show less \]'
+- scrollUntilVisible:
+    element:
+      text: '\[ show more \]'
+    direction: UP
+    timeout: 30000
 - assertVisible: '\[ show more \]'
 - assertNotVisible: "Fold line 16"
 - takeScreenshot: message-fold-02-refolded
