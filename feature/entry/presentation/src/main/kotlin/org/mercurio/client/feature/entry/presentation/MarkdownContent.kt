@@ -29,7 +29,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -311,8 +310,7 @@ internal fun List<MarkdownSpan>.toAnnotatedString(
     math: InlineMathContent? = null,
 ): AnnotatedString =
     buildAnnotatedString {
-        val codeStyle =
-            SpanStyle(fontFamily = FontFamily.Monospace, background = codeBackground ?: Color.Unspecified)
+        val codeStyle = HermesInlineCodeSpan.copy(background = codeBackground ?: Color.Unspecified)
         this@toAnnotatedString.forEachIndexed { index, span ->
             val mathId = math?.idFor(index)
             if (mathId != null) {

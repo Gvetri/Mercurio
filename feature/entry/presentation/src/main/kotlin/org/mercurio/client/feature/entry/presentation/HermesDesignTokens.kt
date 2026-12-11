@@ -9,12 +9,15 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.takeOrElse
 
 /**
  * The complete local design-token set for one theme mode: color, typography,
@@ -33,43 +36,78 @@ data class HermesDesignTokens(
     val componentColors: HermesComponentColors,
 )
 
-private val IbmPlexMono =
+internal val IbmPlexMono =
     FontFamily(
         Font(R.font.ibm_plex_mono_regular, FontWeight.Normal),
         Font(R.font.ibm_plex_mono_medium, FontWeight.Medium),
     )
 
+internal val IbmPlexSans =
+    FontFamily(
+        Font(R.font.ibm_plex_sans_regular, FontWeight.Normal),
+        Font(R.font.ibm_plex_sans_medium, FontWeight.Medium),
+    )
+
 @Suppress("MagicNumber")
 private val HermesTypography =
     Typography(
-        displayLarge = packDTextStyle(40f, 48f, FontWeight.Medium),
-        displayMedium = packDTextStyle(36f, 44f, FontWeight.Medium),
-        displaySmall = packDTextStyle(32f, 40f, FontWeight.Medium),
-        headlineLarge = packDTextStyle(28f, 36f, FontWeight.Medium),
-        headlineMedium = packDTextStyle(26f, 34f, FontWeight.Medium),
-        headlineSmall = packDTextStyle(24f, 32f, FontWeight.Medium),
-        titleLarge = packDTextStyle(18f, 26f, FontWeight.Medium),
-        titleMedium = packDTextStyle(14f, 20f, FontWeight.Medium),
-        titleSmall = packDTextStyle(12.5f, 18f, FontWeight.Medium),
-        bodyLarge = packDTextStyle(13.5f, 20f, FontWeight.Normal),
-        bodyMedium = packDTextStyle(12f, 18f, FontWeight.Normal),
-        bodySmall = packDTextStyle(12f, 16f, FontWeight.Normal),
-        labelLarge = packDTextStyle(14f, 20f, FontWeight.Medium),
-        labelMedium = packDTextStyle(12f, 16f, FontWeight.Medium),
-        labelSmall = packDTextStyle(11f, 16f, FontWeight.Medium),
+        displayLarge = packDTextStyle(IbmPlexSans, 40f, 48f, FontWeight.Medium),
+        displayMedium = packDTextStyle(IbmPlexSans, 36f, 44f, FontWeight.Medium),
+        displaySmall = packDTextStyle(IbmPlexSans, 32f, 40f, FontWeight.Medium),
+        headlineLarge = packDTextStyle(IbmPlexSans, 28f, 36f, FontWeight.Medium),
+        headlineMedium = packDTextStyle(IbmPlexSans, 26f, 34f, FontWeight.Medium),
+        headlineSmall = packDTextStyle(IbmPlexSans, 24f, 32f, FontWeight.Medium),
+        titleLarge = packDTextStyle(IbmPlexSans, 22f, 28f, FontWeight.Medium),
+        titleMedium = packDTextStyle(IbmPlexSans, 18f, 26f, FontWeight.Medium),
+        titleSmall = packDTextStyle(IbmPlexSans, 14f, 20f, FontWeight.Medium),
+        bodyLarge = packDTextStyle(IbmPlexSans, 16f, 24f, FontWeight.Normal),
+        bodyMedium = packDTextStyle(IbmPlexSans, 14f, 20f, FontWeight.Normal),
+        bodySmall = packDTextStyle(IbmPlexSans, 12f, 16f, FontWeight.Normal),
+        labelLarge = packDTextStyle(IbmPlexMono, 14f, 20f, FontWeight.Medium),
+        labelMedium = packDTextStyle(IbmPlexMono, 12f, 16f, FontWeight.Medium),
+        labelSmall = packDTextStyle(IbmPlexMono, 11f, 16f, FontWeight.Medium),
     )
 
+@Suppress("MagicNumber")
+val MercurioCodeStyle =
+    packDTextStyle(IbmPlexMono, 14f, 21f, FontWeight.Normal)
+
+internal val HermesInlineCodeSpan = SpanStyle(fontFamily = IbmPlexMono)
+
 private fun packDTextStyle(
+    family: FontFamily,
     size: Float,
     lineHeight: Float,
     weight: FontWeight,
 ): TextStyle =
     TextStyle(
-        fontFamily = IbmPlexMono,
+        fontFamily = family,
         fontWeight = weight,
         fontSize = size.sp,
         lineHeight = lineHeight.sp,
     )
+
+internal fun textRoleSizePx(
+    style: TextStyle,
+    fallback: TextStyle,
+    density: Density,
+): Float =
+    with(density) {
+        style.fontSize.takeOrElse { fallback.fontSize }.toPx()
+    }
+
+/** The height twelve rendered body lines occupy: the line pitch the design clips a long Message at. */
+@Suppress("MagicNumber")
+internal fun chatFoldCapPx(
+    bodyStyle: TextStyle,
+    density: Density,
+): Float {
+    val lineHeightPx = with(density) { bodyStyle.lineHeight.takeOrElse { bodyStyle.fontSize }.toPx() }
+    return lineHeightPx * CHAT_FOLD_LINES
+}
+
+/** The rendered lines a long Message shows before its own disclosure control. */
+internal const val CHAT_FOLD_LINES = 12
 
 private val HermesShapes =
     Shapes(

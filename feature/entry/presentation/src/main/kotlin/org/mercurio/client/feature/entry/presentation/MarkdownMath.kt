@@ -30,10 +30,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.takeOrElse
 
 @Composable
 internal fun rememberLatexFormula(
@@ -112,8 +110,7 @@ internal fun rememberInlineMath(
     if (expressions.isEmpty()) return null
     prepareLatexMath(LocalContext.current)
     val density = LocalDensity.current
-    val bodySize = MaterialTheme.typography.bodyLarge.fontSize
-    val sizePx = with(density) { textStyle.fontSize.takeOrElse { bodySize }.toPx() }
+    val sizePx = textRoleSizePx(textStyle, MaterialTheme.typography.bodyLarge, density)
     return remember(expressions, sizePx, color, density) {
         InlineMathContent.of(
             expressions = expressions,
@@ -138,7 +135,7 @@ internal fun MarkdownDisplayMath(
     val formula =
         rememberLatexFormula(
             expression = expression,
-            sizePx = with(density) { style.fontSize.toPx() },
+            sizePx = textRoleSizePx(style, style, density),
             color = tokens.colorScheme.onSurface,
         )
     if (formula == null) {
@@ -177,7 +174,7 @@ private fun MarkdownMathSourceText(source: String) {
     MarkdownMathSurface(centered = false) {
         Text(
             text = source,
-            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            style = MercurioCodeStyle,
             color = tokens.colorScheme.onSurfaceVariant,
             softWrap = false,
             modifier =

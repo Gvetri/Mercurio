@@ -28,7 +28,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
-import androidx.compose.ui.unit.sp
 
 /**
  * The 48 dp wordmark bar and the 34 dp search row, the two elements of the top
@@ -104,8 +103,7 @@ private fun SettingsControl(onEvent: (EntryUiEvent) -> Unit) {
         Text(
             text = stringResource(R.string.shell_connection_actions_mark),
             style =
-                MaterialTheme.typography.labelMedium.copy(
-                    fontSize = 15.sp,
+                MaterialTheme.typography.labelLarge.copy(
                     letterSpacing = 0.14.em,
                 ),
             color = tokens.colorScheme.onSurfaceVariant,
