@@ -1,14 +1,29 @@
 package org.mercurio.client.feature.entry.data
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mercurio.client.feature.entry.domain.GatewayCapabilities
 import org.mercurio.client.feature.entry.domain.PublicBetaGatewayCapabilityManifest
+import org.mercurio.client.feature.entry.domain.runControl
 import org.mercurio.client.feature.entry.domain.runsIdempotencyEnabled
 import org.mercurio.client.feature.entry.domain.satisfies
+import java.io.File
 
 class GatewayCapabilitiesFeatureRowTest {
+    private val repositoryRoot =
+        File(
+            requireNotNull(System.getProperty("fixture.repositoryRoot")) {
+                "fixture.repositoryRoot must identify the repository root"
+            },
+        )
+    private val contractsRoot = repositoryRoot.resolve("fixtures/mercurio/contracts")
     private val requiredEndpoints =
         PublicBetaGatewayCapabilityManifest.current.requiredEndpoints
             .entries
@@ -80,6 +95,91 @@ class GatewayCapabilitiesFeatureRowTest {
         assertEquals(withRow.endpoints, withoutRow.endpoints)
         assertTrue(withRow.satisfies(PublicBetaGatewayCapabilityManifest.current))
         assertTrue(withoutRow.satisfies(PublicBetaGatewayCapabilityManifest.current))
+    }
+
+    @Test
+    fun the_deployed_capability_fixture_advertises_both_reliable_send_rows_and_verifies() {
+        val capabilities = discoverFixture("capabilities/captured-live.json")
+
+        assertTrue(capabilities.runsIdempotencyEnabled())
+        assertTrue(capabilities.runControl().unknownResolution)
+        assertTrue(capabilities.satisfies(PublicBetaGatewayCapabilityManifest.current))
+    }
+
+    @Test
+    fun the_absent_capability_fixture_keeps_both_reliable_send_rows_off_and_verifies() {
+        val capabilities = discoverFixture("capabilities/success.json")
+
+        assertFalse(capabilities.runsIdempotencyEnabled())
+        assertFalse(capabilities.runControl().unknownResolution)
+        assertTrue(capabilities.satisfies(PublicBetaGatewayCapabilityManifest.current))
+    }
+
+    @Test
+    fun each_reliable_send_row_is_additive_optional_on_the_absent_fixture() {
+        val keyOnly =
+            discoverFixture("capabilities/success.json") { body ->
+                body.withFeature("runs_idempotency", JsonPrimitive(true))
+            }
+        assertTrue(keyOnly.runsIdempotencyEnabled())
+        assertFalse(keyOnly.runControl().unknownResolution)
+        assertTrue(keyOnly.satisfies(PublicBetaGatewayCapabilityManifest.current))
+
+        val resolutionOnly =
+            discoverFixture("capabilities/success.json") { body ->
+                body.withEndpoint("run_unknown_resolution", "POST", "/v1/runs/{run_id}/resolve-unknown")
+            }
+        assertFalse(resolutionOnly.runsIdempotencyEnabled())
+        assertTrue(resolutionOnly.runControl().unknownResolution)
+        assertTrue(resolutionOnly.satisfies(PublicBetaGatewayCapabilityManifest.current))
+    }
+
+    @Test
+    fun a_mismatched_reliable_send_row_never_enables_its_surface_or_changes_the_connection() {
+        val mismatched =
+            discoverFixture("capabilities/captured-live.json") { body ->
+                body
+                    .withEndpoint("run_unknown_resolution", "GET", "/v1/runs/{run_id}/resolve-unknown")
+                    .withFeature(
+                        "runs_idempotency",
+                        JsonObject(mapOf("supported" to JsonPrimitive(false))),
+                    )
+            }
+
+        assertFalse(mismatched.runControl().unknownResolution)
+        assertFalse(mismatched.runsIdempotencyEnabled())
+        assertTrue(mismatched.satisfies(PublicBetaGatewayCapabilityManifest.current))
+    }
+
+    private fun discoverFixture(
+        path: String,
+        mutate: (JsonObject) -> JsonObject = { it },
+    ): GatewayCapabilities {
+        val root = Json.parseToJsonElement(contractsRoot.resolve(path).readText()).jsonObject
+        val body = root.getValue("response").jsonObject.getValue("body").jsonObject
+        return DefaultGatewayClient(
+            "https://gateway.example",
+            "test-token",
+            RecordingTransport(GatewayHttpResponse(statusCode = 200, body = mutate(body).toString())),
+        ).discoverCapabilities()
+    }
+
+    private fun JsonObject.withFeature(
+        name: String,
+        value: JsonElement,
+    ): JsonObject {
+        val features = this["features"]?.jsonObject ?: JsonObject(emptyMap())
+        return JsonObject(this + ("features" to JsonObject(features + (name to value))))
+    }
+
+    private fun JsonObject.withEndpoint(
+        name: String,
+        method: String,
+        path: String,
+    ): JsonObject {
+        val endpoints = getValue("endpoints").jsonObject
+        val row = JsonObject(mapOf("method" to JsonPrimitive(method), "path" to JsonPrimitive(path)))
+        return JsonObject(this + ("endpoints" to JsonObject(endpoints + (name to row))))
     }
 
     private class RecordingTransport(

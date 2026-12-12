@@ -91,6 +91,18 @@ class GatewayRunControlOperationsTest {
         }
 
     @Test
+    fun run_status_keeps_the_admission_identity_of_a_running_projection() =
+        runBlocking {
+            val client = clientFor(response("runs/status-with-ids-response.json"))
+
+            val run = client.getRunStatus(RunId(RUN_ID))
+
+            assertEquals("running", run.status)
+            assertEquals("admission-4c1d0f9a2b6e4d8f", run.admissionId)
+            assertEquals(3L, run.executionGeneration)
+        }
+
+    @Test
     fun run_status_leaves_the_admission_identity_null_on_an_older_projection() =
         runBlocking {
             val client = clientFor(response("runs/status-response.json"))
@@ -128,15 +140,7 @@ class GatewayRunControlOperationsTest {
     @Test
     fun resolve_unknown_treats_a_refusal_as_no_close() =
         runBlocking {
-            val transport =
-                RecordingTransport(
-                    listOf(
-                        GatewayHttpResponse(
-                            409,
-                            """{"error":{"code":"stale_generation","message":"generation moved"}}""",
-                        ),
-                    ),
-                )
+            val transport = RecordingTransport(listOf(response("runs/resolve-unknown-refusal-response.json")))
             val client = client(transport)
 
             assertEquals(

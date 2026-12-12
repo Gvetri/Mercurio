@@ -37,8 +37,9 @@ adapters must use these shapes and must not infer additional routes or fields.
 | Session pin | `PATCH /api/sessions/{session_id}` with `pinned: true` |
 | Session unpin | `PATCH /api/sessions/{session_id}` with `pinned: false` |
 | Session delete | `DELETE /api/sessions/{session_id}` returning the `hermes.session.deleted` object |
-| Run create | `POST /v1/runs` with `session_id` and `input`, plus the optional `model` and `effort` keys that are omitted when unset; the response carries the authoritative Run ID and status |
-| Run status | `GET /v1/runs/{run_id}`; the response also carries `pending_controls[]` while a prompt waits |
+| Run create | `POST /v1/runs` with `session_id` and `input`, plus the optional `model` and `effort` keys that are omitted when unset; the response carries the authoritative Run ID and status. An additive-optional `Idempotency-Key` header replays the first admission while the `runs_idempotency` feature row is present |
+| Run status | `GET /v1/runs/{run_id}`; the response also carries `pending_controls[]` while a prompt waits, and `admission_id` and `execution_generation` at the top level |
+| Run unknown resolution | `POST /v1/runs/{run_id}/resolve-unknown`, additive-optional `run_unknown_resolution` row |
 | Run stop | `POST /v1/runs/{run_id}/stop`, additive-optional `run_stop` row, no request body |
 | Run approval | `POST /v1/runs/{run_id}/approval`, additive-optional `run_approval` row |
 | Run clarification | `POST /v1/runs/{run_id}/clarify`, additive-optional `run_clarify` row; no deployed Gateway advertises it |
@@ -112,6 +113,7 @@ disables only the control that needs it.
 | `run_approval` | `POST` | `/v1/runs/{run_id}/approval` | Approval cards |
 | `run_clarify` | `POST` | `/v1/runs/{run_id}/clarify` | Clarification cards |
 | `run_steer` | `POST` | `/v1/runs/{run_id}/steer` | Sending a note into a live Run |
+| `run_unknown_resolution` | `POST` | `/v1/runs/{run_id}/resolve-unknown` | Closing an `unknown` Run with its exact admission identity |
 
 Without `run_stop`, Stop keeps its local-only behaviour: it closes the local
 observation and reconciles like any interrupted stream. Without
@@ -172,6 +174,83 @@ Pinned fixtures:
 | Queued steer response | [`runs/steer-response.json`](../fixtures/mercurio/contracts/runs/steer-response.json) |
 | Not-accepting steer response | [`runs/steer-not-accepting-response.json`](../fixtures/mercurio/contracts/runs/steer-not-accepting-response.json) |
 | Steer queued then delivered, with an undelivered note on the terminal record | [`runs/observation-steered.sse`](../fixtures/mercurio/contracts/runs/observation-steered.sse) |
+
+### Reliable sends and unknown resolution
+
+Two additive-optional capability rows gate this surface. Neither is a requirement:
+a missing or mismatched row never fails connection verification, and it disables
+only the behaviour that needs it.
+
+| Row | Kind | Shape |
+| --- | --- | --- |
+| `runs_idempotency` | feature | Boolean `true`, or an object whose `supported` flag is true. The deployed row is `{"supported": true, "durable": true, "retention_seconds": 86400}` |
+| `run_unknown_resolution` | endpoint | `POST /v1/runs/{run_id}/resolve-unknown` |
+
+`POST /v1/runs` accepts a per-request `Idempotency-Key` header. The value is 1 to 255
+visible ASCII characters: every character code is in 33 to 126. The client omits the
+header when it holds no identity, and the Gateway treats an empty header as no key.
+The client sends the saved submission identity as that key only while the
+`runs_idempotency` row is present; without the row the request is the unchanged Run
+creation body.
+
+The same key with the same request payload replays the first admission. The replay
+returns HTTP 202 with the exact body `{run_id, status, replayed: true}` and the
+`Idempotency-Replayed: true` response header. The Run ID is the first Run, so no
+second Run is created. The same key with a different payload is HTTP 409 with the
+error code `idempotency_key_conflict`, and the client reports a conflict instead of
+retrying. A malformed key is HTTP 400 with `invalid_idempotency_key`. The deployed
+store is durable with an 86400-second retention.
+
+`GET /v1/runs/{run_id}` returns `admission_id` and `execution_generation` at the top
+level of the Run projection. Both fields are nullable: an older projection keeps
+them absent, and the client reads them only when present.
+
+`POST /v1/runs/{run_id}/resolve-unknown` takes exactly:
+
+```json
+{"admission_id": "<admission_id>", "execution_generation": 7}
+```
+
+No other field is accepted or sent. The call settles one lost owner epoch and never
+sends the text again. `unknown` is not a terminal Run status.
+
+A successful call returns HTTP 200 with the admission receipt. The fields the client
+reads are `run_id`, `admission_id`, `status`, `outcome`, and `execution_generation`;
+`status` is `terminal` on a settled receipt. The outcome decides the client result:
+
+| Receipt outcome | Client result |
+| --- | --- |
+| `completed` | The recovered answer is applied as the terminal result and shown normally |
+| `interrupted` | The Run is closed with no answer; the failure notice appears and the text is restored |
+| `failed` | The Run is closed with a failed answer; the same failure surface appears |
+
+A receipt whose `status` is not `terminal` does not settle the Run, and the client
+treats it as a refusal. A refusal never claims a close. Authentication failures keep
+their own connection category and are not resolution refusals.
+
+| Status | Error code | Meaning |
+| --- | --- | --- |
+| 400 | `invalid_params` | The body is not exactly the two ids |
+| 404 | `run_not_found` | The Gateway does not know or does not own the Run |
+| 409 | `not_found` | The Run is owned, but its saved admission does not match `admission_id` |
+| 409 | `stale_generation` | The row is not `unknown` at `execution_generation`, or the generation moved |
+| 503 | `storage_unavailable` | The authority store could not answer; retry on a later reconnect, app open, or user retry |
+
+The client never loops on a failed check.
+
+Pinned fixtures:
+
+| Shape | Fixture |
+| --- | --- |
+| First Run admission, not a replay | [`runs/create-response.json`](../fixtures/mercurio/contracts/runs/create-response.json) |
+| Replayed Run admission with the replay header | [`runs/create-response-replayed.json`](../fixtures/mercurio/contracts/runs/create-response-replayed.json) |
+| Run-create key conflict | [`runs/create-response-conflict.json`](../fixtures/mercurio/contracts/runs/create-response-conflict.json) |
+| Run status carrying both exact ids | [`runs/status-with-ids-response.json`](../fixtures/mercurio/contracts/runs/status-with-ids-response.json) |
+| `unknown` Run status carrying both exact ids | [`runs/status-unknown-response.json`](../fixtures/mercurio/contracts/runs/status-unknown-response.json) |
+| Resolve-unknown request body | [`runs/resolve-unknown-request.json`](../fixtures/mercurio/contracts/runs/resolve-unknown-request.json) |
+| Recovered receipt (`completed`) | [`runs/resolve-unknown-recovered-response.json`](../fixtures/mercurio/contracts/runs/resolve-unknown-recovered-response.json) |
+| Closed receipt with no answer (`interrupted`) | [`runs/resolve-unknown-closed-response.json`](../fixtures/mercurio/contracts/runs/resolve-unknown-closed-response.json) |
+| Refused close (`stale_generation`) | [`runs/resolve-unknown-refusal-response.json`](../fixtures/mercurio/contracts/runs/resolve-unknown-refusal-response.json) |
 
 ### Run model catalog
 

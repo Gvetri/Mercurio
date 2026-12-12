@@ -1,0 +1,21 @@
+{
+  "hermes_revision": "d9833c5615b80e199a174cd67d90ab430695a972",
+  "request": {
+    "method": "POST",
+    "path": "/v1/runs",
+    "headers": {
+      "Idempotency-Key": "550e8400-e29b-41d4-a716-446655440000"
+    }
+  },
+  "response": {
+    "status": 202,
+    "headers": {
+      "Idempotency-Replayed": "true"
+    },
+    "body": {
+      "run_id": "9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8",
+      "status": "started",
+      "replayed": true
+    }
+  }
+}
