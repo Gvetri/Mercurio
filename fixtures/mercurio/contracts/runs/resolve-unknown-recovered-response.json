@@ -7,7 +7,7 @@
       "admission_id": "admission-4c1d0f9a2b6e4d8f",
       "status": "terminal",
       "outcome": "completed",
-      "generation": 7
+      "execution_generation": 7
     }
   }
 }

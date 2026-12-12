@@ -390,6 +390,67 @@ class ContractFixtureParserTest {
     }
 
     @Test
+    fun reliable_send_and_unknown_resolution_fixtures_pin_the_exact_wire_contract() {
+        val first = parseJson("runs/create-response.json")
+        val replay = parseJson("runs/create-response-replayed.json")
+        val conflict = parseJson("runs/create-response-conflict.json")
+        val status = parseJson("runs/status-with-ids-response.json")
+        val unknownStatus = parseJson("runs/status-unknown-response.json")
+        val resolutionRequest = parseJson("runs/resolve-unknown-request.json")
+        val recovered = parseJson("runs/resolve-unknown-recovered-response.json")
+        val closed = parseJson("runs/resolve-unknown-closed-response.json")
+        val refusal = parseJson("runs/resolve-unknown-refusal-response.json")
+
+        assertRequest(replay, "POST", "/v1/runs")
+        val idempotencyKey = replay.requiredString("request.headers.Idempotency-Key")
+        assertTrue("The pinned key must hold 1 to 255 characters", idempotencyKey.length in 1..255)
+        assertTrue("The pinned key must be visible ASCII", idempotencyKey.all { it.code in 33..126 })
+        assertEquals(202, replay.requiredInt("response.status"))
+        assertEquals(first.requiredString("response.body.run_id"), replay.requiredString("response.body.run_id"))
+        assertTrue(replay.requiredBoolean("response.body.replayed"))
+        assertEquals("true", replay.requiredString("response.headers.Idempotency-Replayed"))
+        assertEquals(
+            setOf("run_id", "status", "replayed"),
+            replay.requiredObject("response.body").keys,
+        )
+
+        assertEquals(409, conflict.requiredInt("response.status"))
+        assertEquals("idempotency_key_conflict", conflict.requiredString("response.body.error.code"))
+
+        assertEquals(200, status.requiredInt("response.status"))
+        val admissionId = status.requiredString("response.body.admission_id")
+        assertEquals(admissionId, unknownStatus.requiredString("response.body.admission_id"))
+        assertEquals(3, status.requiredInt("response.body.execution_generation"))
+        assertEquals(7, unknownStatus.requiredInt("response.body.execution_generation"))
+
+        assertRequest(resolutionRequest, "POST", "/v1/runs/$RUN_ID/resolve-unknown")
+        assertEquals(
+            setOf("admission_id", "execution_generation"),
+            resolutionRequest.requiredObject("request.body").keys,
+        )
+        assertEquals(admissionId, resolutionRequest.requiredString("request.body.admission_id"))
+        assertEquals(7, resolutionRequest.requiredInt("request.body.execution_generation"))
+
+        assertResolutionReceipt(recovered, admissionId, "completed")
+        assertResolutionReceipt(closed, admissionId, "interrupted")
+        assertEquals(409, refusal.requiredInt("response.status"))
+        assertEquals("stale_generation", refusal.requiredString("response.body.error.code"))
+    }
+
+    private fun assertResolutionReceipt(
+        fixture: ContractJsonFixture,
+        admissionId: String,
+        outcome: String,
+    ) {
+        assertEquals(200, fixture.requiredInt("response.status"))
+        assertEquals(RUN_ID, fixture.requiredString("response.body.run_id"))
+        assertEquals(admissionId, fixture.requiredString("response.body.admission_id"))
+        assertEquals("terminal", fixture.requiredString("response.body.status"))
+        assertEquals(outcome, fixture.requiredString("response.body.outcome"))
+        assertEquals(7, fixture.requiredInt("response.body.execution_generation"))
+    }
+
+    @Test
     fun sse_fixture_preserves_supported_events_and_allows_unknown_event_types() {
         val fixture = parseSse("runs/observation.sse")
 
