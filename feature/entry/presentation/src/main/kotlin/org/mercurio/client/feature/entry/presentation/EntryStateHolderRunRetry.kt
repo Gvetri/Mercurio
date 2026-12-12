@@ -31,7 +31,7 @@ private fun EntryStateHolder.failedRunState(
             .lastOrNull { it.runId == runId && it.isFailedRun }
             ?.let { RunPresentationState.FAILED }
 
-private fun EntryStateHolder.originalRunInput(
+internal fun EntryStateHolder.originalRunInput(
     opened: OpenSessionUiState,
     runId: RunId,
 ): String? =

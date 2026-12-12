@@ -517,6 +517,60 @@ class ChatDesignStatesTest {
     @Config(qualifiers = "w360dp-h800dp-night")
     fun chat_60_unknown_run_checking_dark() = captureChat(ChatDesignFixtures.unknownChecking(), dark = true)
 
+    @Test
+    fun chat_61_lost_send_restored_light() = captureChat(ChatDesignFixtures.lostSendRestored(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_61_lost_send_restored_dark() = captureChat(ChatDesignFixtures.lostSendRestored(), dark = true)
+
+    @Test
+    fun chat_62_lost_send_conflict_light() = captureChat(ChatDesignFixtures.lostSendConflict(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_62_lost_send_conflict_dark() = captureChat(ChatDesignFixtures.lostSendConflict(), dark = true)
+
+    @Test
+    fun chat_63_lost_send_original_light() = captureChat(ChatDesignFixtures.lostSendOriginal(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_63_lost_send_original_dark() = captureChat(ChatDesignFixtures.lostSendOriginal(), dark = true)
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-notnight")
+    fun chat_64_lost_send_scale_200_light() {
+        captureChat(ChatDesignFixtures.lostSendConflict(), dark = false, fontScale = 2f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-night")
+    fun chat_64_lost_send_scale_200_dark() {
+        captureChat(ChatDesignFixtures.lostSendConflict(), dark = true, fontScale = 2f)
+    }
+
+    @Test
+    fun chat_65_lost_send_scale_250_light() {
+        captureChat(
+            ChatDesignFixtures.lostSendRestored(),
+            dark = false,
+            fontScale = 2f,
+            textSettings = TextSettings(textScale = TextScale.OneHundredForty),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_65_lost_send_scale_250_dark() {
+        captureChat(
+            ChatDesignFixtures.lostSendRestored(),
+            dark = true,
+            fontScale = 2f,
+            textSettings = TextSettings(textScale = TextScale.OneHundredForty),
+        )
+    }
+
     private fun captureChat(
         detail: SessionDetailState,
         dark: Boolean,

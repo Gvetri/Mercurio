@@ -12,16 +12,6 @@ internal fun reconcilingRunLine(gateway: ChatRunRight.Gateway): ChatRunLineState
         error = false,
     )
 
-/** The run line while the single check of an unknown Run is in flight. */
-internal fun checkingRunLine(gateway: ChatRunRight.Gateway): ChatRunLineState =
-    ChatRunLineState(
-        UiText.Resource(R.string.chat_run_state_checking),
-        null,
-        gateway,
-        active = true,
-        error = false,
-    )
-
 internal fun stoppingRunLine(runId: RunId?): ChatRunLineState =
     ChatRunLineState(
         state = runState(R.string.chat_run_state_stopping, R.string.chat_run_state_stopping_unlabelled, runId),

@@ -36,8 +36,7 @@ internal suspend fun EntryStateHolder.settleUnknownRunOnce(
                 sessionGateway = sessionGateway,
             )
         }
-        is RunResolutionOutcome.Closed ->
-            submitStateChange { applyUnknownRunCheck(sessionId, UnknownRunCheck.CLOSED, requestConnectionGeneration) }
+        is RunResolutionOutcome.Closed -> settleLostSend(sessionId, run, requestConnectionGeneration)
         RunResolutionOutcome.Refused,
         RunResolutionOutcome.Unsupported,
         -> submitStateChange { applyUnknownRunCheck(sessionId, null, requestConnectionGeneration) }
@@ -94,7 +93,84 @@ private fun EntryStateHolder.applyUnknownRunCheck(
         mutableUiState.value.copy(
             sessionList =
                 current.copy(
-                    openedSession = opened.copy(unknownRunCheck = check),
+                    openedSession =
+                        opened.copy(
+                            unknownRunCheck = check,
+                            lostSend = opened.lostSend.takeIf { check == UnknownRunCheck.CLOSED },
+                        ),
                 ),
         )
+}
+
+/**
+ * Settles the closed check's turn in one state change: the failed text goes back into an empty
+ * composer, a composer that holds other text keeps it, and the failed text waits behind the
+ * notice's one control. The close releases the saved send identity, so the next send is admitted
+ * as a new request. A close whose failed text the client cannot name keeps the uncertainty
+ * surface: the notice never promises a text it does not hold.
+ */
+internal suspend fun EntryStateHolder.settleLostSend(
+    sessionId: SessionId,
+    run: Run,
+    requestConnectionGeneration: Long,
+) {
+    applyStateChange {
+        if (connectionGeneration != requestConnectionGeneration) return@applyStateChange
+        val (current, opened) = openedSessionFor(sessionId) ?: return@applyStateChange
+        val failedText = lostSendText(opened, sessionId, run)
+        if (failedText.isEmpty()) {
+            applyUnknownRunCheck(sessionId, UnknownRunCheck.CLOSED, requestConnectionGeneration)
+            return@applyStateChange
+        }
+        runSubmissionUncertaintyStore.remove(pendingRunSubmissionKey(sessionId), attemptId = null)
+        clearClosedSendUncertainty(sessionId, run.id)
+        val restore = opened.composerText.isEmpty()
+        if (restore) {
+            sessionDrafts[sessionId] = failedText
+            sessionDraftRevisions.merge(sessionId, 1L, Long::plus)
+            sessionDraftStore.write(sessionDraftKey(sessionId), failedText)
+        }
+        mutableUiState.value =
+            mutableUiState.value.copy(
+                sessionList =
+                    current.copy(
+                        openedSession =
+                            opened.copy(
+                                composerText = if (restore) failedText else opened.composerText,
+                                unknownRunCheck = UnknownRunCheck.CLOSED,
+                                lostSend = ChatLostSendState(run.id, failedText),
+                                hasUnresolvedSubmission = false,
+                                sendErrorCategory = null,
+                                errorCategory = null,
+                                activeResponse = null,
+                                isStale = false,
+                                isReconciliationInProgress = false,
+                            ),
+                    ),
+            )
+    }
+}
+
+private fun EntryStateHolder.lostSendText(
+    opened: OpenSessionUiState,
+    sessionId: SessionId,
+    run: Run,
+): String =
+    (
+        originalRunInput(opened, run.id)
+            ?: uncertainSendDrafts[sessionId]?.text?.takeIf(String::isNotBlank)
+    ).orEmpty()
+
+private fun EntryStateHolder.clearClosedSendUncertainty(
+    sessionId: SessionId,
+    runId: RunId,
+) {
+    unresolvedSubmissionSessions.remove(sessionId)
+    ambiguousSubmissionSessions.remove(sessionId)
+    uncertainSubmissionRunIds.remove(sessionId)
+    uncertainSubmissionAttemptIds.remove(sessionId)
+    uncertainSendDrafts.remove(sessionId)
+    pendingTimedOutSends.remove(sessionId)
+    sessionSendErrors.remove(sessionId)
+    forgetUnresolvedLocalRun(sessionId, runId)
 }

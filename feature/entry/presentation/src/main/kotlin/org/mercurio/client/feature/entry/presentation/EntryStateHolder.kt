@@ -347,6 +347,7 @@ private suspend fun EntryStateHolder.dispatchRunEvent(event: EntryUiEvent.Run) {
         is EntryUiEvent.StopRunClicked -> requestRunStop()
         is EntryUiEvent.Prompt -> dispatchPromptEvent(event)
         is EntryUiEvent.DiscardUnresolvedSendClicked -> showDiscardUnresolvedSendConfirmation()
+        is EntryUiEvent.ToggleLostSendOriginalClicked -> toggleLostSendOriginal()
         is EntryUiEvent.ConfirmDiscardUnresolvedSendClicked -> confirmDiscardUnresolvedSend()
         is EntryUiEvent.CancelDiscardUnresolvedSendClicked -> cancelDiscardUnresolvedSend()
         is EntryUiEvent.RetryRunClicked -> retryRun(event.runId)

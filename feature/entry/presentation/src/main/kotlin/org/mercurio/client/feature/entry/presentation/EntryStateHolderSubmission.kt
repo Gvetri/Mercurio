@@ -132,6 +132,8 @@ internal fun EntryStateHolder.prepareRunSubmission(
                             opened.copy(
                                 isSending = true,
                                 sendErrorCategory = null,
+                                unknownRunCheck = null,
+                                lostSend = null,
                             ),
                     ),
             )
@@ -180,10 +182,11 @@ internal fun EntryStateHolder.submissionRunsAndState(
             (opened.activeRuns + listOfNotNull(opened.latestRun)).distinctBy { it.id }
         }
     val latestRun = knownRuns.latestRun() ?: opened.latestRun
+    val settledLostRunId = opened.lostSend?.runId
     val state =
         RunSubmissionState(
-            latestRun = latestRun,
-            activeRuns = knownRuns.activeRuns(),
+            latestRun = latestRun?.takeUnless { run -> run.id == settledLostRunId },
+            activeRuns = knownRuns.activeRuns().filterNot { run -> run.id == settledLostRunId },
             isSubmissionPending = opened.isSending || runJobs.containsKey(sessionId),
         )
     return knownRuns to state

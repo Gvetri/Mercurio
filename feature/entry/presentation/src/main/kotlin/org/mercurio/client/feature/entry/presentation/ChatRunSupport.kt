@@ -10,19 +10,22 @@ import org.mercurio.client.feature.entry.domain.RunSubmissionState
 internal fun SessionDetailState.chatGatewayOnline(): Boolean =
     listErrorCategory != SessionListErrorCategory.GATEWAY_UNAVAILABLE && !content.isHistoryUnavailable()
 
-internal fun chatCanSubmit(detail: SessionDetailState): Boolean =
-    RunSubmissionState(
-        latestRun = detail.content.latestRun,
-        activeRuns = detail.content.activeRuns,
+internal fun chatCanSubmit(detail: SessionDetailState): Boolean {
+    val settledRunId = detail.content.lostSend?.runId
+    return RunSubmissionState(
+        latestRun = detail.content.latestRun?.takeUnless { run -> run.id == settledRunId },
+        activeRuns = detail.content.activeRuns.filterNot { run -> run.id == settledRunId },
         isSubmissionPending = detail.content.isSending || detail.listRequestActive,
     ).canSubmit
+}
 
 /**
  * The open Session's share of the submission gate. The holder projects every recovery flag it
  * alone owns into these UI fields, so the composer and the submission path judge the same state.
+ * A closed check settles its Run, so that Run no longer blocks a fresh send.
  */
 internal fun OpenSessionUiState.blocksRunSubmission(): Boolean =
-    latestRunState == RunPresentationState.UNCERTAIN ||
+    (latestRunState == RunPresentationState.UNCERTAIN && lostSend == null) ||
         sendErrorCategory == MessageSendErrorCategory.UNCERTAIN ||
         hasUnresolvedSubmission ||
         isRefreshing ||

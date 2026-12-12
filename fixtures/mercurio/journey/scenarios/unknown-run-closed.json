@@ -1,0 +1,44 @@
+{
+  "name": "unknown-run-closed",
+  "hermes_revision": "d9833c5615b80e199a174cd67d90ab430695a972",
+  "port": 18443,
+  "tls": true,
+  "capabilities": [
+    "sessions",
+    "session_create",
+    "session",
+    "session_update",
+    "session_delete",
+    "session_messages",
+    "runs",
+    "run_status",
+    "run_events",
+    "run_unknown_resolution"
+  ],
+  "sessions": [
+    {
+      "id": "session-alpha",
+      "title": "Alpha Session",
+      "preview": "Synthetic preview",
+      "pinned": false
+    }
+  ],
+  "runs": [
+    {
+      "run_id": "run-unknown-journey",
+      "session_id": "session-alpha",
+      "create_status": "started",
+      "observation": [
+        {
+          "type": "message.delta",
+          "delta": "Working on the release."
+        }
+      ],
+      "final_status": "unknown",
+      "admission_id": "admission-journey-1",
+      "execution_generation": 3,
+      "resolve_outcome": "interrupted",
+      "resolve_delay_ms": 2500
+    }
+  ]
+}

@@ -168,6 +168,8 @@ sealed interface EntryUiEvent {
 
     data object DiscardUnresolvedSendClicked : Run
 
+    data object ToggleLostSendOriginalClicked : Run
+
     data object ConfirmDiscardUnresolvedSendClicked : Run
 
     data object CancelDiscardUnresolvedSendClicked : Run

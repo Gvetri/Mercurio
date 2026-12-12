@@ -30,6 +30,8 @@ data class OpenSessionUiState(
     val steerNotes: List<SteerNoteUiState> = emptyList(),
     /** The check of one unknown Run: in flight, or closed with no answer. */
     val unknownRunCheck: UnknownRunCheck? = null,
+    /** The send the closed check handed back: its text, and the original the reader may open. */
+    val lostSend: ChatLostSendState? = null,
 )
 
 /** The note the composer is waiting on: one queued steer at a time. */
@@ -44,10 +46,10 @@ internal fun OpenSessionUiState.chatStreamingRun(): Boolean =
         latestRunState == RunPresentationState.COMPLETING
 
 /** What the screen shows may not match the Gateway, so the run line says `stale`. */
-internal fun OpenSessionUiState.chatStaleRun(): Boolean =
-    latestRun != null &&
-        (
-            isStale ||
-                latestRunState == RunPresentationState.UNCERTAIN ||
-                activeResponse?.streamInterrupted == true
-        )
+internal fun OpenSessionUiState.chatStaleRun(): Boolean {
+    val run = latestRun ?: return false
+    val settledLostRun = lostSend?.runId == run.id
+    return isStale ||
+        (latestRunState == RunPresentationState.UNCERTAIN && !settledLostRun) ||
+        activeResponse?.streamInterrupted == true
+}

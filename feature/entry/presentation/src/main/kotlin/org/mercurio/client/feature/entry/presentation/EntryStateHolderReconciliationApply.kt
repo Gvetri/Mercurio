@@ -187,6 +187,7 @@ internal fun EntryStateHolder.updateConfirmedRunSessionUi(
                             composerText = sessionDrafts[sessionId].orEmpty(),
                             sendErrorCategory = if (canClearSendState) null else opened.sendErrorCategory,
                             hasUnresolvedSubmission = hasUnresolvedSubmission(sessionId),
+                            lostSend = if (canClearSendState) null else opened.lostSend,
                             errorCategory = null,
                             isStale = false,
                             isCached = false,

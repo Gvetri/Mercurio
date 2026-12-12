@@ -96,6 +96,7 @@ private fun OpenSessionUiState.runStateLine(
 ): ChatRunLineState? =
     when {
         unknownRunCheck == UnknownRunCheck.CHECKING -> checkingRunLine(gateway)
+        lostSend != null -> lostSendRunLine(runId, gateway)
         isReconciliationInProgress -> reconcilingRunLine(gateway)
         chatStreamingRun() -> streamingRunLine(runId)
         isSending -> sendingRunLine(gateway)

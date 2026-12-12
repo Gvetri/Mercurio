@@ -19,6 +19,10 @@ internal object ChatDesignFixtures {
 
     val runId = RunId("4b2a6c1e-9f31-4b8e-9c6d-000000000000")
 
+    private const val LOST_SEND_TEXT = "Re-run the gate."
+
+    private const val LOST_SEND_NEW_TEXT = "keep the last APK"
+
     private val day = Instant.parse("2026-11-01T08:12:00Z")
 
     private val later = Instant.parse("2026-11-01T08:13:00Z")
@@ -71,6 +75,7 @@ internal object ChatDesignFixtures {
         hasUnresolvedSubmission: Boolean = false,
         sendErrorCategory: MessageSendErrorCategory? = null,
         unknownRunCheck: UnknownRunCheck? = null,
+        lostSend: ChatLostSendState? = null,
     ): OpenSessionUiState =
         OpenSessionUiState(
             session = session(),
@@ -91,6 +96,7 @@ internal object ChatDesignFixtures {
             hasUnresolvedSubmission = hasUnresolvedSubmission,
             sendErrorCategory = sendErrorCategory,
             unknownRunCheck = unknownRunCheck,
+            lostSend = lostSend,
         )
 
     fun baseMessages(): List<SessionMessageUiState> =
@@ -289,6 +295,33 @@ internal object ChatDesignFixtures {
                 hasUnresolvedSubmission = true,
                 sendErrorCategory = MessageSendErrorCategory.UNCERTAIN,
                 unknownRunCheck = UnknownRunCheck.CHECKING,
+            ),
+        )
+
+    /**
+     * Design s61: the closed check restores the failed text into the empty composer. The notice
+     * carries the restored copy and no control, the run line reads `no answer`, and the composer
+     * is ready to send again.
+     */
+    fun lostSendRestored(): SessionDetailState = lostSend(composerText = LOST_SEND_TEXT)
+
+    /** Design s63: the composer holds new text, so the failed text waits behind the control. */
+    fun lostSendConflict(): SessionDetailState = lostSend(composerText = LOST_SEND_NEW_TEXT)
+
+    /** Design s64: the same conflict with the disclosure open. */
+    fun lostSendOriginal(): SessionDetailState = lostSend(composerText = LOST_SEND_NEW_TEXT, originalVisible = true)
+
+    private fun lostSend(
+        composerText: String,
+        originalVisible: Boolean = false,
+    ): SessionDetailState =
+        details(
+            content(
+                composerText = composerText,
+                latestRun = Run(runId, sessionId, "unknown"),
+                latestRunState = RunPresentationState.UNCERTAIN,
+                unknownRunCheck = UnknownRunCheck.CLOSED,
+                lostSend = ChatLostSendState(runId, LOST_SEND_TEXT, originalVisible),
             ),
         )
 
