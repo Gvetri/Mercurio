@@ -1,0 +1,59 @@
+appId: org.mercurio.client
+name: transcript-tool-rows
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    when:
+      visible: "Send crash and error reports[?]"
+    commands:
+      - tapOn: "Don't send"
+- tapOn: "Add Gateway Connection"
+- tapOn: "Gateway address"
+- inputText: "https://10.0.2.2:18443"
+- hideKeyboard
+- tapOn: "Gateway credential"
+- inputText: "synthetic-token"
+- hideKeyboard
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "mercurio"
+    timeout: 30000
+- tapOn: "Release triage"
+- extendedWaitUntil:
+    visible: "Back to Sessions"
+    timeout: 30000
+- tapOn:
+    id: "conversation-message-input"
+- inputText: "Show the tool rows"
+- runFlow:
+    when:
+      notVisible: '\[ send \]'
+    commands:
+      - swipe:
+          from:
+            text: "Show the tool rows"
+          direction: UP
+          duration: 400
+- assertVisible: '\[ send \]'
+- tapOn: '\[ send \]'
+- extendedWaitUntil:
+    visible: "Both rows are in the transcript."
+    timeout: 30000
+- assertVisible: "shell"
+- assertVisible: "running"
+- assertVisible: "0.4 s"
+- takeScreenshot: transcript-tool-rows-01-running-and-settled
+- tapOn:
+    id: "chat-tool-row-call-grep"
+- extendedWaitUntil:
+    visible: '.*GatewayJsonParser\.kt:257 carries the payload.*'
+    timeout: 30000
+- takeScreenshot: transcript-tool-rows-02-preview-open
+- tapOn:
+    id: "chat-tool-row-call-grep"
+- extendedWaitUntil:
+    visible: "0.4 s"
+    timeout: 30000
+- assertNotVisible: '.*GatewayJsonParser\.kt:257.*'
+- takeScreenshot: transcript-tool-rows-03-preview-closed

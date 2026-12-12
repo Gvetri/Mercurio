@@ -61,3 +61,13 @@ private fun GatewayCapabilities.advertises(surface: RunControlSurface): Boolean 
 fun GatewayCapabilities.runsIdempotencyEnabled(): Boolean = supportsFeature(RUNS_IDEMPOTENCY_FEATURE)
 
 const val RUNS_IDEMPOTENCY_FEATURE = "runs_idempotency"
+
+/**
+ * Whether the Gateway advertises the `tool_progress_events` feature row: its `tool.started` and
+ * `tool.completed` records then carry the typed payload a tool row draws. The row is
+ * additive-optional: an absent row, a row that reports no support, or a row of an unexpected
+ * shape draws no row and never changes the connection result.
+ */
+fun GatewayCapabilities.toolProgressEventsEnabled(): Boolean = supportsFeature(TOOL_PROGRESS_EVENTS_FEATURE)
+
+const val TOOL_PROGRESS_EVENTS_FEATURE = "tool_progress_events"

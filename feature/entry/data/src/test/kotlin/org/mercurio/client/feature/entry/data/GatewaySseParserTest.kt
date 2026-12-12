@@ -199,7 +199,7 @@ class GatewaySseParserTest {
                 "run.cancelled" to RunEventType.CANCELLED,
                 "run.stopping" to RunEventType.COMPLETING,
                 "tool.started" to RunEventType.TOOL_STARTED,
-                "tool.completed" to RunEventType.RUNNING,
+                "tool.completed" to RunEventType.TOOL_COMPLETED,
                 "reasoning.available" to RunEventType.RUNNING,
                 "subagent.start" to RunEventType.RUNNING,
                 "subagent.complete" to RunEventType.RUNNING,

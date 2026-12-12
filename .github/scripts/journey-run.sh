@@ -68,6 +68,7 @@ journeys=(
     model-picker-refusal
     model-catalog-row-mismatch
     message-fold
+    transcript-tool-rows
     text-settings
 )
 

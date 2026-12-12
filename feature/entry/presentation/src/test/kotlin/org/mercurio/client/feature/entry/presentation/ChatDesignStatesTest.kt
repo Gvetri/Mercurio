@@ -571,6 +571,176 @@ class ChatDesignStatesTest {
         )
     }
 
+    @Test
+    fun chat_66_tool_row_running_light() {
+        captureChat(detail = ChatDesignFixtures.toolRowRunning(), dark = false)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_66_tool_row_running_dark() {
+        captureChat(detail = ChatDesignFixtures.toolRowRunning(), dark = true)
+    }
+
+    @Test
+    fun chat_67_tool_row_running_expanded_light() {
+        captureChat(
+            detail = ChatDesignFixtures.toolRowRunning(),
+            dark = false,
+            beforeCapture = { composeTestRule.onNodeWithTag("chat-tool-row-call-1").performClick() },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_67_tool_row_running_expanded_dark() {
+        captureChat(
+            detail = ChatDesignFixtures.toolRowRunning(),
+            dark = true,
+            beforeCapture = { composeTestRule.onNodeWithTag("chat-tool-row-call-1").performClick() },
+        )
+    }
+
+    @Test
+    fun chat_68_tool_row_settled_light() {
+        captureChat(detail = ChatDesignFixtures.toolRowSettled(), dark = false)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_68_tool_row_settled_dark() {
+        captureChat(detail = ChatDesignFixtures.toolRowSettled(), dark = true)
+    }
+
+    @Test
+    fun chat_69_tool_row_settled_preview_light() {
+        captureChat(
+            detail = ChatDesignFixtures.toolRowSettledPreview(),
+            dark = false,
+            beforeCapture = { composeTestRule.onNodeWithTag("chat-tool-row-call-3").performClick() },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_69_tool_row_settled_preview_dark() {
+        captureChat(
+            detail = ChatDesignFixtures.toolRowSettledPreview(),
+            dark = true,
+            beforeCapture = { composeTestRule.onNodeWithTag("chat-tool-row-call-3").performClick() },
+        )
+    }
+
+    @Test
+    fun chat_70_tool_row_error_light() {
+        captureChat(
+            detail = ChatDesignFixtures.toolRowFailed(),
+            dark = false,
+            beforeCapture = { composeTestRule.onNodeWithTag("chat-tool-row-call-4").performClick() },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_70_tool_row_error_dark() {
+        captureChat(
+            detail = ChatDesignFixtures.toolRowFailed(),
+            dark = true,
+            beforeCapture = { composeTestRule.onNodeWithTag("chat-tool-row-call-4").performClick() },
+        )
+    }
+
+    @Test
+    fun chat_71_tool_row_cap_light() {
+        captureChat(
+            detail = ChatDesignFixtures.toolRowCapped(),
+            dark = false,
+            beforeCapture = { composeTestRule.onNodeWithTag("chat-tool-row-call-5").performClick() },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_71_tool_row_cap_dark() {
+        captureChat(
+            detail = ChatDesignFixtures.toolRowCapped(),
+            dark = true,
+            beforeCapture = { composeTestRule.onNodeWithTag("chat-tool-row-call-5").performClick() },
+        )
+    }
+
+    @Test
+    fun chat_72_tool_row_ended_without_a_result_light() {
+        captureChat(detail = ChatDesignFixtures.toolRowEnded(), dark = false)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_72_tool_row_ended_without_a_result_dark() {
+        captureChat(detail = ChatDesignFixtures.toolRowEnded(), dark = true)
+    }
+
+    @Test
+    fun chat_73_tool_rows_arrival_order_light() {
+        captureChat(
+            detail = ChatDesignFixtures.toolRowsInArrivalOrder(),
+            dark = false,
+            beforeCapture = { composeTestRule.onNodeWithTag("chat-tool-row-call-11").performClick() },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_73_tool_rows_arrival_order_dark() {
+        captureChat(
+            detail = ChatDesignFixtures.toolRowsInArrivalOrder(),
+            dark = true,
+            beforeCapture = { composeTestRule.onNodeWithTag("chat-tool-row-call-11").performClick() },
+        )
+    }
+
+    @Test
+    fun chat_74_tool_row_scale_200_light() {
+        captureChat(
+            detail = ChatDesignFixtures.toolRowCapped(),
+            dark = false,
+            fontScale = 2f,
+            beforeCapture = { composeTestRule.onNodeWithTag("chat-tool-row-call-5").performClick() },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_74_tool_row_scale_200_dark() {
+        captureChat(
+            detail = ChatDesignFixtures.toolRowCapped(),
+            dark = true,
+            fontScale = 2f,
+            beforeCapture = { composeTestRule.onNodeWithTag("chat-tool-row-call-5").performClick() },
+        )
+    }
+
+    @Test
+    fun chat_75_tool_row_long_name_scale_250_light() {
+        captureChat(
+            detail = ChatDesignFixtures.toolRowLongName(),
+            dark = false,
+            fontScale = 2f,
+            textSettings = TextSettings(textScale = TextScale.OneHundredForty),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_75_tool_row_long_name_scale_250_dark() {
+        captureChat(
+            detail = ChatDesignFixtures.toolRowLongName(),
+            dark = true,
+            fontScale = 2f,
+            textSettings = TextSettings(textScale = TextScale.OneHundredForty),
+        )
+    }
+
     private fun captureChat(
         detail: SessionDetailState,
         dark: Boolean,

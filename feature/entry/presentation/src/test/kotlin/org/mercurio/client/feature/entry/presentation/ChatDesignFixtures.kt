@@ -6,6 +6,8 @@ import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunControlAvailability
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunPresentationState
+import org.mercurio.client.feature.entry.domain.RunToolRow
+import org.mercurio.client.feature.entry.domain.RunToolRowState
 import org.mercurio.client.feature.entry.domain.SessionId
 import java.time.Instant
 
@@ -44,12 +46,14 @@ internal object ChatDesignFixtures {
         listIsStale: Boolean = false,
         listErrorCategory: SessionListErrorCategory? = null,
         runControl: RunControlAvailability = RunControlAvailability.NONE,
+        toolProgressEvents: Boolean = false,
     ): SessionDetailState =
         SessionDetailState(
             content = content,
             mutation = mutation,
             modelPicker = ModelPickerUiState(),
             runControl = runControl,
+            toolProgressEvents = toolProgressEvents,
             actionsEnabled = actionsEnabled,
             listRequestActive = false,
             listIsStale = listIsStale,
@@ -766,4 +770,122 @@ internal object ChatDesignFixtures {
             ),
             runControl = promptRunControl,
         )
+
+    fun toolRowRunning(): SessionDetailState =
+        toolRowDetail(listOf(RunToolRow("call-1", "shell", preview = SHELL_ARGUMENT)))
+
+    fun toolRowSettled(): SessionDetailState =
+        toolRowDetail(listOf(RunToolRow("call-2", "grep", RunToolRowState.SETTLED, durationSeconds = 0.4)))
+
+    fun toolRowSettledPreview(): SessionDetailState =
+        toolRowDetail(
+            listOf(
+                RunToolRow(
+                    "call-3",
+                    "grep",
+                    RunToolRowState.SETTLED,
+                    preview =
+                        "feature/entry/presentation/RowReducer.kt:41: private fun rowKey(event: RunEvent): RowKey\n" +
+                            "feature/entry/presentation/RowReducer.kt:58: val toolCallId: String? = null",
+                    durationSeconds = 0.4,
+                ),
+            ),
+        )
+
+    fun toolRowFailed(): SessionDetailState =
+        toolRowDetail(
+            listOf(
+                RunToolRow(
+                    "call-4",
+                    "web_fetch",
+                    RunToolRowState.FAILED,
+                    preview = "Fetch failed: the host answered 502.",
+                    durationSeconds = 0.9,
+                    error = "Fetch failed: the host answered 502.",
+                ),
+            ),
+        )
+
+    fun toolRowCapped(): SessionDetailState =
+        toolRowDetail(
+            listOf(
+                RunToolRow(
+                    "call-5",
+                    "grep",
+                    RunToolRowState.SETTLED,
+                    preview = CAPPED_PREVIEW,
+                    durationSeconds = 0.4,
+                ),
+            ),
+        )
+
+    fun toolRowEnded(): SessionDetailState =
+        toolRowDetail(listOf(RunToolRow("call-6", "shell", RunToolRowState.ENDED_WITHOUT_RESULT)))
+
+    fun toolRowsInArrivalOrder(): SessionDetailState =
+        toolRowDetail(
+            listOf(
+                RunToolRow("call-7", "shell", RunToolRowState.SETTLED, durationSeconds = 1.2),
+                RunToolRow("call-8", "read_file", RunToolRowState.SETTLED, durationSeconds = 0.2),
+                RunToolRow("call-9", "grep", RunToolRowState.SETTLED, durationSeconds = 0.4),
+                RunToolRow("call-10", "web_fetch", preview = SHELL_ARGUMENT),
+                RunToolRow(
+                    "call-11",
+                    "shell",
+                    RunToolRowState.SETTLED,
+                    preview = "Reading the parser tree before the change.",
+                    durationSeconds = 0.8,
+                ),
+            ),
+        )
+
+    fun toolRowLongName(): SessionDetailState =
+        toolRowDetail(
+            listOf(
+                RunToolRow(
+                    "call-12",
+                    "browser_snapshot_accessibility_tree",
+                    RunToolRowState.FAILED,
+                    preview = "The page answered 504 after the retry window closed.",
+                    durationSeconds = 12.5,
+                    error = "The page answered 504 after the retry window closed.",
+                ),
+            ),
+        )
+
+    private fun toolRowDetail(
+        rows: List<RunToolRow>,
+        body: String = "",
+        latestRunState: RunPresentationState = RunPresentationState.RUNNING,
+        streaming: Boolean = true,
+    ): SessionDetailState =
+        details(
+            toolProgressEvents = true,
+            content =
+                content(
+                    latestRun = Run(runId, sessionId, latestRunState.name.lowercase()),
+                    latestRunState = latestRunState,
+                    activeResponse =
+                        SessionMessageUiState(
+                            id = "active-response:${runId.value}",
+                            role = "assistant",
+                            content = body.takeIf(String::isNotEmpty),
+                            runId = runId,
+                            runState = latestRunState,
+                            isStreaming = streaming,
+                            transcriptRows = rows.map(RunToolRow::toTranscriptRow),
+                        ),
+                ),
+        )
+
+    private const val SHELL_ARGUMENT = "rg -n \"tool_call_id\" feature/entry | head -20"
+
+    private const val CAPPED_PREVIEW =
+        "12 files match. The reducer builds the row key from tool_call_id when the event carries it and " +
+            "from the per-Run sequence when it does not; a replayed event reconciles to the same row. Every " +
+            "read site keys the collapsed row by that id, and a settled row does not re-render on later ticks. " +
+            "The capability gate reads tool_progress_events before any row is built, so an older Gateway " +
+            "leaves the transcript exactly as it is today. The parser accepts both payload shapes and the " +
+            "fixture set pins both. No further output is available to the client, which is the reason the cap " +
+            "is stated instead of a link the row cannot honour."
 }
