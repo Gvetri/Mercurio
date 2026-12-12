@@ -52,6 +52,7 @@ internal fun retryHolder(
     gateway: RetryFakeGateway,
     settings: RetryHolderSettings = RetryHolderSettings(),
     modelSelectionStore: ModelSelectionStore = NoOpModelSelectionStore,
+    features: Map<String, Boolean> = emptyMap(),
 ): EntryStateHolder =
     EntryStateHolder(
         initialState = EntryState(isGatewayConnectionConfigured = false),
@@ -59,7 +60,7 @@ internal fun retryHolder(
             VerifyGatewayConnection(
                 DefaultGatewayConnectionRepository(InMemoryGatewayConnectionDataSource()),
             ) { _, _ ->
-                GatewayCapabilities(PublicBetaGatewayCapabilityManifest.current.requiredEndpoints)
+                GatewayCapabilities(PublicBetaGatewayCapabilityManifest.current.requiredEndpoints, features)
             },
         scope = CoroutineScope(SupervisorJob() + settings.dispatcher),
         sessionGatewayFactory = { _, _ -> gateway },
@@ -189,6 +190,7 @@ internal class RetryFakeGateway(
     private val runObservations = mutableMapOf<RunId, List<RunEvent>>()
     val runRequests = mutableListOf<Pair<SessionId, String>>()
     val runCreateRequests = mutableListOf<RunCreateRequest>()
+    val historyRequests = mutableListOf<SessionId>()
     private val runResults = ArrayDeque<Result<Run>>()
     val runStarted = CompletableDeferred<Unit>()
     val runFinished = CompletableDeferred<Unit>()
@@ -224,8 +226,10 @@ internal class RetryFakeGateway(
 
     override suspend fun openSession(sessionId: SessionId): Session = sessions.single { it.id == sessionId }
 
-    override suspend fun loadSessionHistory(sessionId: SessionId): SessionHistory =
-        mutableHistories[sessionId] ?: SessionHistory(sessionId, emptyList())
+    override suspend fun loadSessionHistory(sessionId: SessionId): SessionHistory {
+        historyRequests += sessionId
+        return mutableHistories[sessionId] ?: SessionHistory(sessionId, emptyList())
+    }
 
     override suspend fun renameSession(
         sessionId: SessionId,
