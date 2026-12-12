@@ -15,24 +15,8 @@ import java.util.UUID
 
 internal fun EntryStateHolder.retryUncertainSubmissionOrSend() {
     unknownResolutionAttempts.clear()
-    val retryContext =
-        run {
-            val opened = mutableUiState.value.sessionList?.openedSession ?: return@run null
-            val sessionId = opened.session.id
-            val key = pendingRunSubmissionKey(sessionId)
-            if (!opened.hasUnresolvedSubmission ||
-                (runSubmissionUncertaintyStore.contains(key) && !runSubmissionUncertaintyStore.isSettled(key))
-            ) {
-                null
-            } else {
-                Triple(
-                    sessionId,
-                    connectionGeneration,
-                    runSubmissionUncertaintyStore.knownRunIds(key) to
-                        (runSubmissionUncertaintyStore.attemptId(key) ?: LEGACY_ATTEMPT_ID),
-                )
-            }
-        }
+    if (retryUncertainSubmissionWithSavedIdentity()) return
+    val retryContext = timedOutSendRetryContext()
     if (retryContext == null) {
         submitStateChange { sendMessage() }
         return
@@ -60,6 +44,25 @@ internal fun EntryStateHolder.retryUncertainSubmissionOrSend() {
         }
     }
 }
+
+private fun EntryStateHolder.timedOutSendRetryContext(): Triple<SessionId, Long, Pair<Set<RunId>, String>>? =
+    run {
+        val opened = mutableUiState.value.sessionList?.openedSession ?: return@run null
+        val sessionId = opened.session.id
+        val key = pendingRunSubmissionKey(sessionId)
+        if (!opened.hasUnresolvedSubmission ||
+            (runSubmissionUncertaintyStore.contains(key) && !runSubmissionUncertaintyStore.isSettled(key))
+        ) {
+            null
+        } else {
+            Triple(
+                sessionId,
+                connectionGeneration,
+                runSubmissionUncertaintyStore.knownRunIds(key) to
+                    (runSubmissionUncertaintyStore.attemptId(key) ?: LEGACY_ATTEMPT_ID),
+            )
+        }
+    }
 
 internal fun EntryStateHolder.sendMessage() {
     val input =
@@ -91,21 +94,26 @@ internal fun EntryStateHolder.launchRunSubmission(
     input: String,
     recordDraft: Boolean,
     rejectRunId: RunId? = null,
+    retryAttemptId: String? = null,
 ) {
     val gateway = runGateway ?: return
-    prepareRunSubmission(gateway, input, recordDraft, rejectRunId)?.start()
+    prepareRunSubmission(gateway, input, recordDraft, rejectRunId, retryAttemptId)?.start()
 }
 
 /**
  * Prepares and starts a Run submission on the state-change lane. The guard, the `isSending` write
  * and the job start share one command, so no other command can observe a half-started submission.
  * The uncertain-send retry enqueues this function, because it runs on the retry coroutine.
+ *
+ * A non-null [retryAttemptId] is the identity the previous attempt persisted: the same-key retry
+ * reuses it instead of minting a new one, so the Gateway replays the first admission.
  */
 internal fun EntryStateHolder.prepareRunSubmission(
     gateway: RunGatewayPort,
     input: String,
     recordDraft: Boolean,
     rejectRunId: RunId?,
+    retryAttemptId: String? = null,
 ): Job? =
     run {
         val current = mutableUiState.value.sessionList ?: return@run null
@@ -134,7 +142,7 @@ internal fun EntryStateHolder.prepareRunSubmission(
         val requestEndpoint = mutableUiState.value.endpoint
         val recoverySessionKey = RecoverySessionKey(requestEndpoint, sessionId)
         val knownRunIds = knownRuns.mapTo(mutableSetOf()) { it.id }
-        val attemptId = UUID.randomUUID().toString()
+        val attemptId = retryAttemptId ?: UUID.randomUUID().toString()
         val pendingCreate = PendingCreateState(knownRunIds, attemptId)
         pendingCreateSessions[recoverySessionKey] = pendingCreate
         val work =
