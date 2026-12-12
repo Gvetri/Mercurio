@@ -56,39 +56,51 @@ internal suspend fun EntryStateHolder.reconcileRun(
     requestSessionGeneration: Long,
     sessionGateway: SessionGatewayPort,
 ): AuthoritativeRunReconciliation? {
-    val runGateway =
-        if (beginReconciliation(sessionId, requestConnectionGeneration, requestSessionGeneration)) {
-            runGateway?.takeIf {
-                connectionGeneration == requestConnectionGeneration &&
-                    sessionRequestGeneration == requestSessionGeneration &&
-                    mutableUiState.value.sessionList?.openedSession?.session?.id == sessionId
+    val reconciliation =
+        run {
+            val gateway =
+                if (beginReconciliation(sessionId, requestConnectionGeneration, requestSessionGeneration)) {
+                    runGateway?.takeIf {
+                        connectionGeneration == requestConnectionGeneration &&
+                            sessionRequestGeneration == requestSessionGeneration &&
+                            mutableUiState.value.sessionList?.openedSession?.session?.id == sessionId
+                    }
+                } else {
+                    null
+                } ?: return null
+            try {
+                val result = ReconcileRun(gateway, sessionGateway).execute(runId, sessionId)
+                applyAuthoritativeRunReconciliation(
+                    request =
+                        AuthoritativeReconciliationRequest(
+                            sessionId = sessionId,
+                            connectionGeneration = requestConnectionGeneration,
+                            sessionGeneration = requestSessionGeneration,
+                        ),
+                    reconciliation = result,
+                )
+                result
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: GatewayException) {
+                showRunReconciliationFailure(sessionId, runId, requestConnectionGeneration, requestSessionGeneration)
+                null
+            } catch (_: Exception) {
+                showRunReconciliationFailure(sessionId, runId, requestConnectionGeneration, requestSessionGeneration)
+                null
+            } finally {
+                finishReconciliation(sessionId, requestConnectionGeneration, requestSessionGeneration)
             }
-        } else {
-            null
-        } ?: return null
-    return try {
-        val result = ReconcileRun(runGateway, sessionGateway).execute(runId, sessionId)
-        applyAuthoritativeRunReconciliation(
-            request =
-                AuthoritativeReconciliationRequest(
-                    sessionId = sessionId,
-                    connectionGeneration = requestConnectionGeneration,
-                    sessionGeneration = requestSessionGeneration,
-                ),
-            reconciliation = result,
+        }
+    if (reconciliation != null) {
+        settleUnknownRunOnce(
+            sessionId = sessionId,
+            run = reconciliation.run,
+            requestConnectionGeneration = requestConnectionGeneration,
+            requestSessionGeneration = requestSessionGeneration,
         )
-        result
-    } catch (error: CancellationException) {
-        throw error
-    } catch (_: GatewayException) {
-        showRunReconciliationFailure(sessionId, runId, requestConnectionGeneration, requestSessionGeneration)
-        null
-    } catch (_: Exception) {
-        showRunReconciliationFailure(sessionId, runId, requestConnectionGeneration, requestSessionGeneration)
-        null
-    } finally {
-        finishReconciliation(sessionId, requestConnectionGeneration, requestSessionGeneration)
     }
+    return reconciliation
 }
 
 internal fun EntryStateHolder.beginReconciliation(

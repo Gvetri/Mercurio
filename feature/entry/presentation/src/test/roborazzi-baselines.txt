@@ -291,3 +291,5 @@ org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_58_font
 org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_58_font_scale_200_text_dark.png
 org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_59_combined_scale_250_light.png
 org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_59_combined_scale_250_dark.png
+org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_60_unknown_run_checking_light.png
+org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_60_unknown_run_checking_dark.png

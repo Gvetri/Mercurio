@@ -97,7 +97,7 @@ private fun ChatComposerReason(
                     .semantics { liveRegion = LiveRegionMode.Polite },
         )
     }
-    if (state.hasUnresolvedSubmission) {
+    if (state.hasUnresolvedSubmission && state.unknownRunCheck != UnknownRunCheck.CHECKING) {
         ChatTextControl(
             label = stringResource(R.string.chat_discard_unsent_record),
             enabled = composer.fieldEnabled,

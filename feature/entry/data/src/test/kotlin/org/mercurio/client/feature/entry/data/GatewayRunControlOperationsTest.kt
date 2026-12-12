@@ -14,6 +14,7 @@ import org.mercurio.client.feature.entry.domain.GatewayException
 import org.mercurio.client.feature.entry.domain.PendingControlKind
 import org.mercurio.client.feature.entry.domain.RunEventType
 import org.mercurio.client.feature.entry.domain.RunId
+import org.mercurio.client.feature.entry.domain.RunResolutionOutcome
 import org.mercurio.client.feature.entry.domain.RunSteerOutcome
 import org.mercurio.client.feature.entry.domain.RunStopOutcome
 import java.io.File
@@ -75,6 +76,102 @@ class GatewayRunControlOperationsTest {
             )
             assertEquals(272, controls.first().timeoutSeconds)
             assertNull(controls.last().timeoutSeconds)
+        }
+
+    @Test
+    fun run_status_keeps_the_admission_identity_of_an_unknown_projection() =
+        runBlocking {
+            val client = clientFor(response("runs/status-unknown-response.json"))
+
+            val run = client.getRunStatus(RunId(RUN_ID))
+
+            assertEquals("unknown", run.status)
+            assertEquals("admission-4c1d0f9a2b6e4d8f", run.admissionId)
+            assertEquals(7L, run.executionGeneration)
+        }
+
+    @Test
+    fun run_status_leaves_the_admission_identity_null_on_an_older_projection() =
+        runBlocking {
+            val client = clientFor(response("runs/status-response.json"))
+
+            val run = client.getRunStatus(RunId(RUN_ID))
+
+            assertEquals("completed", run.status)
+            assertNull(run.admissionId)
+            assertNull(run.executionGeneration)
+        }
+
+    @Test
+    fun resolve_unknown_posts_the_exact_identity_body_and_reads_a_recovered_answer() =
+        runBlocking {
+            val transport = RecordingTransport(listOf(response("runs/resolve-unknown-recovered-response.json")))
+            val client = client(transport)
+
+            val outcome = client.resolveUnknownRun(RunId(RUN_ID), "admission-4c1d0f9a2b6e4d8f", 7L)
+
+            assertEquals(RunResolutionOutcome.Recovered(RunId(RUN_ID), "completed"), outcome)
+            assertFixtureRequest(transport.requests.single(), "runs/resolve-unknown-request.json")
+        }
+
+    @Test
+    fun resolve_unknown_reads_a_closed_receipt_as_no_answer() =
+        runBlocking {
+            val client = clientFor(response("runs/resolve-unknown-closed-response.json"))
+
+            assertEquals(
+                RunResolutionOutcome.Closed(RunId(RUN_ID)),
+                client.resolveUnknownRun(RunId(RUN_ID), "admission-4c1d0f9a2b6e4d8f", 7L),
+            )
+        }
+
+    @Test
+    fun resolve_unknown_treats_a_refusal_as_no_close() =
+        runBlocking {
+            val transport =
+                RecordingTransport(
+                    listOf(
+                        GatewayHttpResponse(
+                            409,
+                            """{"error":{"code":"stale_generation","message":"generation moved"}}""",
+                        ),
+                    ),
+                )
+            val client = client(transport)
+
+            assertEquals(
+                RunResolutionOutcome.Refused,
+                client.resolveUnknownRun(RunId(RUN_ID), "admission-4c1d0f9a2b6e4d8f", 8L),
+            )
+        }
+
+    @Test
+    fun resolve_unknown_treats_a_missing_run_as_no_close() =
+        runBlocking {
+            val client = client(RecordingTransport(listOf(GatewayHttpResponse(404, "{}"))))
+
+            assertEquals(
+                RunResolutionOutcome.Refused,
+                client.resolveUnknownRun(RunId(RUN_ID), "admission-4c1d0f9a2b6e4d8f", 7L),
+            )
+        }
+
+    @Test
+    fun resolve_unknown_treats_a_receipt_that_did_not_settle_as_no_close() =
+        runBlocking {
+            val client =
+                clientFor(
+                    responseBody(
+                        """
+                        {"response":{"status":200,"body":{"run_id":"$RUN_ID","admission_id":"admission-4c1d0f9a2b6e4d8f","status":"unknown"}}}
+                        """.trimIndent(),
+                    ),
+                )
+
+            assertEquals(
+                RunResolutionOutcome.Refused,
+                client.resolveUnknownRun(RunId(RUN_ID), "admission-4c1d0f9a2b6e4d8f", 7L),
+            )
         }
 
     @Test

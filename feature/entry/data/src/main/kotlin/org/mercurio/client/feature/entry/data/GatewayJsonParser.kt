@@ -173,11 +173,19 @@ internal object GatewayJsonParser {
         root: JsonObject,
     ): Run {
         GatewayJsonFields.requireObjectField(root, "object", RUN_OBJECT, operation)
+        val generation = root["execution_generation"]
         return Run(
             id = RunId(GatewayJsonFields.requiredNonBlankString(root, "run_id", operation)),
             sessionId = SessionId(GatewayJsonFields.requiredNonBlankString(root, "session_id", operation)),
             status = GatewayJsonFields.requiredNonBlankString(root, "status", operation),
             pendingControls = GatewayRunControlParser.parsePendingControls(operation, root),
+            admissionId = GatewayJsonFields.optionalString(root, "admission_id", operation),
+            executionGeneration =
+                if (generation == null || generation == JsonNull) {
+                    null
+                } else {
+                    GatewayJsonFields.requiredInt(root, "execution_generation", operation).toLong()
+                },
         )
     }
 
@@ -475,6 +483,20 @@ internal object GatewayRunControlParser {
                 else -> true
             }
         return runId to isResolved
+    }
+
+    /**
+     * Reads one `POST /v1/runs/{run_id}/resolve-unknown` receipt: the settled admission row
+     * `{run_id, status, outcome}`. A row that did not reach `terminal` keeps no named outcome.
+     */
+    fun parseRunResolutionReceipt(
+        operation: String,
+        root: JsonObject,
+    ): Triple<RunId, String, String?> {
+        val runId = RunId(GatewayJsonFields.requiredNonBlankString(root, "run_id", operation))
+        val status = GatewayJsonFields.requiredNonBlankString(root, "status", operation)
+        val outcome = GatewayJsonFields.optionalString(root, "outcome", operation)
+        return Triple(runId, status, outcome)
     }
 
     private fun parseControl(

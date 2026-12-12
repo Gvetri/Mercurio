@@ -28,6 +28,7 @@ internal object JourneyInvariants {
             "sse-idle-gap-streaming" to ::verifyIdleGapStreaming,
             "composer-stop" to JourneyRunInvariants::verifyComposerStop,
             "run-control" to JourneyRunInvariants::verifyRunControl,
+            "unknown-run-resolution" to JourneyUnknownRunResolutionInvariants::verifyUnknownRunResolution,
             "steer-mid-run" to JourneyRunInvariants::verifySteerMidRun,
             "terminal-success" to JourneyRunInvariants::verifyTerminal,
             "terminal-failure" to JourneyRunInvariants::verifyTerminal,

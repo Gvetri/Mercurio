@@ -46,6 +46,7 @@ fun GatewayCapabilities.runControl(): RunControlAvailability =
         approval = advertises(RunControlSurface.RUN_APPROVAL),
         clarify = advertises(RunControlSurface.RUN_CLARIFY),
         steer = advertises(RunControlSurface.RUN_STEER),
+        unknownResolution = advertises(RunControlSurface.RUN_UNKNOWN_RESOLUTION),
     )
 
 private fun GatewayCapabilities.advertises(surface: RunControlSurface): Boolean =

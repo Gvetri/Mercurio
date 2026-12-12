@@ -59,4 +59,16 @@ internal object JourneyGatewayBodyJson {
                 ?: return null
         return (root["input"] as? kotlinx.serialization.json.JsonPrimitive)?.takeIf { it.isString }?.content
     }
+
+    internal fun hasExactKeys(
+        body: String?,
+        keys: Set<String>,
+    ): Boolean {
+        val root =
+            body?.takeIf(String::isNotBlank)
+                ?.let { runCatching { kotlinx.serialization.json.Json.parseToJsonElement(it) }.getOrNull() }
+                as? kotlinx.serialization.json.JsonObject
+                ?: return false
+        return root.keys == keys
+    }
 }

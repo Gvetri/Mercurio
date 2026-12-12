@@ -68,6 +68,9 @@ internal object ChatDesignFixtures {
         pendingPrompts: List<PendingPromptUiState> = emptyList(),
         isStopRequested: Boolean = false,
         stoppedRunId: RunId? = null,
+        hasUnresolvedSubmission: Boolean = false,
+        sendErrorCategory: MessageSendErrorCategory? = null,
+        unknownRunCheck: UnknownRunCheck? = null,
     ): OpenSessionUiState =
         OpenSessionUiState(
             session = session(),
@@ -85,6 +88,9 @@ internal object ChatDesignFixtures {
             pendingPrompts = pendingPrompts,
             isStopRequested = isStopRequested,
             stoppedRunId = stoppedRunId,
+            hasUnresolvedSubmission = hasUnresolvedSubmission,
+            sendErrorCategory = sendErrorCategory,
+            unknownRunCheck = unknownRunCheck,
         )
 
     fun baseMessages(): List<SessionMessageUiState> =
@@ -270,6 +276,19 @@ internal object ChatDesignFixtures {
                 latestRun = Run(runId, sessionId, "interrupted"),
                 latestRunState = RunPresentationState.UNCERTAIN,
                 isStale = true,
+            ),
+        )
+
+    /** The approved checking state: the band between the run line and the composer mid-check. */
+    fun unknownChecking(): SessionDetailState =
+        details(
+            content(
+                composerText = "Check the nightly release. `compose-jvm-tests` failed after the last merge.",
+                latestRun = Run(runId, sessionId, "unknown"),
+                latestRunState = RunPresentationState.UNCERTAIN,
+                hasUnresolvedSubmission = true,
+                sendErrorCategory = MessageSendErrorCategory.UNCERTAIN,
+                unknownRunCheck = UnknownRunCheck.CHECKING,
             ),
         )
 

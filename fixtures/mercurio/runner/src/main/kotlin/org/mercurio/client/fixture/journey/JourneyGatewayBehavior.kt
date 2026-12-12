@@ -38,6 +38,10 @@ internal class JourneyGatewayBehavior(
 
     val steerRequests = AtomicInteger(0)
 
+    val resolutionRequests = AtomicInteger(0)
+    val resolutionBodies: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
+    val resolvedRunStatuses = ConcurrentHashMap<String, String>()
+
     val steerNotes: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
     val approvalChoices = CopyOnWriteArrayList<Pair<String, String>>()
     val stoppedRunIds = CopyOnWriteArrayList<String>()
@@ -83,6 +87,7 @@ internal class JourneyGatewayBehavior(
         val script = scenario.runs.firstOrNull { it.runId == runId }
         return when {
             script == null -> null
+            resolvedRunStatuses.containsKey(runId) -> resolvedRunStatuses.getValue(runId)
             runId in stoppedRunIds -> "cancelled"
             approvalResolvedRunId == runId -> "running"
             observationDelivered[runId] == true || runId in interruptedRunIds ->
@@ -120,6 +125,12 @@ internal class JourneyGatewayBehavior(
             append(""", "approval_requests":${approvalRequests.get()}""")
             append(""", "stop_requests":${stopRequests.get()}""")
             append(""", "steer_requests":${steerRequests.get()}""")
+            append(""", "resolution_requests":${resolutionRequests.get()}""")
+            append(
+                """, "resolution_bodies":[""" +
+                    resolutionBodies.joinToString(",") { body -> body.jsonValue() } +
+                    "]",
+            )
             append(""", "steer_notes":${JourneyGatewayJson.steerNotesJson(steerNotes)}""")
             append(
                 """, "approval_choices":[""" +

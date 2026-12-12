@@ -1,0 +1,41 @@
+appId: org.mercurio.client
+name: unknown-run-resolution
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    when:
+      visible: "Send crash and error reports[?]"
+    commands:
+      - tapOn: "Don't send"
+- tapOn: "Add Gateway Connection"
+- tapOn: "Gateway address"
+- inputText: "https://10.0.2.2:18443"
+- hideKeyboard
+- tapOn: "Gateway credential"
+- inputText: "synthetic-token"
+- hideKeyboard
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "mercurio"
+    timeout: 30000
+- tapOn: "Alpha Session"
+- extendedWaitUntil:
+    visible: "Back to Sessions"
+    timeout: 30000
+- tapOn:
+    id: "conversation-message-input"
+- inputText: "Ship the release notes."
+- hideKeyboard
+- tapOn: '\[ send \]'
+- extendedWaitUntil:
+    visible: "Checking the result of this send. No action needed."
+    timeout: 30000
+- assertVisible: "Reconciling the Run state."
+- assertVisible: '\[ send \]'
+- takeScreenshot: unknown-run-checking
+- extendedWaitUntil:
+    visible: "The release shipped."
+    timeout: 30000
+- assertNotVisible: "Checking the result of this send. No action needed."
+- takeScreenshot: unknown-run-recovered

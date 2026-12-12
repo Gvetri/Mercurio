@@ -28,6 +28,8 @@ data class OpenSessionUiState(
     val stoppedRunId: RunId? = null,
     /** The notes sent into the live Run, oldest first. One is queued at a time. */
     val steerNotes: List<SteerNoteUiState> = emptyList(),
+    /** The check of one unknown Run: in flight, or closed with no answer. */
+    val unknownRunCheck: UnknownRunCheck? = null,
 )
 
 /** The note the composer is waiting on: one queued steer at a time. */

@@ -16,6 +16,7 @@ enum class RunControlSurface(
     RUN_APPROVAL("run_approval", "POST", "/v1/runs/{run_id}/approval"),
     RUN_CLARIFY("run_clarify", "POST", "/v1/runs/{run_id}/clarify"),
     RUN_STEER("run_steer", "POST", "/v1/runs/{run_id}/steer"),
+    RUN_UNKNOWN_RESOLUTION("run_unknown_resolution", "POST", "/v1/runs/{run_id}/resolve-unknown"),
 }
 
 /** Which run-control surfaces the connected Gateway advertises. */
@@ -24,6 +25,7 @@ data class RunControlAvailability(
     val approval: Boolean = false,
     val clarify: Boolean = false,
     val steer: Boolean = false,
+    val unknownResolution: Boolean = false,
 ) {
     companion object {
         val NONE = RunControlAvailability()

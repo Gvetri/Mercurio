@@ -21,6 +21,8 @@ import org.mercurio.client.feature.entry.data.InMemoryGatewayConnectionDataSourc
 import org.mercurio.client.feature.entry.data.RunSubmissionUncertaintyStorage
 import org.mercurio.client.feature.entry.domain.GatewayCapabilities
 import org.mercurio.client.feature.entry.domain.GatewayConnectionRepository
+import org.mercurio.client.feature.entry.domain.GatewayErrorCategory
+import org.mercurio.client.feature.entry.domain.GatewayException
 import org.mercurio.client.feature.entry.domain.NoOpSessionDraftStore
 import org.mercurio.client.feature.entry.domain.PendingRunSubmissionKey
 import org.mercurio.client.feature.entry.domain.PublicBetaGatewayCapabilityManifest
@@ -32,6 +34,7 @@ import org.mercurio.client.feature.entry.domain.RunGatewayPort
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunRecoveryEntry
 import org.mercurio.client.feature.entry.domain.RunRecoveryRegistry
+import org.mercurio.client.feature.entry.domain.RunResolutionOutcome
 import org.mercurio.client.feature.entry.domain.RunSubmissionUncertaintySnapshot
 import org.mercurio.client.feature.entry.domain.RunSubmissionUncertaintyStore
 import org.mercurio.client.feature.entry.domain.Session
@@ -150,6 +153,8 @@ internal class ReconciliationHolderSettings(
     val recoveryRegistry: RunRecoveryRegistry? = null,
     val uncertaintyStore: RunSubmissionUncertaintyStore = NoOpRunSubmissionUncertaintyStore,
     val sessionDraftStore: SessionDraftStore = NoOpSessionDraftStore,
+    val capabilities: GatewayCapabilities =
+        GatewayCapabilities(PublicBetaGatewayCapabilityManifest.current.requiredEndpoints),
 ) {
     var stateChangeDispatcher: kotlinx.coroutines.CoroutineDispatcher? = null
 }
@@ -170,9 +175,7 @@ internal fun reconciliationHolderOn(
     return EntryStateHolder(
         initialState = EntryState(isGatewayConnectionConfigured = false),
         verifyGatewayConnection =
-            VerifyGatewayConnection(repository) { _, _ ->
-                GatewayCapabilities(PublicBetaGatewayCapabilityManifest.current.requiredEndpoints)
-            },
+            VerifyGatewayConnection(repository) { _, _ -> settings.capabilities },
         scope = scope,
         sessionGatewayFactory = { _, _ -> gateway },
         runGatewayFactory = { _, _ -> gateway },
@@ -299,6 +302,12 @@ internal class ReconciliationFakeGateway(
     val observationOpenFinished = CompletableDeferred<Unit>()
     val releaseObservationOpen = CompletableDeferred<Unit>()
     val secondObservationRequested = CompletableDeferred<Unit>()
+    val resolutions = ArrayDeque<RunResolutionOutcome>()
+    val resolutionRequests: MutableList<Triple<RunId, String, Long>> = CopyOnWriteArrayList()
+    var failResolution = false
+    var blockNextResolution = false
+    val resolutionStarted = CompletableDeferred<Unit>()
+    val releaseResolution = CompletableDeferred<Unit>()
 
     override suspend fun listSessions(request: SessionListRequest): SessionPage {
         listRequestCount += 1
@@ -385,6 +394,22 @@ internal class ReconciliationFakeGateway(
         }
         observedRunIds += runId
         return if (observations.isEmpty()) observation else observations.removeFirst()
+    }
+
+    override suspend fun resolveUnknownRun(
+        runId: RunId,
+        admissionId: String,
+        executionGeneration: Long,
+    ): RunResolutionOutcome {
+        resolutionRequests += Triple(runId, admissionId, executionGeneration)
+        val shouldBlock = blockNextResolution
+        blockNextResolution = false
+        if (shouldBlock) {
+            resolutionStarted.complete(Unit)
+            releaseResolution.await()
+        }
+        if (failResolution) throw GatewayException(GatewayErrorCategory.GATEWAY_REQUEST_FAILED)
+        return if (resolutions.isEmpty()) RunResolutionOutcome.Unsupported else resolutions.removeFirst()
     }
 
     private suspend fun awaitObservationOpenRelease() {

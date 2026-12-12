@@ -1,0 +1,11 @@
+{
+  "hermes_revision": "d9833c5615b80e199a174cd67d90ab430695a972",
+  "request": {
+    "method": "POST",
+    "path": "/v1/runs/9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8/resolve-unknown",
+    "body": {
+      "admission_id": "admission-4c1d0f9a2b6e4d8f",
+      "execution_generation": 7
+    }
+  }
+}
