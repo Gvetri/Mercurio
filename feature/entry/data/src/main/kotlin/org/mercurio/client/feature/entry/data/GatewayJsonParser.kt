@@ -21,6 +21,7 @@ import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunEvent
 import org.mercurio.client.feature.entry.domain.RunEventType
 import org.mercurio.client.feature.entry.domain.RunId
+import org.mercurio.client.feature.entry.domain.RunToolEvent
 import org.mercurio.client.feature.entry.domain.Session
 import org.mercurio.client.feature.entry.domain.SessionHistory
 import org.mercurio.client.feature.entry.domain.SessionId
@@ -255,6 +256,7 @@ internal object GatewayJsonParser {
             status = runEventStatus(operation, root, eventType),
             text = runEventText(operation, root, eventName, eventType),
             pendingSteer = GatewayJsonFields.optionalString(root, "pending_steer", operation),
+            tool = GatewayToolPayloadParser.parse(root, eventType),
         )
     }
 }
@@ -275,11 +277,11 @@ private object GatewayJsonElements {
             "clarify.request" to RunEventType.CLARIFY_REQUEST,
             "run.steered" to RunEventType.STEERED,
             "tool.started" to RunEventType.TOOL_STARTED,
+            "tool.completed" to RunEventType.TOOL_COMPLETED,
         )
 
     private val ACTIVE_RUN_ONLY_EVENTS: Set<String> =
         setOf(
-            "tool.completed",
             "reasoning.available",
             "subagent.start",
             "subagent.complete",
@@ -395,6 +397,41 @@ private object GatewayJsonElements {
         }
         return value.content
     }
+}
+
+private object GatewayToolPayloadParser {
+    fun parse(
+        root: JsonObject,
+        eventType: RunEventType,
+    ): RunToolEvent? {
+        val isToolEvent = eventType == RunEventType.TOOL_STARTED || eventType == RunEventType.TOOL_COMPLETED
+        val tool = if (isToolEvent) text(root, "tool")?.takeIf(String::isNotBlank) else null
+        return tool?.let { name ->
+            RunToolEvent(
+                tool = name,
+                preview = text(root, "preview"),
+                toolCallId = scalar(root, "tool_call_id"),
+                durationSeconds = durationSeconds(root),
+                error = text(root, "error")?.takeIf(String::isNotBlank),
+            )
+        }
+    }
+
+    private fun text(
+        root: JsonObject,
+        path: String,
+    ): String? = (root[path] as? JsonPrimitive)?.takeIf { value -> value.isString }?.content
+
+    private fun scalar(
+        root: JsonObject,
+        path: String,
+    ): String? = (root[path] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
+
+    private fun durationSeconds(root: JsonObject): Double? =
+        (root["duration"] as? JsonPrimitive)
+            ?.content
+            ?.toDoubleOrNull()
+            ?.takeIf { value -> value.isFinite() && value >= 0 }
 }
 
 private const val NANOSECOND_SCALE = 9
@@ -699,6 +736,7 @@ private fun RunEventType.defaultStatus(): String =
         RunEventType.CLARIFY_REQUEST,
         RunEventType.STEERED,
         RunEventType.TOOL_STARTED,
+        RunEventType.TOOL_COMPLETED,
         -> "running"
         RunEventType.COMPLETING -> "completing"
         RunEventType.COMPLETED -> "succeeded"

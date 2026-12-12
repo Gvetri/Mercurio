@@ -8,6 +8,8 @@ data class RunEvent(
     val eventId: String? = null,
     /** A note the Gateway never delivered, returned on the terminal record so the client replays it. */
     val pendingSteer: String? = null,
+    /** The typed payload of a tool event; absent for every other kind and for a payload with no tool name. */
+    val tool: RunToolEvent? = null,
 ) {
     val delta: String?
         get() = text
