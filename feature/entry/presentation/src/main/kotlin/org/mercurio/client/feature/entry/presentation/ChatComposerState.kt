@@ -54,13 +54,20 @@ private fun OpenSessionUiState.chatFieldEnabled(): Boolean =
 
 private fun OpenSessionUiState.chatComposerReason(): UiText? = steerWaitReason() ?: submissionBlockReason()
 
-private fun OpenSessionUiState.submissionBlockReason(): UiText? =
+private fun OpenSessionUiState.submissionBlockReason(): UiText? = submissionBusyReason() ?: submissionStateReason()
+
+private fun OpenSessionUiState.submissionBusyReason(): UiText? =
     when {
         isSending -> UiText.Resource(R.string.chat_reason_waiting_accept)
         isReconciliationInProgress -> UiText.Resource(R.string.chat_reason_reconciling)
         unknownRunCheck == UnknownRunCheck.CHECKING -> UiText.Resource(R.string.chat_reason_reconciling)
         chatLoadingFirstHistory() -> UiText.Resource(R.string.chat_reason_history_loading)
         isRefreshing -> UiText.Resource(R.string.chat_reason_refreshing)
+        else -> null
+    }
+
+private fun OpenSessionUiState.submissionStateReason(): UiText? =
+    when {
         latestRunState == RunPresentationState.UNCERTAIN -> UiText.Resource(R.string.chat_reason_stale_run)
         chatStaleRun() -> UiText.Resource(R.string.chat_reason_stale_run)
         sendErrorCategory != null -> UiText.Resource(sendErrorCategory.messageRes)

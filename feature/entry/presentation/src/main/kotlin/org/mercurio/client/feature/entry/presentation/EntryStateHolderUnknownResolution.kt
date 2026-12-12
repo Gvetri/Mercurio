@@ -2,6 +2,7 @@ package org.mercurio.client.feature.entry.presentation
 
 import org.mercurio.client.feature.entry.application.ResolveUnknownRun
 import org.mercurio.client.feature.entry.domain.Run
+import org.mercurio.client.feature.entry.domain.RunGatewayPort
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunResolutionOutcome
 import org.mercurio.client.feature.entry.domain.SessionId
@@ -19,22 +20,9 @@ internal suspend fun EntryStateHolder.settleUnknownRunOnce(
     requestConnectionGeneration: Long,
     requestSessionGeneration: Long,
 ) {
-    if (
-        !runControl.unknownResolution ||
-        run.status != UNKNOWN_RUN_STATUS ||
-        run.admissionId == null ||
-        run.executionGeneration == null ||
-        connectionGeneration != requestConnectionGeneration ||
-        sessionRequestGeneration != requestSessionGeneration
-    ) {
-        return
-    }
-    val attemptKey = sessionId to run.id
-    if (unknownResolutionAttempts[attemptKey] == connectionGeneration) {
-        return
-    }
-    val gateway = runGateway ?: return
-    unknownResolutionAttempts[attemptKey] = connectionGeneration
+    val gateway =
+        beginUnknownRunCheck(sessionId, run, requestConnectionGeneration, requestSessionGeneration)
+            ?: return
     submitStateChange { applyUnknownRunCheck(sessionId, UnknownRunCheck.CHECKING, requestConnectionGeneration) }
     when (ResolveUnknownRun(gateway).execute(run)) {
         is RunResolutionOutcome.Recovered -> {
@@ -63,15 +51,45 @@ internal fun EntryStateHolder.rearmUnknownRunChecks(runId: RunId) {
         .forEach(unknownResolutionAttempts::remove)
 }
 
+private fun EntryStateHolder.beginUnknownRunCheck(
+    sessionId: SessionId,
+    run: Run,
+    requestConnectionGeneration: Long,
+    requestSessionGeneration: Long,
+): RunGatewayPort? {
+    val attemptKey = sessionId to run.id
+    val identityKnown =
+        run.status == UNKNOWN_RUN_STATUS &&
+            run.admissionId != null &&
+            run.executionGeneration != null
+    val connectionCurrent =
+        connectionGeneration == requestConnectionGeneration &&
+            sessionRequestGeneration == requestSessionGeneration
+    val notAttempted = unknownResolutionAttempts[attemptKey] != connectionGeneration
+    val eligible = identityKnown && connectionCurrent && notAttempted
+    val gateway =
+        runGateway?.takeIf {
+            runControl.unknownResolution && eligible
+        }
+    if (gateway != null) {
+        unknownResolutionAttempts[attemptKey] = connectionGeneration
+    }
+    return gateway
+}
+
 private fun EntryStateHolder.applyUnknownRunCheck(
     sessionId: SessionId,
     check: UnknownRunCheck?,
     requestConnectionGeneration: Long,
 ) {
-    if (connectionGeneration != requestConnectionGeneration) return
-    val current = mutableUiState.value.sessionList ?: return
-    val opened = current.openedSession?.takeIf { it.session.id == sessionId } ?: return
-    if (opened.unknownRunCheck == check) return
+    val current = mutableUiState.value.sessionList
+    val opened =
+        current?.openedSession?.takeIf {
+            connectionGeneration == requestConnectionGeneration &&
+                it.session.id == sessionId &&
+                it.unknownRunCheck != check
+        }
+    if (current == null || opened == null) return
     mutableUiState.value =
         mutableUiState.value.copy(
             sessionList =
