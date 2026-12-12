@@ -15,8 +15,24 @@ data class JourneyRunScript(
     val terminalHistory: List<JourneyMessage> = emptyList(),
     val idleGapMillis: Int? = null,
     val pendingControls: List<JourneyPendingControl> = emptyList(),
+    val admissionId: String? = null,
+    val executionGeneration: Int? = null,
+    val resolveOutcome: String? = null,
+    val resolveDelayMs: Int = 0,
 ) {
     init {
+        require(resolveOutcome == null || resolveOutcome in RESOLVABLE_OUTCOMES) {
+            "resolve_outcome must be completed, interrupted, or failed."
+        }
+        require(resolveDelayMs in 0..MAX_RESOLVE_DELAY_MILLIS) {
+            "resolve_delay_ms must be between 0 and $MAX_RESOLVE_DELAY_MILLIS milliseconds."
+        }
+        require(
+            resolveOutcome == null ||
+                (admissionId != null && executionGeneration != null && finalStatus == UNKNOWN_STATUS),
+        ) {
+            "A scripted resolution needs the admission identity and an unknown final status."
+        }
         require(interruptAfterEvents == null || interruptAfterEvents in 0..observation.size) {
             "interruptAfterEvents must be within the observation sequence."
         }
@@ -56,3 +72,9 @@ data class JourneyRunScript(
 }
 
 private const val MAX_IDLE_GAP_MILLIS = 30_000
+
+private const val MAX_RESOLVE_DELAY_MILLIS = 10_000
+
+private const val UNKNOWN_STATUS = "unknown"
+
+private val RESOLVABLE_OUTCOMES = setOf("completed", "interrupted", "failed")

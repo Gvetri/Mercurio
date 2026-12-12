@@ -44,6 +44,10 @@ internal object JourneyScenarioJson {
                 terminalHistory = parseMessages(run, "terminal_history", "run[$index].terminal_history"),
                 idleGapMillis = optionalInt(run, "idle_gap_ms"),
                 pendingControls = parsePendingControls(run, index),
+                admissionId = optionalString(run, "admission_id"),
+                executionGeneration = optionalInt(run, "execution_generation"),
+                resolveOutcome = optionalString(run, "resolve_outcome"),
+                resolveDelayMs = optionalInt(run, "resolve_delay_ms") ?: 0,
             )
         }
 

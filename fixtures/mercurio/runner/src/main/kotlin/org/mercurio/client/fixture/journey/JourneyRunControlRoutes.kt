@@ -47,6 +47,7 @@ internal object JourneyRunControlRoutes {
             "events" -> JourneyGatewaySse.streamRunEvents(exchange, behavior, runId)
             "approval" -> handleApproval(exchange, behavior, runId, body)
             "steer" -> handleSteer(exchange, behavior, runId, body)
+            "resolve-unknown" -> handleResolveUnknown(exchange, behavior, runId, body)
             else -> handleStop(exchange, behavior, runId)
         }
     }
@@ -71,11 +72,74 @@ internal object JourneyRunControlRoutes {
             }
         val quotedRunId = GatewayHttpSupport.quote(runId)
         val quotedSessionId = GatewayHttpSupport.quote(requireNotNull(behavior.sessionIdOf(runId)))
+        val quotedStatus = GatewayHttpSupport.quote(status)
+        val identityField = admissionIdentityField(behavior, runId)
         respond(
             exchange,
             HTTP_OK,
             """{"object":"hermes.run","run_id":$quotedRunId,"session_id":$quotedSessionId,""" +
-                """"status":${GatewayHttpSupport.quote(status)}$controlsField,"updated_at":1757325600.0}""",
+                """"status":$quotedStatus$controlsField$identityField,"updated_at":1757325600.0}""",
+        )
+    }
+
+    private fun admissionIdentityField(
+        behavior: JourneyGatewayBehavior,
+        runId: String,
+    ): String {
+        val script = behavior.scenario.runs.firstOrNull { run -> run.runId == runId }
+        val admissionId = script?.admissionId
+        val generation = script?.executionGeneration
+        return if (admissionId == null || generation == null) {
+            ""
+        } else {
+            ""","admission_id":${GatewayHttpSupport.quote(admissionId)},"execution_generation":$generation"""
+        }
+    }
+
+    private fun handleResolveUnknown(
+        exchange: HttpExchange,
+        behavior: JourneyGatewayBehavior,
+        runId: String,
+        body: String?,
+    ) {
+        val script = behavior.scenario.runs.firstOrNull { run -> run.runId == runId }
+        val admissionId = JourneyGatewayBodyJson.parseStringField(body, "admission_id")
+        val generation = JourneyGatewayBodyJson.parseIntField(body, "execution_generation")
+        when {
+            script == null -> respond(exchange, HTTP_NOT_FOUND, """{"error":"run_not_found"}""")
+            !JourneyGatewayBodyJson.hasExactKeys(body, RESOLVE_KEYS) ->
+                respond(exchange, HTTP_BAD_REQUEST, """{"error":"invalid_params"}""")
+            script.admissionId == null || script.resolveOutcome == null ->
+                respond(exchange, HTTP_CONFLICT, """{"error":"stale_generation"}""")
+            admissionId != script.admissionId || generation != script.executionGeneration ->
+                respond(exchange, HTTP_CONFLICT, """{"error":"stale_generation"}""")
+            behavior.runStatus(runId) != "unknown" ->
+                respond(exchange, HTTP_CONFLICT, """{"error":"stale_generation"}""")
+            else -> settleUnknown(exchange, behavior, runId, script, body)
+        }
+    }
+
+    private fun settleUnknown(
+        exchange: HttpExchange,
+        behavior: JourneyGatewayBehavior,
+        runId: String,
+        script: JourneyRunScript,
+        body: String?,
+    ) {
+        if (script.resolveDelayMs > 0) {
+            Thread.sleep(script.resolveDelayMs.toLong())
+        }
+        behavior.resolutionRequests.incrementAndGet()
+        behavior.resolutionBodies += body.orEmpty()
+        val outcome = requireNotNull(script.resolveOutcome)
+        behavior.resolvedRunStatuses[runId] = resolvedStatusFor(outcome)
+        respond(
+            exchange,
+            HTTP_OK,
+            """{"run_id":${GatewayHttpSupport.quote(runId)},""" +
+                """"admission_id":${GatewayHttpSupport.quote(requireNotNull(script.admissionId))},""" +
+                """"status":"terminal","outcome":${GatewayHttpSupport.quote(outcome)},""" +
+                """"generation":${script.executionGeneration}}""",
         )
     }
 
@@ -164,6 +228,15 @@ private fun methodNotAllowed(exchange: HttpExchange) {
     respond(exchange, HTTP_METHOD_NOT_ALLOWED, """{"error":"method-not-allowed"}""")
 }
 
+private val RESOLVE_KEYS = setOf("admission_id", "execution_generation")
+
+private fun resolvedStatusFor(outcome: String): String =
+    when (outcome) {
+        "completed" -> "completed"
+        "interrupted" -> "cancelled"
+        else -> "failed"
+    }
+
 private val RUN_RESOURCES =
     mapOf<String?, String>(
         null to "GET",
@@ -171,6 +244,7 @@ private val RUN_RESOURCES =
         "approval" to "POST",
         "stop" to "POST",
         "steer" to "POST",
+        "resolve-unknown" to "POST",
     )
 
 private val RUN_SUBRESOURCES = RUN_RESOURCES.keys.filterNotNull().toSet()

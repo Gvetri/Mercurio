@@ -160,6 +160,10 @@ internal val allowedRunKeys =
         "terminal_history",
         "idle_gap_ms",
         "pending_controls",
+        "admission_id",
+        "execution_generation",
+        "resolve_outcome",
+        "resolve_delay_ms",
     )
 internal val allowedEventKeys = setOf("type", "delta")
 internal val allowedCatalogKeys = setOf("default_model", "models")

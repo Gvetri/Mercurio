@@ -22,6 +22,7 @@ object JourneyEndpointCatalog {
             "run_stop" to Endpoint("POST", "/v1/runs/{run_id}/stop"),
             "run_approval" to Endpoint("POST", "/v1/runs/{run_id}/approval"),
             "run_steer" to Endpoint("POST", "/v1/runs/{run_id}/steer"),
+            "run_unknown_resolution" to Endpoint("POST", "/v1/runs/{run_id}/resolve-unknown"),
             "run_models" to Endpoint("GET", "/api/models"),
             "gateway_future_endpoint" to Endpoint("GET", "/v1/future"),
         )
