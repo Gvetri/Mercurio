@@ -37,7 +37,6 @@ owns the required check for that head.
 | `static-analysis` | `:app:lintDebug` | Android lint reports an error |
 | `detekt` | `detekt detektVerify` | detekt reports a finding, a baseline file could absorb it, or the analysis tasks did not execute |
 | `unit-tests` | `verifyRequiredUnitTests` | A declared unit-test scope is missing, empty, has zero executed tests, or contains a skipped test |
-| `entry-async-determinism` | `.github/scripts/entry-async-determinism.py` (`plan` then `run`; job `entry_async_determinism`) | A changed entry async test class is unstable: the detector selects every added or changed `*Test.kt` under `feature/entry/*/src/test/**`, maps it to its module's test task, and the lane runs that class ten times at the runner default and ten times with `taskset` restricting the test JVM to one CPU, each attempt in a fresh `--no-daemon` JVM with `--rerun`, so any failing attempt fails the check. The runner-default phase runs first, so the restricted attempts reuse the compiled outputs instead of compiling on one CPU. An unreadable changed-file answer, an entry test class outside the declared modules, or an empty target list fails closed. Required on every ready in-repository pull request that adds or changes an entry async test class; skipped on main pushes, nightly and manual runs, drafts, external forks, documentation-only heads, dependency-only heads, and every pull request that changes no entry async test class |
 | `fixture-descriptor` | `fixtureDescriptorTests verifyFixtureDescriptor` | The pinned fixture provenance or its descriptor contract changed |
 | `fixture-lifecycle` | `fixtureLifecycleTests journeyScenarioTests` | An executed fixture lifecycle or journey-scenario test fails, or the runner task did not execute |
 | `fixture-contract` | `fixtureContractTests` | A client-owned Gateway JSON or SSE contract fixture test fails |
@@ -77,11 +76,6 @@ the routing. The classification is deliberately conservative: code, resources, a
 lane: a push that changes a `.github/**` or `buildSrc/**` file runs the buildSrc self-test, and an
 app-only push skips it. A nightly schedule and a manual dispatch never consult the decision, so the
 release chain always re-verifies the exact `main` tip with the complete gate.
-
-A pull request that adds or changes no entry async test class also skips `entry-async-determinism`:
-the lane repeats the changed class, so a head that changes none has nothing to repeat, and the
-detector selects only a `*Test.kt` file under `feature/entry/*/src/test/**`. A head that changes one
-runs the lane once per changed class, with ten repetitions at each of the two CPU counts.
 
 The aggregate job compares `.github/quality-gate/required-checks.txt` (plus the `buildsrc_contracts`
 support job) with its own `needs` list, so a check can neither be dropped from the declaration
