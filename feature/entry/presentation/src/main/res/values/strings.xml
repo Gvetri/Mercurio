@@ -343,6 +343,13 @@
     <string name="chat_reason_reconciling">Reconciling the Run state.</string>
     <string name="chat_run_state_checking">checking</string>
     <string name="chat_notice_checking_result">Checking the result of this send. No action needed.</string>
+    <string name="chat_notice_send_lost_restored">The Gateway lost track of this message. Your text is back in the composer.</string>
+    <string name="chat_notice_send_lost_conflict">The Gateway lost track of this message. Your new text stays in the composer; the failed text is kept.</string>
+    <string name="chat_notice_show_original">[ show original ]</string>
+    <string name="chat_notice_hide_original">[ hide original ]</string>
+    <string name="chat_original_message_label">Original message</string>
+    <string name="chat_run_state_no_answer">run %1$s · no answer</string>
+    <string name="chat_run_state_no_answer_unlabelled">· no answer</string>
     <string name="chat_reason_history_loading">Sending is unavailable until the history loads.</string>
     <string name="chat_reason_refreshing">Refreshing history.</string>
     <string name="chat_reason_stale_run">The Run result may be stale. Refresh history to resolve.</string>

@@ -42,6 +42,7 @@ journeys=(
     composer-stop
     run-control
     unknown-run-resolution
+    unknown-run-closed
     steer-mid-run
     terminal-success
     terminal-failure

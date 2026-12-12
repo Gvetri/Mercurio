@@ -68,7 +68,8 @@ private fun OpenSessionUiState.submissionBusyReason(): UiText? =
 
 private fun OpenSessionUiState.submissionStateReason(): UiText? =
     when {
-        latestRunState == RunPresentationState.UNCERTAIN -> UiText.Resource(R.string.chat_reason_stale_run)
+        latestRunState == RunPresentationState.UNCERTAIN && lostSend == null ->
+            UiText.Resource(R.string.chat_reason_stale_run)
         chatStaleRun() -> UiText.Resource(R.string.chat_reason_stale_run)
         sendErrorCategory != null -> UiText.Resource(sendErrorCategory.messageRes)
         hasUnresolvedSubmission -> UiText.Resource(R.string.chat_reason_stale_run)

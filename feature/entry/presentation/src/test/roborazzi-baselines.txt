@@ -293,3 +293,13 @@ org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_59_comb
 org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_59_combined_scale_250_dark.png
 org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_60_unknown_run_checking_light.png
 org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_60_unknown_run_checking_dark.png
+org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_61_lost_send_restored_light.png
+org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_61_lost_send_restored_dark.png
+org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_62_lost_send_conflict_light.png
+org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_62_lost_send_conflict_dark.png
+org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_63_lost_send_original_light.png
+org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_63_lost_send_original_dark.png
+org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_64_lost_send_scale_200_light.png
+org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_64_lost_send_scale_200_dark.png
+org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_65_lost_send_scale_250_light.png
+org.mercurio.client.feature.entry.presentation.ChatDesignStatesTest.chat_65_lost_send_scale_250_dark.png

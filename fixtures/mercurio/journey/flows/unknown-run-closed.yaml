@@ -1,0 +1,53 @@
+appId: org.mercurio.client
+name: unknown-run-closed
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    when:
+      visible: "Send crash and error reports[?]"
+    commands:
+      - tapOn: "Don't send"
+- tapOn: "Add Gateway Connection"
+- tapOn: "Gateway address"
+- inputText: "https://10.0.2.2:18443"
+- hideKeyboard
+- tapOn: "Gateway credential"
+- inputText: "synthetic-token"
+- hideKeyboard
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "mercurio"
+    timeout: 30000
+- tapOn: "Alpha Session"
+- extendedWaitUntil:
+    visible: "Back to Sessions"
+    timeout: 30000
+- tapOn:
+    id: "conversation-message-input"
+- inputText: "Ship the release notes."
+- hideKeyboard
+- tapOn: '\[ send \]'
+- extendedWaitUntil:
+    visible: "Checking the result of this send. No action needed."
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "The Gateway lost track of this message. Your text is back in the composer."
+    timeout: 30000
+- assertNotVisible: "Checking the result of this send. No action needed."
+- assertVisible: "Ship the release notes."
+- assertVisible: '\[ send \]'
+- takeScreenshot: unknown-run-lost-restored
+- tapOn:
+    id: "conversation-message-input"
+- inputText: " keep the last APK"
+- hideKeyboard
+- extendedWaitUntil:
+    visible: "The Gateway lost track of this message. Your new text stays in the composer; the failed text is kept."
+    timeout: 30000
+- assertVisible: '\[ show original \]'
+- takeScreenshot: unknown-run-lost-conflict
+- tapOn: '\[ show original \]'
+- assertVisible: "Original message"
+- assertVisible: '\[ hide original \]'
+- takeScreenshot: unknown-run-lost-original

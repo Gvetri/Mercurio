@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -31,8 +32,10 @@ import androidx.compose.ui.unit.dp
 /**
  * The Pack D text control: a label that carries an in-place action, with the 48 dp target the
  * design reserves for it. The accent marks it while it can run; a disabled control keeps the
- * 38 % content alpha instead of a second colour.
+ * 38 % content alpha instead of a second colour. A caller on a tinted band passes the contrast
+ * colour its own surface pairs with, and leaves it unspecified everywhere else.
  */
+@Suppress("LongParameterList")
 @Composable
 internal fun ChatTextControl(
     label: String,
@@ -40,13 +43,14 @@ internal fun ChatTextControl(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     maxLines: Int = 1,
+    color: Color = Color.Unspecified,
 ) {
     val tokens = LocalHermesDesignTokens.current
-    val color =
-        if (enabled) {
-            tokens.colorScheme.primary
-        } else {
-            tokens.colorScheme.onSurface.copy(alpha = CHAT_DISABLED_ALPHA)
+    val resolvedColor =
+        when {
+            !enabled -> tokens.colorScheme.onSurface.copy(alpha = CHAT_DISABLED_ALPHA)
+            color == Color.Unspecified -> tokens.colorScheme.primary
+            else -> color
         }
     Box(
         modifier =
@@ -60,7 +64,7 @@ internal fun ChatTextControl(
         Text(
             text = label,
             style = MaterialTheme.typography.labelLarge,
-            color = color,
+            color = resolvedColor,
             maxLines = maxLines,
             overflow = TextOverflow.Clip,
             textAlign = TextAlign.End,
