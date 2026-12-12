@@ -150,6 +150,7 @@ internal fun EntryStateHolder.prepareRunSubmission(
                 knownRunIds = knownRunIds,
                 selection = null,
                 recordDraft = recordDraft,
+                idempotencyKey = attemptId.takeIf { runsIdempotencyEnabled },
             )
         createRunJob(sessionId) { submitRun(work) }
     }

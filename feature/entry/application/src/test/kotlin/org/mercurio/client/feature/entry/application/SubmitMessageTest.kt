@@ -89,7 +89,19 @@ class SubmitMessageTest {
                 )
                 fail("Expected a selection-carrying create to fail closed on an unselectable port.")
             } catch (error: IllegalArgumentException) {
-                assertTrue(error.message!!.contains("model or effort"))
+                assertTrue(error.message!!.contains("model, effort, or idempotency-key"))
+            }
+            assertTrue(gateway.requests.isEmpty())
+
+            try {
+                SubmitMessage(gateway).execute(
+                    sessionId = SessionId("session-1"),
+                    input = "Run this",
+                    idempotencyKey = "550e8400-e29b-41d4-a716-446655440000",
+                )
+                fail("Expected an identity-carrying create to fail closed on a port without the key contract.")
+            } catch (error: IllegalArgumentException) {
+                assertTrue(error.message!!.contains("model, effort, or idempotency-key"))
             }
             assertTrue(gateway.requests.isEmpty())
         }
@@ -124,6 +136,32 @@ class SubmitMessageTest {
             } catch (error: GatewayException) {
                 assertEquals(GatewayErrorCategory.INVALID_RESPONSE, error.category)
             }
+        }
+
+    @Test
+    fun a_send_with_a_saved_identity_passes_it_to_the_run_create_request() =
+        runBlocking {
+            val gateway = RecordingRequestGateway()
+
+            SubmitMessage(gateway).execute(
+                sessionId = SessionId("session-1"),
+                input = "Run this",
+                idempotencyKey = "550e8400-e29b-41d4-a716-446655440000",
+            )
+
+            val request = gateway.requests.single()
+            assertEquals("550e8400-e29b-41d4-a716-446655440000", request.idempotencyKey)
+            assertEquals("Run this", request.input)
+        }
+
+    @Test
+    fun a_send_without_an_identity_leaves_the_run_create_key_unset() =
+        runBlocking {
+            val gateway = RecordingRequestGateway()
+
+            SubmitMessage(gateway).execute(sessionId = SessionId("session-1"), input = "Run this")
+
+            assertNull(gateway.requests.single().idempotencyKey)
         }
 
     private class RecordingRunGateway : RunGatewayPort {

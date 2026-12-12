@@ -19,8 +19,11 @@ private fun GatewayEndpoint?.matches(required: GatewayEndpoint): Boolean =
 
 data class GatewayCapabilities(
     val endpoints: Map<String, GatewayEndpoint>,
+    val features: Map<String, Boolean> = emptyMap(),
 ) {
     fun supports(endpoint: String): Boolean = endpoint in endpoints
+
+    fun supportsFeature(name: String): Boolean = features[name] == true
 }
 
 /**
@@ -47,3 +50,13 @@ fun GatewayCapabilities.runControl(): RunControlAvailability =
 
 private fun GatewayCapabilities.advertises(surface: RunControlSurface): Boolean =
     endpoints[surface.endpoint].matches(GatewayEndpoint(surface.method, surface.path))
+
+/**
+ * Whether the Gateway advertises the `runs_idempotency` feature row: the run-create request may
+ * then carry the saved submission identity as its `Idempotency-Key`. The row is additive-optional:
+ * an absent row, a row that reports no support, or a row of an unexpected shape keeps the key off
+ * the wire and never changes the connection result.
+ */
+fun GatewayCapabilities.runsIdempotencyEnabled(): Boolean = supportsFeature(RUNS_IDEMPOTENCY_FEATURE)
+
+const val RUNS_IDEMPOTENCY_FEATURE = "runs_idempotency"

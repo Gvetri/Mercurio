@@ -79,6 +79,7 @@ internal fun GatewayErrorCategory.toUserFacingCategory(): EntryErrorCategory =
         GatewayErrorCategory.MODEL_REFUSED,
         GatewayErrorCategory.EFFORT_REFUSED,
         GatewayErrorCategory.GATEWAY_REQUEST_FAILED,
+        GatewayErrorCategory.IDEMPOTENCY_CONFLICT,
         GatewayErrorCategory.INVALID_RESPONSE,
         -> EntryErrorCategory.GATEWAY_REQUEST_FAILED
     }
@@ -98,6 +99,7 @@ internal fun GatewayErrorCategory.toSendFailureCategoryOrNull(): MessageSendErro
         GatewayErrorCategory.AUTHENTICATION_FAILED,
         GatewayErrorCategory.REQUIRED_FEATURE_UNAVAILABLE,
         GatewayErrorCategory.GATEWAY_REQUEST_FAILED,
+        GatewayErrorCategory.IDEMPOTENCY_CONFLICT,
         GatewayErrorCategory.INVALID_RESPONSE,
         -> null
     }

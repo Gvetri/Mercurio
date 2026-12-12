@@ -84,7 +84,12 @@ internal suspend fun EntryStateHolder.submitRun(work: RunSubmissionWork) {
             withContext(NonCancellable) {
                 withTimeout(sendTimeoutMillis) {
                     SubmitMessage(submission.gateway)
-                        .execute(submission.sessionId, submission.input, submission.selection)
+                        .execute(
+                            sessionId = submission.sessionId,
+                            input = submission.input,
+                            selection = submission.selection,
+                            idempotencyKey = submission.idempotencyKey,
+                        )
                 }
             }
         val applied = completeSuccessfulSubmission(submission, run)

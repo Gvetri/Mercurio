@@ -14,12 +14,14 @@ class SubmitMessage(
     /**
      * Creates one Run for [input], carrying the endpoint's [selection] override when one
      * is set. A null selection keeps the pinned two-key request body: the optional
-     * `model` and `effort` keys are omitted, never sent as null.
+     * `model` and `effort` keys are omitted, never sent as null. A non-null [idempotencyKey]
+     * is the persisted submission identity of this send; a null key keeps today's wire shape.
      */
     suspend fun execute(
         sessionId: SessionId,
         input: String,
         selection: ModelSelection? = null,
+        idempotencyKey: String? = null,
     ): Run {
         val run =
             gateway.createRun(
@@ -28,6 +30,7 @@ class SubmitMessage(
                     input = input,
                     model = selection?.model,
                     effort = selection?.effort,
+                    idempotencyKey = idempotencyKey,
                 ),
             )
         if (run.sessionId != sessionId) {

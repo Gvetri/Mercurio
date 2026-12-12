@@ -19,6 +19,7 @@ import org.mercurio.client.feature.entry.domain.RunGatewayPort
 import org.mercurio.client.feature.entry.domain.SessionGatewayPort
 import org.mercurio.client.feature.entry.domain.modelCatalogSurface
 import org.mercurio.client.feature.entry.domain.runControl
+import org.mercurio.client.feature.entry.domain.runsIdempotencyEnabled
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -119,6 +120,7 @@ internal suspend fun EntryStateHolder.connectVerifiedGateway(
                 ) ?: (gateway as? RunGatewayPort)
             catalogGateway = (runGateway as? ModelGatewayPort) ?: (gateway as? ModelGatewayPort)
             runControl = capabilities.runControl()
+            runsIdempotencyEnabled = capabilities.runsIdempotencyEnabled()
             credentialBeforeRotation = null
             applyConnectedGatewayState(normalizedEndpoint, capabilities, gateway)
             gateway

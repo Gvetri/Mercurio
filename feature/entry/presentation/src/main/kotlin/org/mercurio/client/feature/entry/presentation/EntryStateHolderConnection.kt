@@ -13,6 +13,7 @@ internal fun EntryStateHolder.releaseConnectionState(): ReleasedConnectionState 
         runGateway = null
         catalogGateway = null
         runControl = RunControlAvailability.NONE
+        runsIdempotencyEnabled = false
         promptStates.clear()
         val supersededJobs = listOfNotNull(verificationJob, sessionJob, recoveryJob)
         verificationJob = null

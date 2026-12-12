@@ -18,6 +18,7 @@ import org.mercurio.client.feature.entry.domain.GatewayException
 import org.mercurio.client.feature.entry.domain.PendingRunSubmissionKey
 import org.mercurio.client.feature.entry.domain.PublicBetaGatewayCapabilityManifest
 import org.mercurio.client.feature.entry.domain.Run
+import org.mercurio.client.feature.entry.domain.RunCreateRequest
 import org.mercurio.client.feature.entry.domain.RunGatewayPort
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunSubmissionUncertaintyStore
@@ -152,6 +153,7 @@ internal class FakeGateway(
     private val mutableHistories = histories.toMutableMap()
     private val mutableRunStatuses = runStatuses.toMutableMap()
     val runRequests = mutableListOf<Pair<SessionId, String>>()
+    val runCreateRequests = mutableListOf<RunCreateRequest>()
     private val runResults = ArrayDeque<Result<Run>>()
     val runStarted = CompletableDeferred<Unit>()
     val runFinished = CompletableDeferred<Unit>()
@@ -206,6 +208,11 @@ internal class FakeGateway(
             releaseRun.await()
         }
         return runResults.removeFirst().getOrThrow()
+    }
+
+    override suspend fun createRun(request: RunCreateRequest): Run {
+        runCreateRequests += request
+        return createRun(request.sessionId, request.input)
     }
 
     override suspend fun getRunStatus(runId: RunId): Run = mutableRunStatuses[runId] ?: error("not used")

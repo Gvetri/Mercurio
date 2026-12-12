@@ -53,6 +53,7 @@ internal data class GatewayOperationRequest(
     val acceptedStatuses: Set<Int> = emptySet(),
     val query: Map<String, String?> = emptyMap(),
     val body: String? = null,
+    val headers: Map<String, String> = emptyMap(),
     val statusFailure: ((Int, String) -> GatewayException?)? = null,
 )
 
@@ -80,6 +81,7 @@ internal class GatewayClientCalls(
                 path = call.path,
                 query = call.query,
                 body = call.body,
+                headers = call.headers,
             )
         val response =
             transportCall {
@@ -99,16 +101,17 @@ internal class GatewayClientCalls(
         path: String,
         query: Map<String, String?> = emptyMap(),
         body: String? = null,
-        accept: String = "application/json",
+        headers: Map<String, String> = emptyMap(),
     ): GatewayHttpRequest =
         GatewayHttpRequest(
             method = method,
             url = routes.route(path, query),
             headers =
                 buildMap {
-                    put("Accept", accept)
+                    put("Accept", "application/json")
                     put("Authorization", authorizationHeader)
                     if (body != null) put("Content-Type", "application/json")
+                    putAll(headers)
                 },
             body = body,
         )
@@ -178,12 +181,9 @@ internal class GatewayCapabilityOperations(
                     expectedStatus = 200,
                 ),
             )
-        val endpoints =
-            GatewayJsonParser.parseCapabilities(
-                operation = "capability discovery",
-                root = GatewayJsonParser.parseObject("capability discovery", response.body),
-            )
-        val capabilities = GatewayCapabilities(endpoints)
+        val root = GatewayJsonParser.parseObject("capability discovery", response.body)
+        val endpoints = GatewayJsonParser.parseCapabilities("capability discovery", root)
+        val capabilities = GatewayCapabilities(endpoints, parseCapabilityFeatures(root))
         if (!capabilities.satisfies(manifest)) {
             throw GatewayException(GatewayErrorCategory.REQUIRED_FEATURE_UNAVAILABLE)
         }
@@ -365,6 +365,10 @@ internal class GatewayRunOperations(
     ): Run = createRun(RunCreateRequest(sessionId = sessionId, input = input))
 
     override suspend fun createRun(request: RunCreateRequest): Run {
+        val idempotencyKey = request.idempotencyKey
+        if (idempotencyKey != null) {
+            requireIdempotencyKeyWellFormed(idempotencyKey)
+        }
         val body =
             JsonObject(
                 buildMap {
@@ -382,7 +386,8 @@ internal class GatewayRunOperations(
                     path = "/v1/runs",
                     body = body,
                     expectedStatus = 202,
-                    statusFailure = if (request.model != null) ::selectionRefusal else null,
+                    headers = idempotencyKey?.let { mapOf(IDEMPOTENCY_KEY_HEADER to it) }.orEmpty(),
+                    statusFailure = runCreateStatusFailure(request),
                 ),
             )
         val admitted =
@@ -390,7 +395,12 @@ internal class GatewayRunOperations(
                 operation = "run create",
                 root = GatewayJsonParser.parseObject("run create", response.body),
             )
-        return Run(id = admitted.runId, sessionId = request.sessionId, status = admitted.status)
+        return Run(
+            id = admitted.runId,
+            sessionId = request.sessionId,
+            status = admitted.status,
+            replayed = admitted.replayed || response.header(IDEMPOTENCY_REPLAYED_HEADER) == "true",
+        )
     }
 
     override suspend fun getRunStatus(runId: RunId): Run {
@@ -418,7 +428,7 @@ internal class GatewayRunOperations(
             calls.request(
                 method = "GET",
                 path = "/v1/runs/${sessionPathSegment(runId.value, operation)}/events",
-                accept = "text/event-stream",
+                headers = mapOf("Accept" to "text/event-stream"),
             )
         return GatewayRunEventObservation(
             operation = operation,
@@ -645,6 +655,37 @@ private fun selectionRefusal(
         }
     return category?.let { GatewayException(it) }
 }
+
+private fun runCreateStatusFailure(request: RunCreateRequest): (Int, String) -> GatewayException? =
+    { statusCode, body ->
+        val code = if (statusCode in HTTP_CLIENT_ERROR_RANGE) admissionErrorCode(body) else null
+        if (statusCode == HTTP_CONFLICT && code == IDEMPOTENCY_KEY_CONFLICT_CODE) {
+            GatewayException(GatewayErrorCategory.IDEMPOTENCY_CONFLICT)
+        } else if (request.model != null) {
+            selectionRefusal(statusCode, body)
+        } else {
+            null
+        }
+    }
+
+private fun requireIdempotencyKeyWellFormed(key: String) {
+    val wellFormed =
+        key.length in 1..IDEMPOTENCY_KEY_MAX_LENGTH &&
+            key.all { it.code in IDEMPOTENCY_KEY_VISIBLE_FIRST..IDEMPOTENCY_KEY_VISIBLE_LAST }
+    if (!wellFormed) {
+        throw GatewayException(
+            GatewayErrorCategory.GATEWAY_REQUEST_FAILED,
+            "Gateway request failed. The idempotency key must be 1 to 255 visible ASCII characters.",
+        )
+    }
+}
+
+private const val IDEMPOTENCY_KEY_HEADER = "Idempotency-Key"
+private const val IDEMPOTENCY_REPLAYED_HEADER = "Idempotency-Replayed"
+private const val IDEMPOTENCY_KEY_CONFLICT_CODE = "idempotency_key_conflict"
+private const val IDEMPOTENCY_KEY_MAX_LENGTH = 255
+private const val IDEMPOTENCY_KEY_VISIBLE_FIRST = 33
+private const val IDEMPOTENCY_KEY_VISIBLE_LAST = 126
 
 private fun admissionErrorCode(body: String): String? =
     runCatching {
