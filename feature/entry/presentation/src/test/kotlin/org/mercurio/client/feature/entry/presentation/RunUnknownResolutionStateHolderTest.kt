@@ -246,8 +246,6 @@ class RunUnknownResolutionStateHolderTest {
                 holder.onEvent(EntryUiEvent.RefreshSessionsClicked)
                 awaitReconciliationState(holder) { gateway.resolutionRequests.size == 2 }
 
-                val observed = gateway.resolutionRequests.size
-                assertEquals(2, observed.coerceAtMost(2))
                 assertEquals(2, gateway.resolutionRequests.size)
             } finally {
                 holder.close()

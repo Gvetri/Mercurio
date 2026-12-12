@@ -1,12 +1,17 @@
 package org.mercurio.client.feature.entry.presentation
 
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -20,9 +25,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The approved checking notice: the information band between the run line and the composer, the
- * run line reading `checking`, and the composer field and `[ send ]` disabled under the reason
- * line `Reconciling the Run state.`. The notice offers no action; the check needs none.
+ * The approved checking notice: the square information band between the run line and the
+ * composer, its leading spinner, the run line reading `checking`, and the composer field and
+ * `[ send ]` disabled under the reason line `Reconciling the Run state.`. The notice offers no
+ * action; the check needs none, and `Clear send warning` waits for the stale composer.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -100,6 +106,103 @@ class ChatCheckingNoticeTest {
         }
 
         composeTestRule.onNodeWithTag("conversation-send").assertIsEnabled()
+    }
+
+    @Test
+    fun the_checking_state_hides_the_clear_send_warning() {
+        composeTestRule.setContent {
+            HermesTheme {
+                EntryScreen(state = checkingState(UnknownRunCheck.CHECKING), onEvent = {})
+            }
+        }
+
+        composeTestRule.onNodeWithTag("conversation-discard-unsent").assertDoesNotExist()
+    }
+
+    @Test
+    fun the_stale_state_keeps_the_clear_send_warning() {
+        composeTestRule.setContent {
+            HermesTheme {
+                EntryScreen(state = checkingState(null), onEvent = {})
+            }
+        }
+
+        composeTestRule.onNodeWithTag("conversation-discard-unsent").assertIsDisplayed()
+    }
+
+    @Test
+    fun the_band_uses_the_approved_information_tone_in_light() {
+        composeTestRule.setContent {
+            HermesTheme(darkTheme = false) {
+                EntryScreen(state = checkingState(UnknownRunCheck.CHECKING), onEvent = {})
+            }
+        }
+
+        assertEquals(
+            HermesLightTokens.colorScheme.surfaceContainerLow.toArgb(),
+            bandTone(HermesLightTokens),
+        )
+    }
+
+    @Test
+    fun the_band_uses_the_approved_information_tone_in_dark() {
+        composeTestRule.setContent {
+            HermesTheme(darkTheme = true) {
+                EntryScreen(state = checkingState(UnknownRunCheck.CHECKING), onEvent = {})
+            }
+        }
+
+        assertEquals(
+            HermesDarkTokens.colorScheme.surfaceContainerHigh.toArgb(),
+            bandTone(HermesDarkTokens),
+        )
+    }
+
+    @Test
+    fun the_band_draws_the_spinner_before_the_copy() {
+        composeTestRule.setContent {
+            HermesTheme {
+                EntryScreen(state = checkingState(UnknownRunCheck.CHECKING), onEvent = {})
+            }
+        }
+
+        val spinner =
+            composeTestRule
+                .onNodeWithTag("conversation-checking-spinner")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+        val copy =
+            composeTestRule
+                .onNodeWithText(copy(R.string.chat_notice_checking_result))
+                .getUnclippedBoundsInRoot()
+        assertTrue("The spinner must lead the copy.", spinner.right <= copy.left)
+    }
+
+    @Test
+    fun the_band_is_a_square_row() {
+        composeTestRule.setContent {
+            HermesTheme {
+                EntryScreen(state = checkingState(UnknownRunCheck.CHECKING), onEvent = {})
+            }
+        }
+
+        assertEquals(
+            HermesLightTokens.colorScheme.surfaceContainerLow.toArgb(),
+            bandCorner(HermesLightTokens),
+        )
+    }
+
+    private fun bandTone(tokens: HermesDesignTokens): Int {
+        val image = composeTestRule.onNodeWithTag("conversation-checking-notice").captureToImage().toPixelMap()
+        val y = with(composeTestRule.density) { tokens.spacing.s.roundToPx() }
+        return image[image.width / 2, y].toArgb()
+    }
+
+    private fun bandCorner(tokens: HermesDesignTokens): Int {
+        val image = composeTestRule.onNodeWithTag("conversation-checking-notice").captureToImage().toPixelMap()
+        val x = with(composeTestRule.density) { (tokens.spacing.m + 1.dp).roundToPx() }
+        val y = with(composeTestRule.density) { (tokens.spacing.xs + 1.dp).roundToPx() }
+        return image[x, y].toArgb()
     }
 
     private fun checkingState(check: UnknownRunCheck?): EntryUiState =

@@ -60,6 +60,7 @@ internal fun EntryStateHolder.clearSessionStateForClose() {
     unresolvedLocalRunAttempts.clear()
     pendingTimedOutSends.clear()
     reconcilingSessions.clear()
+    unknownResolutionAttempts.clear()
     notifiedTerminalRunIds.clear()
     connectionRecoveryJobs.clear()
     connectionRecoverySessionCounts.clear()
