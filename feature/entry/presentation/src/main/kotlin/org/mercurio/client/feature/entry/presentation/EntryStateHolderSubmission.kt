@@ -14,6 +14,7 @@ import org.mercurio.client.feature.entry.domain.runs
 import java.util.UUID
 
 internal fun EntryStateHolder.retryUncertainSubmissionOrSend() {
+    unknownResolutionAttempts.clear()
     val retryContext =
         run {
             val opened = mutableUiState.value.sessionList?.openedSession ?: return@run null

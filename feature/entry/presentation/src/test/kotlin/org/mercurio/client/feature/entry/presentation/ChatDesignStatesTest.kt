@@ -510,6 +510,13 @@ class ChatDesignStatesTest {
     fun chat_52_clarification_five_options_dark() =
         captureChat(ChatDesignFixtures.clarificationFiveOptions(), dark = true)
 
+    @Test
+    fun chat_60_unknown_run_checking_light() = captureChat(ChatDesignFixtures.unknownChecking(), dark = false)
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_60_unknown_run_checking_dark() = captureChat(ChatDesignFixtures.unknownChecking(), dark = true)
+
     private fun captureChat(
         detail: SessionDetailState,
         dark: Boolean,

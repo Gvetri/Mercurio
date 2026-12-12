@@ -215,6 +215,7 @@ private fun ChatMainIsland(
                 ) {
                     ChatMutationPanel(detail = detail, onEvent = callbacks.onEvent)
                     ChatRunLine(model = remember(detail) { chatRunLineState(detail) }, onEvent = callbacks.onEvent)
+                    ChatCheckingNoticeBand(state = detail.content)
                     ChatComposer(
                         state = detail.content,
                         composer = remember(detail) { chatComposerState(detail) },

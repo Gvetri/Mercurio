@@ -26,6 +26,7 @@ internal fun OpenSessionUiState.blocksRunSubmission(): Boolean =
         sendErrorCategory == MessageSendErrorCategory.UNCERTAIN ||
         hasUnresolvedSubmission ||
         isRefreshing ||
+        unknownRunCheck == UnknownRunCheck.CHECKING ||
         isReconciliationInProgress
 
 internal fun OpenSessionUiState.chatMessageCount(): Int = messages.size + listOfNotNull(activeResponse).size

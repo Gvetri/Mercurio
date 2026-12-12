@@ -18,7 +18,7 @@ internal data class ChatRunLineState(
 /**
  * The run line for the current Session state. The state word is the one the design fixes:
  * `idle`, `sending`, `history · loading`, `cached · refreshing`, `cached · unavailable`,
- * `history · unavailable`, `reconciling run state`, `run <id> · streaming|failed|stale`,
+ * `history · unavailable`, `checking`, `reconciling run state`, `run <id> · streaming|failed|stale`,
  * `run <id> · Stopping…`, and `run <id> · finished`.
  *
  * A pending prompt owns the line while it waits: `approval`, `clarification`, `sending answer`,
@@ -95,6 +95,7 @@ private fun OpenSessionUiState.runStateLine(
     gateway: ChatRunRight.Gateway,
 ): ChatRunLineState? =
     when {
+        unknownRunCheck == UnknownRunCheck.CHECKING -> checkingRunLine(gateway)
         isReconciliationInProgress -> reconcilingRunLine(gateway)
         chatStreamingRun() -> streamingRunLine(runId)
         isSending -> sendingRunLine(gateway)

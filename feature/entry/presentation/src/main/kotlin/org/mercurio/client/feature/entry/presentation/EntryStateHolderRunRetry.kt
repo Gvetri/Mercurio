@@ -7,6 +7,7 @@ import org.mercurio.client.feature.entry.domain.isRunRetryEligible
 import org.mercurio.client.feature.entry.domain.toRunPresentationState
 
 internal fun EntryStateHolder.retryRun(runId: RunId) {
+    rearmUnknownRunChecks(runId)
     val originalMessage = retryOriginalMessage(runId) ?: return
     launchRunSubmission(input = originalMessage, recordDraft = false, rejectRunId = runId)
 }

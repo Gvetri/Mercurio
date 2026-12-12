@@ -166,6 +166,7 @@ class EntryStateHolder(
     internal val uncertainSubmissionAttemptIds = mutableMapOf<SessionId, String>()
     internal val pendingTimedOutSends = ConcurrentHashMap<SessionId, TimedOutSendRecovery>()
     internal val reconcilingSessions = mutableMapOf<SessionId, Long>()
+    internal val unknownResolutionAttempts = mutableMapOf<Pair<SessionId, RunId>, Long>()
     internal val notifiedTerminalRunIds = mutableSetOf<RunId>()
 
     internal val stateChangeCommands = Channel<StateChangeCommand>(Channel.UNLIMITED)

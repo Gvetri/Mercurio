@@ -48,6 +48,7 @@ internal fun OpenSessionUiState.chatLoadingFirstHistory(): Boolean = isRefreshin
 private fun OpenSessionUiState.chatFieldEnabled(): Boolean =
     !isSending &&
         !isReconciliationInProgress &&
+        unknownRunCheck != UnknownRunCheck.CHECKING &&
         !chatLoadingFirstHistory() &&
         !chatStaleRun()
 
@@ -57,6 +58,7 @@ private fun OpenSessionUiState.submissionBlockReason(): UiText? =
     when {
         isSending -> UiText.Resource(R.string.chat_reason_waiting_accept)
         isReconciliationInProgress -> UiText.Resource(R.string.chat_reason_reconciling)
+        unknownRunCheck == UnknownRunCheck.CHECKING -> UiText.Resource(R.string.chat_reason_reconciling)
         chatLoadingFirstHistory() -> UiText.Resource(R.string.chat_reason_history_loading)
         isRefreshing -> UiText.Resource(R.string.chat_reason_refreshing)
         latestRunState == RunPresentationState.UNCERTAIN -> UiText.Resource(R.string.chat_reason_stale_run)

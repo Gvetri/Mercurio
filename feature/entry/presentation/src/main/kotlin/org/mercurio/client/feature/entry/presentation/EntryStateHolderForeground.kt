@@ -16,6 +16,7 @@ internal fun EntryStateHolder.applyAppLifecycleEvent(event: EntryUiEvent.AppLife
 internal fun EntryStateHolder.enterForeground() {
     if (isForeground) return
     isForeground = true
+    unknownResolutionAttempts.clear()
     refreshAppLockAvailability()
     if (!isUnlockPromptPending) requestAppUnlock()
     refreshSessions()
