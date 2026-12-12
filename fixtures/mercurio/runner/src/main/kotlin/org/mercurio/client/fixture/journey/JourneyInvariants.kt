@@ -50,6 +50,7 @@ internal object JourneyInvariants {
             "model-picker-refusal" to JourneyModelPickerInvariants::verifyModelPickerRefusal,
             "model-catalog-row-mismatch" to JourneyModelPickerInvariants::verifyModelCatalogRowMismatch,
             "message-fold" to JourneyMessageFoldInvariants::verifyMessageFold,
+            "transcript-tool-rows" to JourneyTranscriptToolRowInvariants::verifyTranscriptToolRows,
             "text-settings" to JourneyTextSettingsInvariants::verifyTextSettings,
         )
 

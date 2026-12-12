@@ -6,15 +6,21 @@ internal object JourneyGatewayJson {
     fun steerNotesJson(notes: List<String>): String =
         notes.joinToString(",", "[", "]") { note -> GatewayHttpSupport.quote(note) }
 
-    internal fun capabilitiesJson(scenario: JourneyScenario): String =
-        buildString {
+    internal fun capabilitiesJson(scenario: JourneyScenario): String {
+        val toolProgressEvents =
+            if (scenario.runs.any { script -> script.observation.any { event -> event.tool != null } }) {
+                ",\"tool_progress_events\":true"
+            } else {
+                ""
+            }
+        return buildString {
             append("""{"object":"hermes.api_server.capabilities","platform":"hermes-agent",""")
             append(""""model":"synthetic","auth":{"type":"bearer","required":""")
             append(scenario.requireBearerCredential != null)
-            append(
-                "},\"features\":{\"run_submission\":true,\"run_status\":true," +
-                    "\"run_events_sse\":true,\"session_resources\":true},\"endpoints\":{",
-            )
+            append("},\"features\":{\"run_submission\":true,\"run_status\":true,")
+            append("\"run_events_sse\":true,\"session_resources\":true")
+            append(toolProgressEvents)
+            append("},\"endpoints\":{")
             append(
                 scenario.capabilities.joinToString(",") { name ->
                     val endpoint = cataloguedEndpoint(scenario, name)
@@ -27,6 +33,7 @@ internal object JourneyGatewayJson {
             )
             append("}}")
         }
+    }
 
     private fun cataloguedEndpoint(
         scenario: JourneyScenario,
@@ -93,6 +100,11 @@ internal object JourneyGatewayJson {
             buildString {
                 append("""{"event":${event.type.jsonValue()},"run_id":${script.runId.jsonValue()}""")
                 event.delta?.let { append(""","delta":${it.jsonValue()}""") }
+                event.tool?.let { append(""","tool":${it.jsonValue()}""") }
+                event.preview?.let { append(""","preview":${it.jsonValue()}""") }
+                event.toolCallId?.let { append(""","tool_call_id":${it.jsonValue()}""") }
+                event.durationSeconds?.let { append(""","duration":$it""") }
+                event.error?.let { append(""","error":${it.jsonValue()}""") }
                 append('}')
             }
         val record =
