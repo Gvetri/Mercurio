@@ -67,3 +67,7 @@ _Avoid_: app version, build identity
 **Update check**:
 One manual query of the published Nightly release listing, followed by one request for the newest candidate's signing metadata. The result is up to date, an offered build, or a named refusal. Nothing is downloaded.
 _Avoid_: update scan, version probe
+
+**Send identity**:
+The one UUID a send is given and persists before its network call. On a Gateway that advertises the run-key capability the create request carries it, so a retry returns the first admission instead of creating a second Run. A fresh send or an edited message gets a new one; a reused identity with different content is a conflict.
+_Avoid_: attempt key, idempotency token, submission nonce

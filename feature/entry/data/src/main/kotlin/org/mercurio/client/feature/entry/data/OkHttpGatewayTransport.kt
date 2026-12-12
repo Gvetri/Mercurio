@@ -29,6 +29,7 @@ class OkHttpGatewayTransport(
             return GatewayHttpResponse(
                 statusCode = response.code,
                 body = response.body.string(),
+                headers = response.headers.toMultimap().mapValues { (_, values) -> values.lastOrNull().orEmpty() },
             )
         }
     }

@@ -18,4 +18,5 @@ internal data class RunSubmissionWork(
     val knownRunIds: Set<RunId>,
     val selection: ModelSelection?,
     val recordDraft: Boolean,
+    val idempotencyKey: String? = null,
 )

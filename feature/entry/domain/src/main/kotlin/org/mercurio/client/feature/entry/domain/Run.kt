@@ -7,6 +7,7 @@ data class Run(
     val sessionId: SessionId,
     val status: String,
     val pendingControls: List<PendingControl> = emptyList(),
+    val replayed: Boolean = false,
 )
 
 const val UNKNOWN_RUN_STATUS = "unknown"

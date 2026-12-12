@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import org.mercurio.client.feature.entry.domain.GatewayEndpoint
 import org.mercurio.client.feature.entry.domain.GatewayErrorCategory
 import org.mercurio.client.feature.entry.domain.GatewayException
@@ -26,6 +27,23 @@ import org.mercurio.client.feature.entry.domain.SessionId
 import org.mercurio.client.feature.entry.domain.SessionPage
 import java.math.BigDecimal
 import java.time.Instant
+
+/**
+ * Reads the additive `features` table of the pinned `/v1/capabilities` response: a feature is
+ * advertised when its row is the boolean true or an object whose `supported` flag is true.
+ * A missing table, a row that reports no support, and any other row shape read as not
+ * advertised; parsing never changes the connection result.
+ */
+internal fun parseCapabilityFeatures(root: JsonObject): Map<String, Boolean> {
+    val features = root["features"] as? JsonObject ?: return emptyMap()
+    return features.mapValues { (_, value) ->
+        when (value) {
+            is JsonPrimitive -> value.booleanOrNull == true
+            is JsonObject -> (value["supported"] as? JsonPrimitive)?.booleanOrNull == true
+            is JsonArray -> false
+        }
+    }
+}
 
 internal object GatewayJsonParser {
     private val json = Json
@@ -141,10 +159,13 @@ internal object GatewayJsonParser {
     ): RunAdmission {
         val runId = RunId(GatewayJsonFields.requiredNonBlankString(root, "run_id", operation))
         val status = GatewayJsonFields.requiredNonBlankString(root, "status", operation)
-        if (root.containsKey("replayed")) {
-            GatewayJsonFields.requiredBoolean(root, "replayed", operation)
-        }
-        return RunAdmission(runId = runId, status = status)
+        val replayed =
+            if (root.containsKey("replayed")) {
+                GatewayJsonFields.requiredBoolean(root, "replayed", operation)
+            } else {
+                false
+            }
+        return RunAdmission(runId = runId, status = status, replayed = replayed)
     }
 
     fun parseRunStatus(
@@ -684,6 +705,7 @@ private fun runEventText(
 internal data class RunAdmission(
     val runId: RunId,
     val status: String,
+    val replayed: Boolean,
 )
 
 /**

@@ -11,4 +11,7 @@ enum class GatewayErrorCategory(
     INVALID_RESPONSE("Gateway returned an invalid response. Try again or contact the Gateway administrator."),
     MODEL_REFUSED("Model refused. The Gateway did not accept the selected model. Choose another model."),
     EFFORT_REFUSED("Effort refused. The Gateway did not accept the selected effort. Choose another effort."),
+    IDEMPOTENCY_CONFLICT(
+        "Send identity conflict. The Gateway already used this send identity for another request. Try again.",
+    ),
 }
