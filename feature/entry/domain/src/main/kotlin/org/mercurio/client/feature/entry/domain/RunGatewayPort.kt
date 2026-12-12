@@ -42,6 +42,18 @@ interface RunGatewayPort {
     ): RunSteerOutcome = RunSteerOutcome.Unsupported
 
     /**
+     * Sends `POST /v1/runs/{run_id}/resolve-unknown` with exactly
+     * `{admission_id, execution_generation}` to settle one unknown Run. A port without the
+     * surface returns [RunResolutionOutcome.Unsupported], and the caller keeps the uncertainty
+     * notice.
+     */
+    suspend fun resolveUnknownRun(
+        runId: RunId,
+        admissionId: String,
+        executionGeneration: Long,
+    ): RunResolutionOutcome = RunResolutionOutcome.Unsupported
+
+    /**
      * Answer one approval prompt. The request body is exactly
      * `{request_id, execution_generation, choice}`.
      */

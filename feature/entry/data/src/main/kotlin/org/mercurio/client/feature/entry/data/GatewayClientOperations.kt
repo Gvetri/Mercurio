@@ -24,6 +24,7 @@ import org.mercurio.client.feature.entry.domain.RunCreateRequest
 import org.mercurio.client.feature.entry.domain.RunEventObservation
 import org.mercurio.client.feature.entry.domain.RunGatewayPort
 import org.mercurio.client.feature.entry.domain.RunId
+import org.mercurio.client.feature.entry.domain.RunResolutionOutcome
 import org.mercurio.client.feature.entry.domain.RunSteerOutcome
 import org.mercurio.client.feature.entry.domain.RunStopOutcome
 import org.mercurio.client.feature.entry.domain.Session
@@ -44,6 +45,7 @@ private const val HTTP_FORBIDDEN = 403
 private const val HTTP_OK = 200
 private const val HTTP_NOT_FOUND = 404
 private const val HTTP_CONFLICT = 409
+private const val HTTP_BAD_REQUEST = 400
 
 internal data class GatewayOperationRequest(
     val operation: String,
@@ -502,6 +504,46 @@ internal class GatewayRunOperations(
         }
     }
 
+    override suspend fun resolveUnknownRun(
+        runId: RunId,
+        admissionId: String,
+        executionGeneration: Long,
+    ): RunResolutionOutcome {
+        val operation = "run unknown resolution"
+        val body =
+            JsonObject(
+                mapOf(
+                    "admission_id" to JsonPrimitive(admissionId),
+                    "execution_generation" to JsonPrimitive(executionGeneration),
+                ),
+            ).toString()
+        val response =
+            calls.execute(
+                GatewayOperationRequest(
+                    operation = operation,
+                    method = "POST",
+                    path = "/v1/runs/${sessionPathSegment(runId.value, operation)}/resolve-unknown",
+                    body = body,
+                    expectedStatus = HTTP_OK,
+                    acceptedStatuses = RUN_RESOLUTION_REFUSAL_STATUSES,
+                ),
+            )
+        if (response.statusCode != HTTP_OK) return RunResolutionOutcome.Refused
+        val (answeredRunId, status, outcome) =
+            GatewayRunControlParser.parseRunResolutionReceipt(
+                operation,
+                GatewayJsonParser.parseObject(operation, response.body),
+            )
+        requireIdentity(operation, "run_id", runId.value, answeredRunId.value)
+        return when {
+            status != RUN_RESOLUTION_SETTLED_STATUS -> RunResolutionOutcome.Refused
+            outcome == RUN_RESOLUTION_RECOVERED_OUTCOME -> RunResolutionOutcome.Recovered(answeredRunId, outcome)
+            outcome == RUN_RESOLUTION_DISCARDED_OUTCOME || outcome == RUN_RESOLUTION_FAILED_OUTCOME ->
+                RunResolutionOutcome.Closed(answeredRunId)
+            else -> RunResolutionOutcome.Refused
+        }
+    }
+
     override suspend fun answerApproval(
         runId: RunId,
         promptId: String,
@@ -576,6 +618,13 @@ private enum class RunControlAnswer(
 }
 
 private val RUN_CONTROL_SETTLED_STATUSES = setOf(404, 409)
+
+private val RUN_RESOLUTION_REFUSAL_STATUSES = setOf(HTTP_BAD_REQUEST, HTTP_NOT_FOUND, HTTP_CONFLICT)
+
+private const val RUN_RESOLUTION_SETTLED_STATUS = "terminal"
+private const val RUN_RESOLUTION_RECOVERED_OUTCOME = "completed"
+private const val RUN_RESOLUTION_DISCARDED_OUTCOME = "interrupted"
+private const val RUN_RESOLUTION_FAILED_OUTCOME = "failed"
 
 internal class GatewayModelCatalogOperations(
     private val calls: GatewayClientCalls,

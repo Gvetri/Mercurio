@@ -8,6 +8,8 @@ data class Run(
     val status: String,
     val pendingControls: List<PendingControl> = emptyList(),
     val replayed: Boolean = false,
+    val admissionId: String? = null,
+    val executionGeneration: Long? = null,
 )
 
 const val UNKNOWN_RUN_STATUS = "unknown"

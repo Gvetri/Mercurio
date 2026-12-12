@@ -48,4 +48,36 @@ class RunControlAvailabilityTest {
         assertFalse(availability.approval)
         assertTrue(availability.clarify)
     }
+
+    @Test
+    fun the_advertised_resolution_row_enables_only_the_resolution_surface() {
+        val capabilities =
+            GatewayCapabilities(
+                PublicBetaGatewayCapabilityManifest.current.requiredEndpoints +
+                    mapOf(
+                        "run_unknown_resolution" to GatewayEndpoint("POST", "/v1/runs/{run_id}/resolve-unknown"),
+                    ),
+            )
+
+        val availability = capabilities.runControl()
+
+        assertTrue(availability.unknownResolution)
+        assertFalse(availability.stop)
+        assertFalse(availability.approval)
+        assertFalse(availability.clarify)
+        assertFalse(availability.steer)
+    }
+
+    @Test
+    fun a_mismatched_resolution_row_does_not_enable_the_resolution_surface() {
+        val capabilities =
+            GatewayCapabilities(
+                PublicBetaGatewayCapabilityManifest.current.requiredEndpoints +
+                    mapOf(
+                        "run_unknown_resolution" to GatewayEndpoint("POST", "/v1/runs/{run_id}/resolve"),
+                    ),
+            )
+
+        assertFalse(capabilities.runControl().unknownResolution)
+    }
 }
