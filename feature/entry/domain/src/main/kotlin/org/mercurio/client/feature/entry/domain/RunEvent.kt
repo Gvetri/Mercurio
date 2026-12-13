@@ -10,6 +10,11 @@ data class RunEvent(
     val pendingSteer: String? = null,
     /** The typed payload of a tool event; absent for every other kind and for a payload with no tool name. */
     val tool: RunToolEvent? = null,
+    /**
+     * The typed payload of a `reasoning.available` event; absent for every other kind and for a
+     * payload with no text.
+     */
+    val reasoning: RunReasoningEvent? = null,
 ) {
     val delta: String?
         get() = text

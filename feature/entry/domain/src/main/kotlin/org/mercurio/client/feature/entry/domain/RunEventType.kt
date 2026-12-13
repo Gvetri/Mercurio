@@ -16,4 +16,5 @@ enum class RunEventType {
     STEERED,
     TOOL_STARTED,
     TOOL_COMPLETED,
+    REASONING_AVAILABLE,
 }
