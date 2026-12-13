@@ -61,3 +61,29 @@ the same flow passes.
 Until droidsim exposes separate field nodes (or the app adds stable `testTag`s to the two inputs),
 journeys that need the onboarding form stay on Maestro. This is the concrete case for the hybrid
 model: identical YAML, engine chosen per journey.
+
+## Measured pilot result (2026-12-13)
+
+Seven journeys were attempted before the run was stopped; all seven reached the onboarding
+form and failed there (`accessibility-controls`, `active-run-isolation`,
+`cache-clear-repopulates`, `cache-run-isolation`, `capabilities-additive`,
+`capabilities-missing-required`, `composer-stop`). The Journey Verifier then failed because
+no application request was recorded — the app never connected.
+
+Evidence: `artifacts/sensei-journeys/evidence/onboarding-dump.json` and
+`onboarding.png`. The dump has two `EditText` nodes:
+
+- address field `[43,409 .. 1037,629]`, text `127.0.0.1:18443synthetic-token`
+- credential field `[43,671 .. 1037,891]`, text empty
+
+The tap aimed at the "Gateway credential" label lands inside the address field's area in
+this hierarchy, so focus never moves and both strings are typed into the address.
+
+Conclusion: the suite cannot run on droidsim until the credential input is addressable.
+Two options, both small:
+
+1. app-side (preferred): add `Modifier.testTag("gateway-credential")` (and
+   `gateway-address`) plus `semantics { testTagsAsResourceId = true }` in the debug source
+   set, then switch the two login taps in the flows to `id:` selectors — those work in
+   Maestro and Sensei alike, so the flows stay shared;
+2. engine-side: teach Sensei to prefer an `EditText` whose bounds contain the tapped label.
