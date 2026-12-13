@@ -139,14 +139,14 @@ private fun RenameAction(
                 .sizeIn(minWidth = RENAME_ACTION_SIZE, minHeight = RENAME_ACTION_SIZE)
                 .clip(CircleShape)
                 .background(background)
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-                .semantics { contentDescription = description },
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = glyph,
             style = MaterialTheme.typography.bodyLarge,
             color = contentColor,
+            modifier = Modifier.semantics { contentDescription = description },
         )
     }
 }

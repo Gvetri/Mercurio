@@ -192,9 +192,45 @@ Sensei on droidsim, `--timeout 12000`. Maestro 2.10.0 (the version the repo pins
 
 | engine | pass (flow + verify) | flow time |
 | --- | --- | --- |
-| Sensei / droidsim (after the fixes below) | **29/42** | **430.9 s** |
+| Sensei / droidsim (now) | **34/42** | **425.3 s** |
+| Sensei / droidsim (after the first fixes) | 29/42 | 430.9 s |
 | Sensei / droidsim (first measurement) | 26/42 | 530.5 s |
 | Maestro / emulator API 35 | 36/42 | 2097.9 s |
+
+Engine work that moved the number, all in Gvetri/Sensei:
+
+- `97efd44` — settle after every scroll (text, id and bounds must agree twice), so a tap never
+  uses bounds from a frame that has already moved.
+- `b1e237e` — `launchApp` is real: quit the socket, wait for the instance to exit, spawn again on
+  the same data directory and reconnect. Five journeys relaunch to test state restoration.
+- `cc885f7` — `openLink` uses the socket's own `am` (the CLI form was a usage error); `eraseText`
+  uses the host IME's deleteSurroundingText (KEYCODE_DEL is ignored by a Compose field); a
+  selector's relative `point: "90%,50%"` is applied to the node's bounds.
+- `dbed686` — `scrollUntilVisible` requires the target fully on screen; a half-visible row has its
+  centre outside the viewport, so the next tap hit the clipped edge.
+- `026c04c` — `clearState: true` wipes `data/data/<pkg>` and `data/user_de/0/<pkg>` before the
+  restart, so a journey no longer inherits the previous one's state.
+
+Fixed journeys: `composer-stop`, `pagination-search`, `settings-cache-clear`, `diagnostics-recording`,
+`connection`, `cache-run-isolation`, `failed-offline-send`, `offline-cache-read`, `settings`
+(alone), `explicit-retry`.
+
+Still failing (7 + 1):
+
+`cache-clear-repopulates`, `error-reporting`, `model-picker-advertised`, `model-picker-refusal`,
+`session-lifecycle`, `settings` (in-suite only), `sse-idle-gap-streaming`, `text-settings`.
+
+- `error-reporting`: `openLink` now reaches the app, which shows "Error report capture failed" — the
+  report path itself fails on droidsim. No longer a runner capability gap.
+- `model-picker-advertised`, `text-settings`: the app's drop-down/sheet closes between the open and
+  the option tap inside a full suite.
+- `session-lifecycle`: droidsim cancels a held touch (`input down` … `up`), so `longPressOn` is
+  intermittent; the rename steps themselves now pass.
+- `cache-clear-repopulates`, `model-picker-refusal`: the app stays `gateway :: connected` where the
+  journey expects the offline state.
+- `sse-idle-gap-streaming`: the app reaches `idle` without ever showing `· stale` during a 12 s
+  silent gap.
+
 
 Fixed and verified on Sensei after the first table:
 

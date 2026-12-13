@@ -31,6 +31,7 @@ name: model-picker-advertised
 - tapOn:
     text: "Server default"
     index: 0
+- waitForAnimationToEnd
 - repeat:
     times: 3
     while:
@@ -42,13 +43,13 @@ name: model-picker-advertised
           text: "Server default"
           index: 0
 - assertVisible: "Hermes Agent"
-- takeScreenshot: model-picker-advertised-menu
 - assertVisible:
     text: "DeepSeek V4 Flash"
     below: "Server default"
 - assertVisible:
     text: "Hermes Agent"
     below: "DeepSeek V4 Flash"
+- takeScreenshot: model-picker-advertised-menu
 - tapOn: "Hermes Agent"
 - back
 - assertVisible: "Hermes Agent"

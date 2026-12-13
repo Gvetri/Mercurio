@@ -43,7 +43,7 @@ name: settings
 - assertVisible: "Load pictures automatically"
 - scrollUntilVisible:
     element:
-      text: "Diagnostics stay on this device.*"
+      text: "Local diagnostics"
     direction: DOWN
 - assertVisible: "Local diagnostics"
 - scrollUntilVisible:
