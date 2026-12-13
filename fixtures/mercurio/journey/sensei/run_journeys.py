@@ -167,6 +167,8 @@ def main() -> int:
     ap.add_argument("--gateway", required=True, help="gateway base URL used by the app")
     ap.add_argument("--gateway-host", required=True, help="gateway host:port shown in the UI")
     ap.add_argument("--only", default=None)
+    ap.add_argument("--exclude", default=None,
+                    help="Comma-separated journeys to skip, for a run that must stay clean")
     ap.add_argument("--timeout", type=int, default=30000)
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--record", type=Path, default=None)
@@ -187,6 +189,9 @@ def main() -> int:
                    {q.stem for q in a.scenarios.glob("*.json")})
     if a.only:
         flows = [f for f in flows if f.stem == a.only]
+    if a.exclude:
+        skip = {name.strip() for name in a.exclude.split(",") if name.strip()}
+        flows = [f for f in flows if f.stem not in skip]
     if a.limit:
         flows = flows[:a.limit]
     if not flows:
