@@ -96,12 +96,12 @@ private fun SettingsControl(onEvent: (EntryUiEvent) -> Unit) {
                 .clip(tokens.shapes.small)
                 .background(tokens.componentColors.inset)
                 .border(1.dp, tokens.colorScheme.outlineVariant, tokens.shapes.small)
-                .clickable { onEvent(EntryUiEvent.OpenSettingsClicked) }
-                .semantics { contentDescription = settingsDescription },
+                .clickable { onEvent(EntryUiEvent.OpenSettingsClicked) },
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = stringResource(R.string.shell_connection_actions_mark),
+            modifier = Modifier.semantics { contentDescription = settingsDescription },
             style =
                 MaterialTheme.typography.labelLarge.copy(
                     letterSpacing = 0.14.em,

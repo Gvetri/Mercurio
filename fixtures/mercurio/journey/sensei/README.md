@@ -117,3 +117,20 @@ Two options, both small:
    set, then switch the two login taps in the flows to `id:` selectors — those work in
    Maestro and Sensei alike, so the flows stay shared;
 2. engine-side: teach Sensei to prefer an `EditText` whose bounds contain the tapped label.
+
+## Failure buckets (baseline 15/42)
+
+Journeys are bucketed by cause, and a journey counts as passing only if both the flow and
+the JourneyVerifier pass:
+
+1. **Behavioural (19)** — the flow ran, the app/gateway did not do what the journey expects.
+   Most are send journeys where droidsim never gives the composer focus.
+2. **Capabilities (1)** — `openLink` needs an external intent that droidsim cannot resolve.
+3. **ID cannot be found (7)** — the node exists in the app but not in droidsim's tree. Fixed
+   by moving the settings control's `contentDescription` from its clickable `Box` to the
+   child `Text`, which is the node droidsim exposes. `accessibility-controls` and
+   `empty-sessions` then pass unchanged; the rest now fail later, on rows below the fold.
+4. **Unknown (0)** — nothing failed for an unclassified reason.
+
+Evidence videos: `artifacts/sensei-journeys/accessibility-controls.{mp4,webp}` and
+`settings-screen.{mp4,webp}`, rebuilt from Sensei's per-step frames at real pacing.
