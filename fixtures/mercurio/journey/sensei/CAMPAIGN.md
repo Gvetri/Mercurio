@@ -115,3 +115,28 @@ Investigate the streaming path (SSE handling in the app on droidsim), not the in
 Harness fix: the gateway readiness check now polls up to 6 s for `journey-gateway-endpoint=`
 instead of reading the log once, which was the cause of a spurious "gateway did not announce
 the scenario" failure.
+
+
+## Neon verdict (independent, blind brief) — confirmed
+
+Root cause of the send failure: Sensei ignored the `enabled` attribute and tapped 2-3 ms after
+`inputText`, while Compose enables `[ send ]` only on the next frame (measured +17.91 ms).
+Timing proof: commitText at 01:28:04.629, tap at 01:28:04.632.
+
+Engine fix landed in Sensei (generic, no app knowledge): nodes carry `enabled`, a disabled
+container disables its descendants, and a tap waits up to 500 ms for the control to enable.
+Measured after the fix: `live-streaming` FAIL -> PASS (2.2 s), `accessibility-controls` PASS
+(3.6 s), `composer-stop` advances past the send and stops at the secondary race below.
+
+## Secondary race, still open (harness-side, not the app)
+
+`composer-stop.json` uses `hold_open=true` + `finalize_on_disconnect=true`. After `[ stop ]`,
+`JourneyGatewaySse.writeKeepAliveEvents()` sleeps `HOLD_OPEN_KEEPALIVE_MILLIS = 500L` per
+keepalive write, so the disconnect is only detected at ~+1067 ms. The app shows
+`[ refresh history ]` at +162 ms, and tapping it before +1067 ms opens a second SSE stream
+(opened=2) and the journey stays in `run stop · streaming` forever. Tapping after the close is
+detected reaches `idle` and the verifier passes.
+
+Fix belongs in the Mercurio journey fixture gateway (detect socket EOF instead of waiting for
+the next keepalive write, or shorten the disconnect detection) — not in the app, and not in
+the shared YAML.
