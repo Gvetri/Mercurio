@@ -10,7 +10,7 @@ name: interrupted-sse-refetch
       - tapOn: "Don't send"
 - tapOn: "Add Gateway Connection"
 - tapOn: "Gateway address"
-- inputText: "https://10.0.2.2:18443"
+- inputText: "${GATEWAY}"
 - hideKeyboard
 - tapOn: "Gateway credential"
 - inputText: "synthetic-token"

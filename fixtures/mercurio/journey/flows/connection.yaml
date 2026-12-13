@@ -11,7 +11,7 @@ name: connection
 - assertVisible: "Add gateway"
 - assertNotVisible: "Remove connection"
 - tapOn: "Gateway address"
-- inputText: "https://10.0.2.2:18443"
+- inputText: "${GATEWAY}"
 - tapOn: "Gateway credential"
 - inputText: "wrong-token"
 - assertNotVisible: "wrong-token"
@@ -39,7 +39,7 @@ name: connection
 - assertVisible: "Alpha Session"
 - launchApp
 - assertVisible: "Add gateway"
-- assertVisible: "10.0.2.2:18443"
+- assertVisible: "${GATEWAY_HOST}"
 - assertNotVisible: "synthetic-token"
 - takeScreenshot: connection-restart-prefill
 - hideKeyboard

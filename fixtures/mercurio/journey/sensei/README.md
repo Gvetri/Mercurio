@@ -1,0 +1,63 @@
+# Sensei journey lane
+
+Runs the repository's deterministic journeys on **droidsim** with
+[Sensei](https://github.com/Gvetri/Sensei) instead of an emulator + Maestro.
+
+This lane changes no product code. It adds a debug-only TLS allowance for host loopback,
+parameterises the gateway host in the existing flows, and provides a runner that reuses the
+repository's Journey Gateway and Journey Verifier exactly as the CI lane does.
+
+## What changed
+
+| Path | Change |
+| --- | --- |
+| `app/src/debug/res/xml/journey_network_security_config.xml` | also trust the journey CA for `127.0.0.1` and `localhost` (the certificate already carries both SANs); debug source set only |
+| `fixtures/mercurio/journey/flows/*.yaml` | the gateway address is `${GATEWAY}` (and `connection.yaml` asserts `${GATEWAY_HOST}`) so one file runs on both engines |
+| `fixtures/mercurio/journey/sensei/run_journeys.py` | per-journey orchestrator: scenario gateway, health probe, flow run, verifier, teardown |
+
+No release behaviour changes: the network config lives in `src/debug`.
+
+## Run
+
+```bash
+# one journey on droidsim
+python3 fixtures/mercurio/journey/sensei/run_journeys.py \
+  --engine sensei --repo "$PWD" \
+  --flows fixtures/mercurio/journey/flows \
+  --scenarios fixtures/mercurio/journey/scenarios \
+  --apk app/build/outputs/apk/debug/app-debug.apk \
+  --keystore fixtures/mercurio/journey-tls/journey-gateway.p12 \
+  --classpath-file fixtures/mercurio/runner/build/journey-classpath.txt \
+  --sensei "$(command -v sensei)" \
+  --gateway https://127.0.0.1:18443 --gateway-host 127.0.0.1:18443 \
+  --only session-list-first
+
+# the same journeys on the emulator with Maestro
+python3 fixtures/mercurio/journey/sensei/run_journeys.py \
+  --engine maestro ... \
+  --gateway https://10.0.2.2:18443 --gateway-host 10.0.2.2:18443
+```
+
+Prerequisites:
+
+- `./gradlew :fixtures:mercurio:runner:journeyGatewayClasspath` (the runner writes the classpath file)
+- `ANDROID_CLI_APKSIM=1` and the `android` CLI for the Sensei engine
+- a booted emulator plus the journey CA in its system trust store for the Maestro engine
+
+## Evidence
+
+Each run writes `*-gateway.log`, `*-sensei.log` (or `*-maestro.log`) and `*-verify.log` per
+journey, plus a JSON summary (`--json`). `--record DIR` additionally captures a frame after
+every step for video evidence.
+
+## Known gate: the onboarding form
+
+`droidsim`'s accessibility tree flattens the "Add gateway" screen into a single merged
+`EditText` whose children are the labels of *both* fields. A tap aimed at the credential label
+therefore cannot focus the credential input, and typed text lands in the address field. The
+journey fails at login on droidsim only; on the emulator the two fields are separate nodes and
+the same flow passes.
+
+Until droidsim exposes separate field nodes (or the app adds stable `testTag`s to the two inputs),
+journeys that need the onboarding form stay on Maestro. This is the concrete case for the hybrid
+model: identical YAML, engine chosen per journey.
