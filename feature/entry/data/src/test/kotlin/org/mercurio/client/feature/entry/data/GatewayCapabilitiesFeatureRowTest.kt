@@ -33,18 +33,23 @@ class GatewayCapabilitiesFeatureRowTest {
                 "\"$name\":{\"method\":\"${endpoint.method}\",\"path\":\"${endpoint.path}\"}"
             }
 
-    private fun capabilitiesBody(features: String): GatewayHttpResponse {
+    private fun capabilitiesBody(
+        features: String,
+        endpoints: String = requiredEndpoints,
+    ): GatewayHttpResponse {
         val body =
-            """{"features":$features,"endpoints":{$requiredEndpoints}}"""
+            """{"features":$features,"endpoints":{$endpoints}}"""
         return GatewayHttpResponse(statusCode = 200, body = body)
     }
 
-    private fun discover(features: String) =
-        DefaultGatewayClient(
-            "https://gateway.example",
-            "test-token",
-            RecordingTransport(capabilitiesBody(features)),
-        ).discoverCapabilities()
+    private fun discover(
+        features: String,
+        endpoints: String = requiredEndpoints,
+    ) = DefaultGatewayClient(
+        "https://gateway.example",
+        "test-token",
+        RecordingTransport(capabilitiesBody(features, endpoints)),
+    ).discoverCapabilities()
 
     @Test
     fun an_advertised_runs_idempotency_object_row_enables_the_run_create_key() {
@@ -176,9 +181,26 @@ class GatewayCapabilitiesFeatureRowTest {
         val withRow = discover("""{"tool_progress_events": true}""")
         val withoutRow = discover("""{"run_submission": true}""")
 
+        assertEquals(withRow.endpoints, withoutRow.endpoints)
         assertTrue(withRow.satisfies(PublicBetaGatewayCapabilityManifest.current))
         assertTrue(withoutRow.satisfies(PublicBetaGatewayCapabilityManifest.current))
         assertFalse(PublicBetaGatewayCapabilityManifest.current.requiredEndpoints.containsKey("tool_progress_events"))
+    }
+
+    @Test
+    fun an_endpoint_row_named_after_a_capability_with_the_wrong_method_or_path_enables_nothing() {
+        val mismatched =
+            discover(
+                """{"run_submission": true}""",
+                requiredEndpoints +
+                    ""","tool_progress_events":{"method":"POST","path":"/v1/tool-progress"}""" +
+                    ""","reasoning_streaming":{"method":"GET","path":"/v1/reasoning"}""",
+            )
+
+        assertFalse(mismatched.toolProgressEventsEnabled())
+        assertFalse(mismatched.reasoningStreamingEnabled())
+        assertTrue(mismatched.satisfies(PublicBetaGatewayCapabilityManifest.current))
+        assertTrue(discover("""{"run_submission": true}""").satisfies(PublicBetaGatewayCapabilityManifest.current))
     }
 
     @Test
@@ -212,6 +234,7 @@ class GatewayCapabilitiesFeatureRowTest {
         val withRow = discover("""{"reasoning_streaming": true}""")
         val withoutRow = discover("""{"run_submission": true}""")
 
+        assertEquals(withRow.endpoints, withoutRow.endpoints)
         assertTrue(withRow.satisfies(PublicBetaGatewayCapabilityManifest.current))
         assertTrue(withoutRow.satisfies(PublicBetaGatewayCapabilityManifest.current))
         assertFalse(PublicBetaGatewayCapabilityManifest.current.requiredEndpoints.containsKey("reasoning_streaming"))
