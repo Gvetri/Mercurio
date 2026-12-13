@@ -68,3 +68,21 @@ leave the screen exactly as observed.
    model-picker rows.
 3. Settings rows below the fold: swipe before the assertion (flow change valid in Maestro too).
 4. Re-run the full 42 after each cluster and record videos for the previously missing tests.
+
+## Composer: focus is lost when send is touched
+
+Live evidence from `journey-composer-stop`:
+
+- tap the field, then type -> `commitText ... AndroidComposeView (inputType=0x228001) ok`,
+  dump shows `EditText text='probe123' focused=True`. Works.
+- tap the send control, then type -> `commitText ... DecorView (BaseInputConnection,
+  no editor: text becomes key events)`. The field is no longer focused.
+
+So the composer only accepts text while it holds focus, and the send control takes focus away.
+A flow that taps send before the text is committed, or that taps around the composer, will
+silently type into nothing and send an empty composer. `[ send ]` is also a child node of the
+send control, and the control is reported `clickable=false` while `enabled=true`.
+
+Next experiment, in one session: type first (field focused), then a single point tap at the
+send control centre (934, 2284), then read the gateway log for a message POST. That
+distinguishes "send never pressed" from "pressed but nothing composed".
