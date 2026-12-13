@@ -234,25 +234,41 @@ internal object JourneyGatewayRoutes {
         }
         val model = JourneyGatewayBodyJson.parseStringField(body, "model")
         val effort = JourneyGatewayBodyJson.parseStringField(body, "effort")
+        // A client that retries a submission sends the same Idempotency-Key. Replaying the
+        // first answer keeps the retry from consuming the next synthetic Run, which is what a
+        // real Gateway does and what a slow runner would otherwise expose.
+        val idempotencyKey = exchange.requestHeaders.getFirst("Idempotency-Key")
+        val replayed = idempotencyKey?.let(behavior::replayRunCreate)
+        if (replayed != null) {
+            // Same key, same answer. Say so, because the client shows a different state for a
+            // submission the Gateway already holds.
+            respond(exchange, replayed.first, replayed.second.replace("\"replayed\":false", "\"replayed\":true"))
+            return
+        }
         val script = behavior.nextRunScript(sessionId)
+        val status: Int
+        val answer: String
         if (script == null) {
             behavior.recordSelection(sessionId, model, effort, accepted = false)
-            respond(exchange, HTTP_NOT_FOUND, """{"error":"no-synthetic-run"}""")
+            status = HTTP_NOT_FOUND
+            answer = """{"error":"no-synthetic-run"}"""
         } else if (script.refuseCreate) {
             behavior.recordSelection(sessionId, model, effort, accepted = false)
-            respond(exchange, HTTP_SERVICE_UNAVAILABLE, """{"error":"run-create-refused"}""")
+            status = HTTP_SERVICE_UNAVAILABLE
+            answer = """{"error":"run-create-refused"}"""
         } else if (script.admissionRefusalCode != null) {
             behavior.recordSelection(sessionId, model, effort, accepted = false)
-            respond(exchange, HTTP_BAD_REQUEST, JourneyGatewayJson.admissionRefusalJson(script))
+            status = HTTP_BAD_REQUEST
+            answer = JourneyGatewayJson.admissionRefusalJson(script)
         } else {
             behavior.recordSelection(sessionId, model, effort, accepted = true)
-            respond(
-                exchange,
-                HTTP_ACCEPTED,
+            status = HTTP_ACCEPTED
+            answer =
                 """{"run_id":${script.runId.jsonValue()},"status":${script.createStatus.jsonValue()},""" +
-                    """"replayed":false}""",
-            )
+                    """"replayed":false}"""
         }
+        idempotencyKey?.let { behavior.rememberRunCreate(it, status, answer) }
+        respond(exchange, status, answer)
     }
 
     private fun handleRunResource(

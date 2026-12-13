@@ -53,6 +53,16 @@ internal class JourneyGatewayBehavior(
     private val createdSessionCounter = AtomicInteger(0)
     internal val observationDelivered = ConcurrentHashMap<String, Boolean>()
 
+    /// Run-create answers keyed by the client's Idempotency-Key, so a retried submission
+    /// replays the first answer instead of consuming the next scripted Run.
+    private val runCreateAnswers = ConcurrentHashMap<String, Pair<Int, String>>()
+
+    fun replayRunCreate(idempotencyKey: String): Pair<Int, String>? = runCreateAnswers[idempotencyKey]
+
+    fun rememberRunCreate(idempotencyKey: String, status: Int, body: String) {
+        runCreateAnswers.putIfAbsent(idempotencyKey, status to body)
+    }
+
     fun recordSelection(
         sessionId: String,
         model: String?,
