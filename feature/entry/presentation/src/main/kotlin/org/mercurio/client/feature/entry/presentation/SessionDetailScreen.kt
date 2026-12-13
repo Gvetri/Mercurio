@@ -50,7 +50,7 @@ internal fun SessionDetailContent(
     val transcriptScroll = rememberTranscriptScroll()
     var openTable by remember(state.session.id) { mutableStateOf<MarkdownBlock.Table?>(null) }
     BackHandler(enabled = openTable != null) { openTable = null }
-    val items = rememberChatItems(state.messages, state.activeResponse, detail.visiblePrompts(), state.steerNotes)
+    val items = rememberChatItems(state, detail)
     val messageActions = rememberMessageActions()
     val callbacks =
         rememberChatCallbacks(detail, messageActions, state.session.id, { table -> openTable = table }, onEvent)
@@ -92,17 +92,19 @@ internal fun SessionDetailContent(
 
 @Composable
 private fun rememberChatItems(
-    messages: List<SessionMessageUiState>,
-    activeResponse: SessionMessageUiState?,
-    prompts: List<PendingPromptUiState>,
-    steers: List<SteerNoteUiState>,
-): List<ChatTranscriptItem> =
-    remember(messages, activeResponse, prompts, steers) {
+    state: OpenSessionUiState,
+    detail: SessionDetailState,
+): List<ChatTranscriptItem> {
+    val prompts = detail.visiblePrompts()
+    val showTranscriptRows = detail.toolProgressEvents
+    return remember(state.messages, state.activeResponse, state.steerNotes, prompts, showTranscriptRows) {
         chatTranscriptItems(
-            messages + listOfNotNull(activeResponse) + steers.map(::steeredMessage),
+            state.messages + listOfNotNull(state.activeResponse) + state.steerNotes.map(::steeredMessage),
             prompts = prompts,
+            showTranscriptRows = showTranscriptRows,
         )
     }
+}
 
 private fun steeredMessage(note: SteerNoteUiState): SessionMessageUiState =
     SessionMessageUiState(

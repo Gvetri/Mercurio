@@ -1,0 +1,58 @@
+{
+  "name": "transcript-tool-rows",
+  "hermes_revision": "d9833c5615b80e199a174cd67d90ab430695a972",
+  "port": 18443,
+  "tls": true,
+  "capabilities": [
+    "sessions",
+    "session_create",
+    "session",
+    "session_update",
+    "session_delete",
+    "session_messages",
+    "runs",
+    "run_status",
+    "run_events"
+  ],
+  "sessions": [
+    {
+      "id": "session-tools",
+      "title": "Release triage",
+      "preview": "Synthetic preview",
+      "pinned": false
+    }
+  ],
+  "runs": [
+    {
+      "run_id": "tool-rows-run",
+      "session_id": "session-tools",
+      "create_status": "running",
+      "observation": [
+        {
+          "type": "tool.started",
+          "tool": "shell",
+          "preview": "rg -n tool_call_id feature/entry",
+          "tool_call_id": "call-shell"
+        },
+        {
+          "type": "tool.started",
+          "tool": "grep",
+          "preview": "rg -n tool_progress_events feature/entry",
+          "tool_call_id": "call-grep"
+        },
+        {
+          "type": "tool.completed",
+          "tool": "grep",
+          "duration": 0.4,
+          "preview": "feature/entry/data/GatewayJsonParser.kt:257 carries the payload",
+          "tool_call_id": "call-grep"
+        },
+        {
+          "type": "message.delta",
+          "delta": "Both rows are in the transcript."
+        }
+      ],
+      "hold_open": true
+    }
+  ]
+}

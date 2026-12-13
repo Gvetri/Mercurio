@@ -7,6 +7,8 @@ data class RunObservationState(
     val isStreaming: Boolean = false,
     val isStreamInterrupted: Boolean = false,
     val processedEventIds: Set<String> = emptySet(),
+    val toolRows: List<RunToolRow> = emptyList(),
+    val nextToolRowSequence: Int = 0,
 ) {
     fun transition(event: RunEvent): RunObservationState = RunEventStateTransition.apply(this, event)
 

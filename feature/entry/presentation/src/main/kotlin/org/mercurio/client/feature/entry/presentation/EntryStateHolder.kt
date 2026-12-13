@@ -112,6 +112,7 @@ class EntryStateHolder(
     internal var catalogGateway: ModelGatewayPort? = null
     internal var runControl: RunControlAvailability = RunControlAvailability.NONE
     internal var runsIdempotencyEnabled = false
+    internal var toolProgressEvents = false
 
     internal val promptStates = mutableMapOf<SessionId, MutableMap<String, PendingPromptUiState>>()
     internal val stopReconcileJobs = ConcurrentHashMap<SessionId, Job>()

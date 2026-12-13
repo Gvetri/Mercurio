@@ -513,6 +513,20 @@ class JourneyScenarioTest {
         assertEquals(12_000, scenario.runs[1].idleGapMillis)
     }
 
+    @Test
+    fun the_transcript_tool_rows_scenario_scripts_both_tool_events_with_their_payload() {
+        val scenario = parseCommittedScenario("transcript-tool-rows")
+        val events = scenario.runs.single().observation
+        assertEquals(
+            listOf("tool.started", "tool.started", "tool.completed", "message.delta"),
+            events.map(JourneyRunEvent::type),
+        )
+        assertEquals("call-grep", events[2].toolCallId)
+        assertEquals("grep", events[2].tool)
+        assertEquals(0.4, requireNotNull(events[2].durationSeconds), 0.0)
+        assertTrue(scenario.runs.single().holdOpen)
+    }
+
     private fun parseCommittedScenario(name: String): JourneyScenario =
         JourneyScenarioParser.parse(File(scenariosDir, "$name.json"), pinnedDescriptor.provenance.value)
 

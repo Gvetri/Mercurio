@@ -32,6 +32,7 @@ object RunEventStateTransition {
                 current.responseText
             }
         val terminal = nextState.isTerminal()
+        val toolRows = toolRowsAfter(current, event, nextRun, terminal)
         return current.copy(
             run = nextRun,
             state = nextState,
@@ -44,8 +45,22 @@ object RunEventStateTransition {
                 },
             isStreamInterrupted = event.type == RunEventType.INTERRUPTED,
             processedEventIds = processedEventIds,
+            toolRows = toolRows.rows,
+            nextToolRowSequence = toolRows.nextSequence,
         )
     }
+
+    private fun toolRowsAfter(
+        current: RunObservationState,
+        event: RunEvent,
+        nextRun: Run,
+        terminal: Boolean,
+    ): RunToolRows =
+        RunToolRowTransitions.apply(
+            RunToolRows(current.toolRows, current.nextToolRowSequence),
+            event,
+            terminal || !nextRun.isActive() || event.type == RunEventType.INTERRUPTED,
+        )
 
     private fun alreadyProcessed(
         current: RunObservationState,
@@ -63,6 +78,7 @@ object RunEventStateTransition {
                 state = RunPresentationState.UNCERTAIN,
                 isStreaming = false,
                 isStreamInterrupted = true,
+                toolRows = RunToolRowTransitions.settleOpen(RunToolRows(current.toolRows)).rows,
             )
         }
 
@@ -76,6 +92,7 @@ object RunEventStateTransition {
             RunEventType.CLARIFY_REQUEST,
             RunEventType.STEERED,
             RunEventType.TOOL_STARTED,
+            RunEventType.TOOL_COMPLETED,
             -> RunPresentationState.RUNNING
             RunEventType.COMPLETING -> RunPresentationState.COMPLETING
             RunEventType.SUCCEEDED -> RunPresentationState.SUCCEEDED

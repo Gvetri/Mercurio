@@ -14,6 +14,7 @@ import org.mercurio.client.feature.entry.domain.PublicBetaGatewayCapabilityManif
 import org.mercurio.client.feature.entry.domain.runControl
 import org.mercurio.client.feature.entry.domain.runsIdempotencyEnabled
 import org.mercurio.client.feature.entry.domain.satisfies
+import org.mercurio.client.feature.entry.domain.toolProgressEventsEnabled
 import java.io.File
 
 class GatewayCapabilitiesFeatureRowTest {
@@ -149,6 +150,42 @@ class GatewayCapabilitiesFeatureRowTest {
         assertFalse(mismatched.runControl().unknownResolution)
         assertFalse(mismatched.runsIdempotencyEnabled())
         assertTrue(mismatched.satisfies(PublicBetaGatewayCapabilityManifest.current))
+    }
+
+    @Test
+    fun an_advertised_tool_progress_events_row_enables_the_tool_rows() {
+        val booleanRow = discover("""{"tool_progress_events": true}""")
+        assertTrue(booleanRow.toolProgressEventsEnabled())
+
+        val objectRow = discover("""{"tool_progress_events": {"supported": true, "retention_seconds": 60}}""")
+        assertTrue(objectRow.toolProgressEventsEnabled())
+    }
+
+    @Test
+    fun an_absent_or_refused_tool_progress_events_row_keeps_the_tool_rows_off() {
+        assertFalse(discover("""{"run_submission": true}""").toolProgressEventsEnabled())
+        assertFalse(discover("""{"tool_progress_events": false}""").toolProgressEventsEnabled())
+        assertFalse(discover("""{"tool_progress_events": {"supported": false}}""").toolProgressEventsEnabled())
+        assertFalse(discover("""{"tool_progress_events": "yes"}""").toolProgressEventsEnabled())
+        assertFalse(discover("""{"tool_progress_events": []}""").toolProgressEventsEnabled())
+    }
+
+    @Test
+    fun the_tool_progress_events_row_never_changes_the_connection_result() {
+        val withRow = discover("""{"tool_progress_events": true}""")
+        val withoutRow = discover("""{"run_submission": true}""")
+
+        assertTrue(withRow.satisfies(PublicBetaGatewayCapabilityManifest.current))
+        assertTrue(withoutRow.satisfies(PublicBetaGatewayCapabilityManifest.current))
+        assertFalse(PublicBetaGatewayCapabilityManifest.current.requiredEndpoints.containsKey("tool_progress_events"))
+    }
+
+    @Test
+    fun the_pinned_capability_fixture_advertises_the_tool_rows_and_verifies() {
+        val capabilities = discoverFixture("capabilities/success.json")
+
+        assertTrue(capabilities.toolProgressEventsEnabled())
+        assertTrue(capabilities.satisfies(PublicBetaGatewayCapabilityManifest.current))
     }
 
     private fun discoverFixture(

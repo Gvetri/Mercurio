@@ -7,6 +7,7 @@ internal data class SessionDetailState(
     val mutation: SessionMutationUiState?,
     val modelPicker: ModelPickerUiState = ModelPickerUiState(),
     val runControl: RunControlAvailability = RunControlAvailability.NONE,
+    val toolProgressEvents: Boolean = false,
     val actionsEnabled: Boolean,
     val listRequestActive: Boolean,
     val listIsStale: Boolean,

@@ -641,6 +641,22 @@ class JourneyGatewayProcessTest {
         }
     }
 
+    @Test
+    fun the_tool_rows_scenario_advertises_the_tool_progress_feature_and_others_do_not() {
+        val tools = startGateway("transcript-tool-rows", tls = false)
+        try {
+            assertTrue(getBody(tools.endpoint, "/v1/capabilities").contains("\"tool_progress_events\":true"))
+        } finally {
+            tools.stop()
+        }
+        val plain = startGateway("message-fold", tls = false)
+        try {
+            assertFalse(getBody(plain.endpoint, "/v1/capabilities").contains("tool_progress_events"))
+        } finally {
+            plain.stop()
+        }
+    }
+
     private fun assertEquals(
         expected: Int,
         actual: String,

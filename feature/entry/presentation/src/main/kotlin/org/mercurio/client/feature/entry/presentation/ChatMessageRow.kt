@@ -73,6 +73,9 @@ private fun ChatAssistantRow(
             callbacks = callbacks,
             modifier = Modifier.padding(bottom = tokens.spacing.xs),
         )
+        if (row.transcriptRows.isNotEmpty()) {
+            TranscriptRows(rows = row.transcriptRows, modifier = Modifier.padding(bottom = tokens.spacing.xs))
+        }
         ChatMessageBody(row = row, callbacks = callbacks)
     }
 }

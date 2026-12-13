@@ -286,6 +286,15 @@
     <string name="chat_row_assistant">Assistant</string>
     <string name="chat_row_failed">Failed</string>
     <string name="chat_row_system">System</string>
+    <string name="chat_tool_row_running">running</string>
+    <string name="chat_tool_row_settled">settled</string>
+    <string name="chat_tool_row_duration_format">%1$s s</string>
+    <string name="chat_tool_row_failed">failed</string>
+    <string name="chat_tool_row_failed_with_duration">failed · %1$s</string>
+    <string name="chat_tool_row_ended">ended without a result</string>
+    <string name="chat_tool_row_cap">cap · %1$d characters</string>
+    <string name="chat_tool_row_show_preview">Show the preview</string>
+    <string name="chat_tool_row_hide_preview">Hide the preview</string>
     <string name="chat_time_now">now</string>
     <string name="chat_run_label">run %1$s</string>
     <string name="chat_gateway_ready">gateway :: ready</string>

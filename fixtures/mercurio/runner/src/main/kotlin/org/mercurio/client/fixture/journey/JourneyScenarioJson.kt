@@ -89,6 +89,11 @@ internal object JourneyScenarioJson {
             JourneyRunEvent(
                 type = type,
                 delta = optionalString(event, "delta"),
+                tool = optionalString(event, "tool"),
+                preview = optionalString(event, "preview"),
+                toolCallId = optionalString(event, "tool_call_id"),
+                durationSeconds = (event["duration"] as? JsonPrimitive)?.content?.toDoubleOrNull(),
+                error = optionalString(event, "error"),
             )
         }
 

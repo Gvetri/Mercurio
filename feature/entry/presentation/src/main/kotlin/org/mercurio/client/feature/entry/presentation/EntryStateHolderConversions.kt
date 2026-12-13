@@ -42,6 +42,7 @@ internal fun RunObservationState.toSessionMessageUiState(
         failureMessage =
             if (state == RunPresentationState.FAILED) runFailureMessageFor(modelSelection) else null,
         retryAvailable = isRunRetryEligible(state, retryInput),
+        transcriptRows = toolRows.map { row -> row.toTranscriptRow() },
     )
 
 internal fun SessionHistory.latestRun(): Run? = runs().latestRun()

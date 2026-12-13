@@ -165,7 +165,7 @@ internal val allowedRunKeys =
         "resolve_outcome",
         "resolve_delay_ms",
     )
-internal val allowedEventKeys = setOf("type", "delta")
+internal val allowedEventKeys = setOf("type", "delta", "tool", "preview", "tool_call_id", "duration", "error")
 internal val allowedCatalogKeys = setOf("default_model", "models")
 internal val allowedCatalogEntryKeys = setOf("id", "display_name", "provider", "effort")
 internal val allowedEffortKeys = setOf("supported", "default")

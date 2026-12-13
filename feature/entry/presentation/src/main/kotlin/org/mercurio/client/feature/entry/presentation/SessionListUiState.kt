@@ -23,6 +23,8 @@ data class SessionListUiState(
     val sessionMutations: Map<SessionId, SessionMutationUiState> = emptyMap(),
     val modelPicker: ModelPickerUiState = ModelPickerUiState(),
     val runControl: RunControlAvailability = RunControlAvailability.NONE,
+    /** Whether the Gateway advertises `tool_progress_events`, the additive row that draws tool rows. */
+    val toolProgressEvents: Boolean = false,
 ) {
     val hasPendingMutation: Boolean
         get() = sessionMutations.values.any { it.pendingAction != null }

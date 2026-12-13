@@ -15,4 +15,5 @@ enum class RunEventType {
     CLARIFY_REQUEST,
     STEERED,
     TOOL_STARTED,
+    TOOL_COMPLETED,
 }
