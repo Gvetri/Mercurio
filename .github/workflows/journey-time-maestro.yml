@@ -87,6 +87,7 @@ jobs:
             adb push "$ca_file" "/system/etc/security/cacerts/${ca_hash}.0" >/dev/null
 
             started=$SECONDS
+            status=0
             python3 fixtures/mercurio/journey/sensei/run_journeys.py \
               --engine maestro \
               --repo "$GITHUB_WORKSPACE" \
@@ -100,7 +101,7 @@ jobs:
               --gateway-host "$GATEWAY_HOST" \
               --timeout 45000 \
               --evidence artifacts/journey-time/evidence \
-              --json artifacts/journey-time/maestro.json
+              --json artifacts/journey-time/maestro.json || status=$?
             elapsed=$((SECONDS - started))
 
             {
@@ -109,6 +110,7 @@ jobs:
               echo "- wall clock: ${elapsed}s"
               python3 -c 'import json; d=json.load(open("artifacts/journey-time/maestro.json")); print("- journeys: %s/%s passed" % (d["passed"], d["total"])); print("- time in flows: %.1fs" % (d["flow_ms"]/1000.0))'
             } >> "$GITHUB_STEP_SUMMARY"
+            exit $status
       - name: Upload the timing result and evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
