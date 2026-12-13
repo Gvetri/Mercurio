@@ -51,7 +51,7 @@
         {
           "id": "message-reasoning",
           "role": "assistant",
-          "content": "The block sits above the answer."
+          "content": "The transcript baseline holds after the change."
         }
       ]
     }
