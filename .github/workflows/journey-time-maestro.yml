@@ -76,15 +76,15 @@ jobs:
             set -euo pipefail
             # The app under test trusts only the journey CA, so the emulator must too.
             for _ in $(seq 1 10); do
-              adb root >/dev/null 2>&1 || true
-              adb wait-for-device >/dev/null 2>&1 || true
-              [ "$(adb shell id -u 2>/dev/null | tr -d '\r')" = 0 ] && break
+              timeout 30 adb root >/dev/null 2>&1 || true
+              timeout 30 adb wait-for-device >/dev/null 2>&1 || true
+              [ "$(timeout 30 adb shell id -u 2>/dev/null | tr -d '\r')" = 0 ] && break
               sleep 1
             done
             ca_file="$GITHUB_WORKSPACE/fixtures/mercurio/journey-tls/journey-ca.pem"
             ca_hash="$(openssl x509 -inform PEM -subject_hash_old -in "$ca_file" | head -1)"
-            adb remount >/dev/null
-            adb push "$ca_file" "/system/etc/security/cacerts/${ca_hash}.0" >/dev/null
+            timeout 120 adb remount >/dev/null
+            timeout 120 adb push "$ca_file" "/system/etc/security/cacerts/${ca_hash}.0" >/dev/null
 
             started=$SECONDS
             status=0
