@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mercurio.client.feature.entry.domain.GatewayHistoryMessage
+import org.mercurio.client.feature.entry.domain.GatewayHistoryToolCall
 import org.mercurio.client.feature.entry.domain.HISTORY_CACHE_MAX_MESSAGES
 import org.mercurio.client.feature.entry.domain.HistoryCacheKey
 import org.mercurio.client.feature.entry.domain.RunId
@@ -61,6 +62,39 @@ class BoundedHistoryCacheStoreTest {
             store.write(SessionKeyA, sparse)
 
             assertEquals(sparse, store.read(SessionKeyA))
+        }
+
+    @Test
+    fun the_structured_history_fields_round_trip_to_a_restarted_store() =
+        runBlocking<Unit> {
+            val structured =
+                listOf(
+                    GatewayHistoryMessage(
+                        id = "m7",
+                        role = "assistant",
+                        content = "Done",
+                        timestamp = "1788897600.0",
+                        toolCalls =
+                            listOf(
+                                GatewayHistoryToolCall("call-1", "read_file"),
+                                GatewayHistoryToolCall(null, "delegate_task"),
+                            ),
+                        reasoning = "Checked the parser.",
+                        reasoningContent = "Checked the parser.",
+                    ),
+                    GatewayHistoryMessage(
+                        id = "m8",
+                        role = "tool",
+                        content = "exit code 0",
+                        toolName = "terminal",
+                        toolCallId = "call-1",
+                        displayKind = "internal_notification",
+                    ),
+                )
+
+            store.write(SessionKeyA, structured)
+
+            assertEquals(structured, newStore().read(SessionKeyA))
         }
 
     @Test

@@ -1,6 +1,7 @@
 package org.mercurio.client.feature.entry.data
 
 import org.mercurio.client.feature.entry.domain.GatewayHistoryMessage
+import org.mercurio.client.feature.entry.domain.GatewayHistoryToolCall
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.Session
 import org.mercurio.client.feature.entry.domain.SessionId
@@ -18,7 +19,7 @@ import java.time.Instant
  * one endpoint under a reserved non-hex slot key.
  */
 object HistoryCacheRecords {
-    const val FORMAT_VERSION = 2
+    const val FORMAT_VERSION = 3
     private const val NULL_FIELD = -1
     private const val EOF_MARKER = -1
     private const val MAX_FIELD_BYTES = 32 * 1024 * 1024
@@ -69,6 +70,16 @@ object HistoryCacheRecords {
         writeField(stream, message.runStatus)
         writeField(stream, message.runResult)
         writeField(stream, message.timestamp)
+        writeField(stream, message.toolName)
+        writeField(stream, message.toolCallId)
+        writeField(stream, message.reasoning)
+        writeField(stream, message.reasoningContent)
+        writeField(stream, message.displayKind)
+        stream.writeInt(message.toolCalls.size)
+        message.toolCalls.forEach { call ->
+            writeField(stream, call.id)
+            writeField(stream, call.name)
+        }
     }
 
     private fun writeSessionListRecord(
@@ -104,6 +115,19 @@ object HistoryCacheRecords {
         val runStatus = readField(stream)
         val runResult = readField(stream)
         val timestamp = readField(stream)
+        val toolName = readField(stream)
+        val toolCallId = readField(stream)
+        val reasoning = readField(stream)
+        val reasoningContent = readField(stream)
+        val displayKind = readField(stream)
+        val toolCallCount = stream.readInt()
+        require(toolCallCount in 0..MAX_RECORDS) { "Invalid history cache record." }
+        val toolCalls =
+            List(toolCallCount) {
+                val callId = readField(stream)
+                val name = readField(stream) ?: throw EOFException("Invalid history cache record.")
+                GatewayHistoryToolCall(id = callId, name = name)
+            }
         return GatewayHistoryMessage(
             id = id,
             role = role,
@@ -112,6 +136,12 @@ object HistoryCacheRecords {
             runStatus = runStatus,
             runResult = runResult,
             timestamp = timestamp,
+            toolName = toolName,
+            toolCallId = toolCallId,
+            toolCalls = toolCalls,
+            reasoning = reasoning,
+            reasoningContent = reasoningContent,
+            displayKind = displayKind,
         )
     }
 

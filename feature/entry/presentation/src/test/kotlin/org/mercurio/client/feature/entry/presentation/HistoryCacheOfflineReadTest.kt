@@ -8,6 +8,7 @@ import org.junit.Test
 import org.mercurio.client.feature.entry.domain.GatewayErrorCategory
 import org.mercurio.client.feature.entry.domain.GatewayException
 import org.mercurio.client.feature.entry.domain.GatewayHistoryMessage
+import org.mercurio.client.feature.entry.domain.GatewayHistoryToolCall
 import org.mercurio.client.feature.entry.domain.HistoryCacheKey
 import org.mercurio.client.feature.entry.domain.SessionGatewayPort
 import org.mercurio.client.feature.entry.domain.SessionHistory
@@ -91,13 +92,32 @@ class HistoryCacheOfflineReadTest {
             val sessionId = SessionId("session-one")
             val cache = RecordingHistoryCacheStore()
             cache.writeSessionList(endpoint, listOf(entrySession(sessionId.value, "Cached title")))
+            val structuredAssistant =
+                GatewayHistoryMessage(
+                    id = "message-assistant",
+                    role = "assistant",
+                    content = "Cached answer",
+                    timestamp = "1788897600.0",
+                    reasoning = "Checked the parser.",
+                    toolCalls =
+                        listOf(
+                            GatewayHistoryToolCall("call-1", "read_file"),
+                            GatewayHistoryToolCall("call-2", "delegate_task"),
+                        ),
+                )
             cache.write(
                 HistoryCacheKey(endpoint, sessionId),
                 listOf(
                     GatewayHistoryMessage("message-user", "user", "Cached question"),
-                    GatewayHistoryMessage("message-tool", "tool", "Cached tool output"),
+                    GatewayHistoryMessage(
+                        id = "message-tool",
+                        role = "tool",
+                        content = "Cached tool output",
+                        toolName = "terminal",
+                        toolCallId = "call-1",
+                    ),
                     GatewayHistoryMessage("message-function", "function", "Cached legacy output"),
-                    GatewayHistoryMessage("message-assistant", "assistant", "Cached answer"),
+                    structuredAssistant,
                 ),
             )
             val gateway = FakeSessionGateway()
@@ -116,6 +136,12 @@ class HistoryCacheOfflineReadTest {
                     .filterIsInstance<ChatTranscriptItem.Message>()
                     .map { item -> item.row.id }
             assertEquals(listOf("message-user", "message-assistant"), rows)
+            val restored = opened.messages.single { message -> message.id == "message-assistant" }
+            assertEquals(structuredAssistant.toSessionMessageUiState().transcriptRows, restored.transcriptRows)
+            assertEquals(
+                listOf("reasoning:message-assistant", "call-1", "call-2"),
+                restored.transcriptRows.map(TranscriptRowUi::key),
+            )
             holder.close()
         }
 
