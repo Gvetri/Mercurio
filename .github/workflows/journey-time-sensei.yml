@@ -61,6 +61,7 @@ jobs:
         run: |
           set -euo pipefail
           started=$SECONDS
+          status=0
           python3 fixtures/mercurio/journey/sensei/run_journeys.py \
             --engine sensei \
             --repo "$GITHUB_WORKSPACE" \
@@ -74,7 +75,7 @@ jobs:
             --gateway-host 127.0.0.1:18443 \
             --timeout 12000 \
             --evidence artifacts/journey-time/evidence \
-            --json artifacts/journey-time/sensei.json
+            --json artifacts/journey-time/sensei.json || status=$?
           elapsed=$((SECONDS - started))
 
           {
@@ -83,6 +84,7 @@ jobs:
             echo "- wall clock: ${elapsed}s"
             python3 -c 'import json; d=json.load(open("artifacts/journey-time/sensei.json")); print("- journeys: %s/%s passed" % (d["passed"], d["total"])); print("- time in flows: %.1fs" % (d["flow_ms"]/1000.0))'
           } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
       - name: Upload the timing result and evidence
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
