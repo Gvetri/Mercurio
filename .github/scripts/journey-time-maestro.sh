@@ -58,5 +58,14 @@ python3 "$workspace/fixtures/mercurio/journey/sensei/run_journeys.py" \
     --json "$out_dir/maestro.json" || status=$?
 
 echo "$((SECONDS - started))" > "$out_dir/wall.txt"
+
+echo "harness exit status: $status (a failed journey is data, not a lane failure)"
+
+# This lane measures; it does not gate. A journey that fails is data the comparison needs, so
+# the lane fails only when the harness produced no result at all.
+if [ ! -f "$out_dir/maestro.json" ]; then
+    echo "the harness produced no result" >&2
+    exit 1
+fi
 echo "emulator wall clock: $((SECONDS - started))s"
-exit "$status"
+exit 0
