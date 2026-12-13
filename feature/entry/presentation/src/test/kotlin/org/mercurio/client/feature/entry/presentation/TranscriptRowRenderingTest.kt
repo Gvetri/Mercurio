@@ -51,6 +51,20 @@ class TranscriptRowRenderingTest {
     }
 
     @Test
+    fun a_settled_row_without_a_duration_states_that_it_settled() {
+        render(listOf(RunToolRow("call-7", "grep", RunToolRowState.SETTLED)))
+
+        composeTestRule.onNodeWithText("settled").assertIsDisplayed()
+    }
+
+    @Test
+    fun a_failure_without_a_duration_states_that_it_failed() {
+        render(listOf(RunToolRow("call-8", "web_fetch", RunToolRowState.FAILED, error = "502")))
+
+        composeTestRule.onNodeWithText("failed").assertIsDisplayed()
+    }
+
+    @Test
     fun a_failed_row_states_the_failure_and_the_duration_without_a_second_banner() {
         render(
             listOf(
