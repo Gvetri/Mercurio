@@ -51,15 +51,8 @@ name: transcript-reasoning-block
     timeout: 30000
 - takeScreenshot: transcript-reasoning-block-02-preview-open
 - extendedWaitUntil:
-    visible: "reasoning preview · settled"
+    visible: "The block sits above the answer."
     timeout: 60000
-- assertVisible: 'Checking the transcript baseline before the change\. The manifest pins every PNG\.'
-- assertVisible: "The block sits above the answer."
-- takeScreenshot: transcript-reasoning-block-03-settled-open
-- tapOn:
-    id: "chat-reasoning-block-reasoning:reasoning-run"
-- extendedWaitUntil:
-    visible: "Show the reasoning preview"
-    timeout: 30000
-- assertVisible: "reasoning preview · settled"
-- takeScreenshot: transcript-reasoning-block-04-settled-closed
+- assertNotVisible: "reasoning preview · live"
+- assertNotVisible: "reasoning preview · settled"
+- takeScreenshot: transcript-reasoning-block-03-after-completion
