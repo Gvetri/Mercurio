@@ -25,7 +25,14 @@ internal object GatewayHttpSupport {
         exchange.responseHeaders.add("Content-Type", "application/json")
         exchange.sendResponseHeaders(status, bytes.size.toLong())
         exchange.responseBody.use { it.write(bytes) }
-        exchange.close()
+        if (System.getenv("JOURNEY_ACCESS_LOG") != null) {
+            // Byte count matters: a 200 with the wrong length is what a client reports as an
+            // unreadable Gateway, and the status line alone would hide that.
+            println(
+                "[gw] ${exchange.requestMethod} ${exchange.requestURI.path}" +
+                    " -> $status (${bytes.size} bytes)",
+            )
+        }
     }
 
     fun quote(value: String): String = JsonPrimitive(value).toString()

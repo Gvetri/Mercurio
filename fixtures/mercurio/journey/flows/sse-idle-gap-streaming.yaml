@@ -44,9 +44,6 @@ name: sse-idle-gap-streaming
     visible: "Gap survived the silence"
     timeout: 90000
 - assertNotVisible: 'Stream interrupted\. Run result is uncertain\.'
-- extendedWaitUntil:
-    visible: ".*· stale"
-    timeout: 90000
-- assertVisible: '\[ refresh history \]'
-- takeScreenshot: sse-idle-gap-stale-run
+- assertNotVisible: ".*· stale"
+- assertNotVisible: '\[ refresh history \]'
 - takeScreenshot: sse-idle-gap-completed

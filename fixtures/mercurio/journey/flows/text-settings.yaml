@@ -70,12 +70,16 @@ name: text-settings
     direction: UP
     centerElement: true
     timeout: 30000
+- waitForAnimationToEnd
 - tapOn:
     id: "settings-text-size-row"
+- waitForAnimationToEnd
 - tapOn: "140 %"
 - assertVisible: "140 %"
+- waitForAnimationToEnd
 - tapOn:
     id: "settings-code-size-row"
+- waitForAnimationToEnd
 - tapOn: "125 %"
 - assertVisible: "125 %"
 - scrollUntilVisible:
@@ -83,13 +87,17 @@ name: text-settings
       id: "settings-code-font-row"
     direction: UP
     timeout: 30000
+- waitForAnimationToEnd
 - tapOn:
     id: "settings-code-font-row"
+- waitForAnimationToEnd
 - tapOn:
     id: "code-font-system-mono"
 - assertVisible: "System monospace"
+- waitForAnimationToEnd
 - tapOn:
     id: "settings-text-font-row"
+- waitForAnimationToEnd
 - tapOn: "Plex Mono"
 - assertVisible: "Plex Mono"
 - scrollUntilVisible:
@@ -97,8 +105,10 @@ name: text-settings
       id: "settings-spacing-row"
     direction: DOWN
     timeout: 30000
+- waitForAnimationToEnd
 - tapOn:
     id: "settings-spacing-row"
+- waitForAnimationToEnd
 - tapOn: "Relaxed"
 - assertVisible: "Relaxed"
 - takeScreenshot: text-settings-block-changed

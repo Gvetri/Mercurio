@@ -32,16 +32,6 @@ name: model-picker-advertised
     text: "Server default"
     index: 0
 - waitForAnimationToEnd
-- repeat:
-    times: 3
-    while:
-      notVisible:
-        text: "DeepSeek V4 Flash"
-    commands:
-      - back
-      - tapOn:
-          text: "Server default"
-          index: 0
 - assertVisible: "Hermes Agent"
 - assertVisible:
     text: "DeepSeek V4 Flash"
@@ -51,6 +41,7 @@ name: model-picker-advertised
     below: "DeepSeek V4 Flash"
 - takeScreenshot: model-picker-advertised-menu
 - tapOn: "Hermes Agent"
+- waitForAnimationToEnd
 - back
 - assertVisible: "Hermes Agent"
 - takeScreenshot: model-picker-advertised-hermes-selected
@@ -64,25 +55,18 @@ name: model-picker-advertised
     timeout: 30000
 - assertVisible: "idle"
 - tapOn: "Hermes Agent"
-- repeat:
-    times: 3
-    while:
-      notVisible:
-        text: "DeepSeek V4 Flash"
-    commands:
-      - back
-      - tapOn:
-          text: "Hermes Agent"
-          index: 0
+- waitForAnimationToEnd
 - takeScreenshot: model-picker-advertised-recents-menu
 - assertVisible:
     text: "DeepSeek V4 Flash"
     below: "Hermes Agent"
 - tapOn: "DeepSeek V4 Flash"
+- waitForAnimationToEnd
 - extendedWaitUntil:
     visible: "Reasoning effort"
     timeout: 30000
 - tapOn: "low"
+- waitForAnimationToEnd
 - back
 - assertVisible: "DeepSeek V4 Flash"
 - takeScreenshot: model-picker-advertised-effort-selected

@@ -30,17 +30,9 @@ name: model-picker-refusal
 - tapOn:
     text: "Server default"
     index: 0
-- repeat:
-    times: 3
-    while:
-      notVisible:
-        text: "DeepSeek V4 Flash"
-    commands:
-      - back
-      - tapOn:
-          text: "Server default"
-          index: 0
+- waitForAnimationToEnd
 - tapOn: "DeepSeek V4 Flash"
+- waitForAnimationToEnd
 - extendedWaitUntil:
     visible: "Reasoning effort"
     timeout: 30000
@@ -58,18 +50,12 @@ name: model-picker-refusal
     timeout: 30000
 - assertVisible: "Refuse this"
 - takeScreenshot: model-picker-refusal-copy
-- tapOn: "DeepSeek V4 Flash"
-- repeat:
-    times: 3
-    while:
-      notVisible:
-        text: "Server default"
-    commands:
-      - back
-      - tapOn:
-          text: "DeepSeek V4 Flash"
-          index: 0
+- tapOn:
+    text: "DeepSeek V4 Flash"
+    index: 0
+- waitForAnimationToEnd
 - tapOn: "Server default"
+- waitForAnimationToEnd
 - back
 - assertVisible: "Server default"
 - tapOn: '\[ try again \]'

@@ -29,6 +29,7 @@ name: session-lifecycle
 - longPressOn:
     text: "Untitled session"
     index: 0
+- waitForAnimationToEnd
 - tapOn: "Rename"
 - tapOn:
     id: "rename-session-title"
@@ -50,14 +51,17 @@ name: session-lifecycle
 - takeScreenshot: session-lifecycle-03-detail
 - tapOn: "Back to Sessions"
 - longPressOn: "Lifecycle Session"
+- waitForAnimationToEnd
 - tapOn: "Pin"
 - extendedWaitUntil:
     visible: "PINNED"
     timeout: 30000
 - longPressOn: "Lifecycle Session"
+- waitForAnimationToEnd
 - assertVisible: "Unpin"
 - tapOn: "Unpin"
 - longPressOn: "Lifecycle Session"
+- waitForAnimationToEnd
 - tapOn: "Rename"
 - tapOn:
     id: "rename-session-title"
@@ -70,12 +74,14 @@ name: session-lifecycle
     visible: "Managed Session"
     timeout: 30000
 - longPressOn: "Managed Session"
+- waitForAnimationToEnd
 - tapOn: "Delete"
 - assertVisible: "The session and its transcript are removed from this client. This cannot be undone here."
 - takeScreenshot: session-lifecycle-04-delete-confirmation
 - tapOn: "Cancel"
 - assertVisible: "Managed Session"
 - longPressOn: "Managed Session"
+- waitForAnimationToEnd
 - tapOn: "Delete"
 - tapOn: "Delete"
 - extendedWaitUntil:
@@ -84,6 +90,7 @@ name: session-lifecycle
 - assertNotVisible: "Managed Session"
 - takeScreenshot: session-lifecycle-05-after-managed-delete
 - longPressOn: "Alpha Session"
+- waitForAnimationToEnd
 - tapOn: "Rename"
 - tapOn:
     id: "rename-session-title"
@@ -96,13 +103,16 @@ name: session-lifecycle
     visible: "Renamed Session"
     timeout: 30000
 - longPressOn: "Renamed Session"
+- waitForAnimationToEnd
 - tapOn: "Pin"
 - extendedWaitUntil:
     visible: "PINNED"
     timeout: 30000
 - longPressOn: "Renamed Session"
+- waitForAnimationToEnd
 - tapOn: "Unpin"
 - longPressOn: "Renamed Session"
+- waitForAnimationToEnd
 - tapOn: "Delete"
 - tapOn: "Delete"
 - extendedWaitUntil:

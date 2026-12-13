@@ -23,16 +23,17 @@ import sys
 import time
 import zipfile
 from pathlib import Path
+from urllib.parse import urlparse
 
 CTX = ssl._create_unverified_context()
 PROBE = {"X-Journey-Probe": "readiness"}
 
 
-def health_ok(timeout_s: float = 60.0) -> bool:
+def health_ok(port: int, timeout_s: float = 60.0) -> bool:
     end = time.time() + timeout_s
     while time.time() < end:
         try:
-            c = http.client.HTTPSConnection("127.0.0.1", 18443, timeout=3, context=CTX)
+            c = http.client.HTTPSConnection("127.0.0.1", port, timeout=3, context=CTX)
             c.request("GET", "/health", headers=PROBE)
             if c.getresponse().status == 200:
                 return True
@@ -50,6 +51,18 @@ def start_gateway(repo: Path, cp: str, scenario: Path, keystore: Path, log: Path
          "org.mercurio.client.fixture.journey.JourneyGatewayMainKt", str(scenario), str(keystore)],
         stdout=fh, stderr=subprocess.STDOUT, start_new_session=True,
     )
+
+
+def retarget_port(scenario: Path, port: int, workdir: Path) -> Path:
+    """Return a scenario file bound to `port`, so several lanes can run at once."""
+    data = json.loads(scenario.read_text())
+    if data.get("port") == port:
+        return scenario
+    data["port"] = port
+    out = workdir / "scenarios" / scenario.name
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(data, indent=2))
+    return out
 
 
 def stop(proc: subprocess.Popen) -> None:
@@ -130,11 +143,11 @@ def run_maestro(flow: Path, env: dict, device: str, timeout_s: int,
     return p.returncode, (time.time() - t0) * 1000, (p.stdout or "") + (p.stderr or "")
 
 
-def verify(repo: Path, cp: str, journey: str, keystore: Path) -> tuple[int, str]:
+def verify(repo: Path, cp: str, journey: str, keystore: Path, port: int) -> tuple[int, str]:
     p = subprocess.run(
         ["java", f"-Dfixture.repositoryRoot={repo}", "-cp", cp,
          "org.mercurio.client.fixture.journey.JourneyVerifierKt",
-         "https://127.0.0.1:18443/__fixture/telemetry", journey, str(keystore)],
+         f"https://127.0.0.1:{port}/__fixture/telemetry", journey, str(keystore)],
         capture_output=True, text=True, timeout=300,
     )
     return p.returncode, (p.stdout or "") + (p.stderr or "")
@@ -166,6 +179,8 @@ def main() -> int:
         if isinstance(value, Path):
             setattr(a, name, value.resolve())
 
+    port = urlparse(a.gateway).port or 18443
+    a.evidence.mkdir(parents=True, exist_ok=True)
     cp = a.classpath_file.read_text().strip()
     env = {"GATEWAY": a.gateway, "GATEWAY_HOST": a.gateway_host}
     flows = sorted(p for p in a.flows.glob("*.yaml") if p.stem in
@@ -185,14 +200,14 @@ def main() -> int:
     results = []
     for flow in flows:
         journey = flow.stem
-        scenario = a.scenarios / f"{journey}.json"
+        scenario = retarget_port(a.scenarios / f"{journey}.json", port, a.evidence)
         print(f"== {journey} [{a.engine}]", flush=True)
         glog = a.evidence / f"{journey}-gateway.log"
         gw = start_gateway(a.repo, cp, scenario, a.keystore, glog)
         rec = {"journey": journey, "engine": a.engine, "gateway": False, "flow_ok": False,
                "flow_ms": 0, "verify_ok": False, "detail": ""}
         try:
-            if not health_ok():
+            if not health_ok(port):
                 rec["detail"] = "gateway health failed"
                 print("   gateway did not become healthy", flush=True)
                 results.append(rec)
@@ -223,7 +238,7 @@ def main() -> int:
             rec["flow_ms"] = round(ms)
             rec["flow_ok"] = code == 0
             (a.evidence / f"{journey}-{a.engine}.log").write_text(out)
-            vcode, vout = verify(a.repo, cp, journey, a.keystore)
+            vcode, vout = verify(a.repo, cp, journey, a.keystore, port)
             rec["verify_ok"] = vcode == 0
             (a.evidence / f"{journey}-verify.log").write_text(vout)
             if code != 0:
