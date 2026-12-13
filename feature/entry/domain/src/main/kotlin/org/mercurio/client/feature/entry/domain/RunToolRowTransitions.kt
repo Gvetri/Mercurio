@@ -40,8 +40,6 @@ internal object RunToolRowTransitions {
                 RunEventType.APPROVAL_REQUEST,
                 RunEventType.CLARIFY_REQUEST,
                 RunEventType.STEERED,
-                RunEventType.TOOL_STARTED,
-                RunEventType.TOOL_COMPLETED,
                 RunEventType.REASONING_AVAILABLE,
                 RunEventType.SUBAGENT_STARTED,
                 RunEventType.SUBAGENT_COMPLETED,

@@ -403,7 +403,6 @@ private object GatewayJsonElements {
     }
 }
 
-/** The optional value readers the typed run-event payloads share. */
 private object GatewayRunEventFields {
     fun text(
         root: JsonObject,
@@ -449,14 +448,6 @@ private object GatewayToolPayloadParser {
     }
 }
 
-/**
- * The typed payload of the two delegation events.
- *
- * Every field is optional: the Gateway sends the bounded preview under `text`, the agent label under
- * `model` when the delegation names one, the child's identity under `subagent_id`, and the duration
- * under `duration_seconds` on completion. A delegation event with none of them still carries its
- * payload, because the row exists for the delegation itself, not for its text.
- */
 private object GatewaySubagentPayloadParser {
     fun parse(
         root: JsonObject,
