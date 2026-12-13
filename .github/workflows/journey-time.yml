@@ -45,7 +45,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
-      SENSEI_COMMIT: bd291bd3d8c43b3d039788685fddb3cf16021b28
+      SENSEI_COMMIT: ec4687e7e2d3a087be4d1b24d7592f3d081d5c38
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
