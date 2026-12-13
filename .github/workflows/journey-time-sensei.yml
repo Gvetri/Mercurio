@@ -1,0 +1,95 @@
+name: journey-time-sensei
+
+# Times the whole deterministic journey suite on the Sensei + droidsim lane.
+#
+# This is the pair of `journey-time-maestro.yml`: same 42 flows, same fixture scenarios,
+# same APK, same harness (`run_journeys.py`). Only the driver changes, so the two reports
+# compare like for like. droidsim needs no emulator and no KVM: it runs the app as an
+# ordinary Linux process, which is the point of the comparison.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: journey-time-sensei-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  SENSEI_COMMIT: bd291bd3d8c43b3d039788685fddb3cf16021b28
+
+jobs:
+  sensei:
+    name: journey-time-sensei
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the candidate APK and the Gateway runtime classpath
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleDebug \
+            :fixtures:mercurio:runner:journeyGatewayClasspath --no-daemon
+          sha256sum app/build/outputs/apk/debug/app-debug.apk
+      - name: Install the Android CLI with apksim
+        run: |
+          set -euo pipefail
+          curl -fsSL https://dl.google.com/android/cli/latest/linux_x86_64/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          android --version
+          ANDROID_CLI_APKSIM=1 android apksim --help >/dev/null
+      - name: Build the pinned Sensei runner
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://github.com/Gvetri/Sensei.git sensei-src
+          git -C sensei-src checkout "$SENSEI_COMMIT"
+          cargo build --release --manifest-path sensei-src/Cargo.toml
+          sensei-src/target/release/sensei --version
+      - name: Run and time the suite on droidsim
+        env:
+          ANDROID_CLI_APKSIM: '1'
+        run: |
+          set -euo pipefail
+          started=$SECONDS
+          python3 fixtures/mercurio/journey/sensei/run_journeys.py \
+            --engine sensei \
+            --repo "$GITHUB_WORKSPACE" \
+            --flows fixtures/mercurio/journey/flows \
+            --scenarios fixtures/mercurio/journey/scenarios \
+            --apk app/build/outputs/apk/debug/app-debug.apk \
+            --keystore fixtures/mercurio/journey-tls/journey-gateway.p12 \
+            --classpath-file fixtures/mercurio/runner/build/journey-classpath.txt \
+            --sensei sensei-src/target/release/sensei \
+            --gateway https://127.0.0.1:18443 \
+            --gateway-host 127.0.0.1:18443 \
+            --timeout 12000 \
+            --evidence artifacts/journey-time/evidence \
+            --json artifacts/journey-time/sensei.json
+          elapsed=$((SECONDS - started))
+
+          {
+            echo "## Sensei + droidsim"
+            echo ""
+            echo "- wall clock: ${elapsed}s"
+            python3 -c 'import json; d=json.load(open("artifacts/journey-time/sensei.json")); print("- journeys: %s/%s passed" % (d["passed"], d["total"])); print("- time in flows: %.1fs" % (d["flow_ms"]/1000.0))'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the timing result and evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: journey-time-sensei
+          path: |
+            artifacts/journey-time/sensei.json
+            artifacts/journey-time/evidence/*.log
+          if-no-files-found: warn
+          retention-days: 7
