@@ -10,13 +10,21 @@ name: journey-time
 # `compare` joins the two results and publishes one table: journeys passed, time in
 # flows, wall clock, the ratio between them, and the journeys each driver wins.
 #
+# The harness and the repaired flows live on `ref`, which defaults to the #693
+# integration branch: this workflow reaches `main` before that branch is merged, so
+# its own checkout would have neither. Set `ref` to `main` once #693 lands.
+#
 # Manual on purpose: each lane costs a runner and a device-sized chunk of time, and
-# neither should gate a pull request. Add the existing `run-maestro` label to a pull
-# request to run both lanes from that branch without merging it first; the label is
-# ignored on forks because their runs get no usable runners.
+# neither should gate a pull request. The `run-maestro` label runs it from a pull
+# request too, which is the only way before it exists on `main`.
 
 on:
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or SHA that holds the journey harness and flows
+        required: false
+        default: test/693-droidsim-parity
   pull_request:
     types: [labeled]
 
@@ -26,6 +34,9 @@ permissions:
 concurrency:
   group: journey-time-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  JOURNEY_REF: ${{ inputs.ref || 'test/693-droidsim-parity' }}
 
 jobs:
   sensei:
@@ -38,6 +49,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: ${{ env.JOURNEY_REF }}
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -68,28 +80,8 @@ jobs:
       - name: Run and time the suite on droidsim
         env:
           ANDROID_CLI_APKSIM: '1'
-        run: |
-          set -euo pipefail
-          started=$SECONDS
-          status=0
-          python3 fixtures/mercurio/journey/sensei/run_journeys.py \
-            --engine sensei \
-            --repo "$GITHUB_WORKSPACE" \
-            --flows fixtures/mercurio/journey/flows \
-            --scenarios fixtures/mercurio/journey/scenarios \
-            --apk app/build/outputs/apk/debug/app-debug.apk \
-            --keystore fixtures/mercurio/journey-tls/journey-gateway.p12 \
-            --classpath-file fixtures/mercurio/runner/build/journey-classpath.txt \
-            --sensei sensei-src/target/release/sensei \
-            --gateway https://127.0.0.1:18443 \
-            --gateway-host 127.0.0.1:18443 \
-            --timeout 12000 \
-            --evidence artifacts/journey-time/evidence \
-            --json artifacts/journey-time/sensei.json || status=$?
-          elapsed=$((SECONDS - started))
-          echo "$elapsed" > artifacts/journey-time/wall.txt
-          echo "droidsim wall clock: ${elapsed}s"
-          exit $status
+          SENSEI_BIN: ${{ github.workspace }}/sensei-src/target/release/sensei
+        run: bash .github/scripts/journey-time-sensei.sh
       - name: Upload the droidsim result
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -114,6 +106,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: ${{ env.JOURNEY_REF }}
           persist-credentials: false
       - uses: actions/setup-java@v4
         with:
@@ -157,40 +150,7 @@ jobs:
           force-avd-creation: true
           emulator-options: -no-window -no-audio -no-boot-anim -writable-system
           disable-animations: true
-          script: |
-            set -euo pipefail
-            # The app under test trusts only the journey CA, so the emulator must too.
-            for _ in $(seq 1 10); do
-              timeout 30 adb root >/dev/null 2>&1 || true
-              timeout 30 adb wait-for-device >/dev/null 2>&1 || true
-              [ "$(timeout 30 adb shell id -u 2>/dev/null | tr -d '\r')" = 0 ] && break
-              sleep 1
-            done
-            ca_file="$GITHUB_WORKSPACE/fixtures/mercurio/journey-tls/journey-ca.pem"
-            ca_hash="$(openssl x509 -inform PEM -subject_hash_old -in "$ca_file" | head -1)"
-            timeout 120 adb remount >/dev/null
-            timeout 120 adb push "$ca_file" "/system/etc/security/cacerts/${ca_hash}.0" >/dev/null
-
-            started=$SECONDS
-            status=0
-            python3 fixtures/mercurio/journey/sensei/run_journeys.py \
-              --engine maestro \
-              --repo "$GITHUB_WORKSPACE" \
-              --flows fixtures/mercurio/journey/flows \
-              --scenarios fixtures/mercurio/journey/scenarios \
-              --apk app/build/outputs/apk/debug/app-debug.apk \
-              --keystore fixtures/mercurio/journey-tls/journey-gateway.p12 \
-              --classpath-file fixtures/mercurio/runner/build/journey-classpath.txt \
-              --device emulator-5554 \
-              --gateway "$GATEWAY" \
-              --gateway-host "$GATEWAY_HOST" \
-              --timeout 45000 \
-              --evidence artifacts/journey-time/evidence \
-              --json artifacts/journey-time/maestro.json || status=$?
-            elapsed=$((SECONDS - started))
-            echo "$elapsed" > artifacts/journey-time/wall.txt
-            echo "emulator wall clock: ${elapsed}s"
-            exit $status
+          script: bash .github/scripts/journey-time-maestro.sh
       - name: Upload the emulator result
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -212,6 +172,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: ${{ env.JOURNEY_REF }}
           persist-credentials: false
       - name: Fetch the droidsim result
         continue-on-error: true
@@ -235,7 +196,6 @@ jobs:
               | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          echo "## Journey suite timing" >&2
           echo "A lane produced no result, so there is nothing to compare." >&2
           {
             echo "## Journey suite timing"
