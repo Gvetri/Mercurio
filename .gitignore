@@ -37,3 +37,6 @@ maestro.zip
 maestro-driver/
 
 artifacts/
+
+# journey runner screenshots land in cwd
+*-form-filled.png

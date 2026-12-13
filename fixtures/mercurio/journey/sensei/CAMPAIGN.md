@@ -1,0 +1,70 @@
+# Droidsim parity campaign (branch `test/693-droidsim-parity`)
+
+Goal: make the 26 non-capability failures pass on droidsim. `error-reporting` stays failing
+(capability: `openLink` needs an external intent resolver droidsim does not have).
+
+Rule: a test passes only when **flow + JourneyVerifier both pass** on the same YAML Maestro
+runs. No weakened assertions, no skips, no inflated timeouts. The 15 currently passing must
+stay passing.
+
+## What the evidence already proves
+
+- **All 26 failures are addressability/interaction gaps, not app-logic bugs.** The first error
+  in every failing log is a node the engine cannot address. Only one failure is a capability.
+- 13 distinct labels cover all 26 tests, so there are 13 fixes, not 26.
+
+| label (distinct) | tests | finding |
+| --- | --- | --- |
+| `Settings` | 7 | FIXED: the control is a clickable `Box`; droidsim exposes only its child `Text` (`::`). Description moved to the leaf `Text` in `SessionListPaneHeader.kt`. `accessibility-controls` and `empty-sessions` now PASS. |
+| `.*· streaming`, `.*· failed` | 4 | After the send tap the composer is empty but no run starts. Verifier: `Stopped Run was observed 0 times`. Interaction gap, see composer probe below. |
+| `Add gateway` | 2 | Entry point for a second gateway not addressable; same class as `Settings` (label on a container, not on the exposed node). |
+| `gateway :: offline` | 1 | Status text rendered only in the offline state the flow cannot reach. |
+| `Show credential` | 1 | Toggle label; likely on a container node. |
+| `DeepSeek V4 Flash`, `Server default` | 2 | Model picker rows; the picker screen is reached, rows are not addressable. |
+| `Clear search` | 1 | Search affordance not exposed while the field is empty. |
+| `APPROVAL NEEDED`, `Session title`, `First reply lands`, `Stable result` | 4 | Result/state labels that only exist after a run completes; blocked by the send gap. |
+
+## Composer probe (done live on `journey-composer-stop`)
+
+Dump of the composer screen:
+
+- `EditText` `[99,2246 .. 820,2372]`, `clickable=true`, `text=""` — the input itself
+- `TextView` "write a message" `[99,2281 .. 404,2336]` — placeholder, inside the EditText
+- `View` desc **"Send message"** `[846,2221 .. 1022,2347]`, `clickable=false` — the send control
+- `TextView` "[ send ]" `[846,2260 .. 1022,2308]` — the visible mark
+
+Driving it by hand works:
+
+```
+ctl input tap 459 2309  -> handled=19/19
+ctl input text probe123 -> commitText ok
+dump                    -> EditText text='probe123' focused=True
+```
+
+So focus and text input are fine. The gap is that the flow's send tap does not produce a run:
+after the send the composer is clear and the verifier observes zero runs. Next to check: whether
+the `[ send ]` tap lands on the send `View` (which droidsim reports as not clickable) and whether
+the composed send is gated on `composer.sendEnabled` — a disabled send would swallow the tap and
+leave the screen exactly as observed.
+
+## Next actions, in order
+
+1. Composer: confirm the send control's enabled state at tap time; if disabled, find why the text
+   was not committed to the composer state (text present in the EditText but not in state).
+1b. RULED OUT: the send control is `enabled=true` in both the empty and the typed dump, so the
+   tap is not being swallowed by a disabled button. The send `View` reports `clickable=false`,
+   yet a manual tap on the *text field* focuses and commits text fine. Next: tap the send
+   `View` by point in the same live session and check whether a message POST reaches the
+   gateway; if the point tap works and the label tap does not, the label's own node is
+   intercepting the touch.
+
+1b. RULED OUT: the send control is `enabled=true` in both the empty and the typed dump, so the
+   tap is not being swallowed by a disabled button. The send `View` reports `clickable=false`.
+   Next: tap the send `View` by point in the same live session and check whether a message POST
+   reaches the gateway; if the point tap works and the label tap does not, the label's own node
+   is intercepting the touch.
+
+2. Apply the same leaf-semantics fix as `Settings` to `Add gateway`, `Show credential` and the
+   model-picker rows.
+3. Settings rows below the fold: swipe before the assertion (flow change valid in Maestro too).
+4. Re-run the full 42 after each cluster and record videos for the previously missing tests.
