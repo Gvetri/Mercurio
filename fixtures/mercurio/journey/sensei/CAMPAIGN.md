@@ -99,3 +99,19 @@ Remaining candidate, untested: the send control. It is `enabled=true`, `clickabl
 droidsim input path does not deliver to Compose state (the EditText text updates, the
 `ChatComposerState` may not). Discriminating test: with text present and the field focused,
 point-tap (934, 2284) and watch the gateway log for a message POST.
+
+
+## Correction: the composer works; the run states do not
+
+`confirmed-send` was measured three times back to back after the gateway-log race was fixed:
+PASS 2272 ms, PASS 2259 ms, PASS 2387 ms, verifier green each time. So typing and sending are
+sound on droidsim.
+
+The six journeys that swing are the ones that wait for a running state after a send
+(`.*· streaming`, `.*· failed`, `Active partial`, `Stable composer result`, `Additive result`).
+They are not flaky because of the composer; they fail because the run state does not appear.
+Investigate the streaming path (SSE handling in the app on droidsim), not the input path.
+
+Harness fix: the gateway readiness check now polls up to 6 s for `journey-gateway-endpoint=`
+instead of reading the log once, which was the cause of a spurious "gateway did not announce
+the scenario" failure.

@@ -144,14 +144,16 @@ def main() -> int:
                 print("   gateway did not become healthy", flush=True)
                 results.append(rec)
                 continue
-            log_text = glog.read_text(errors="replace") if glog.exists() else ""
-            if f"journey-gateway-scenario={journey}" not in log_text and "journey-gateway-endpoint=" not in log_text:
-                rec["detail"] = "gateway did not announce the scenario"
-                print("   gateway did not announce the expected scenario", flush=True)
-                results.append(rec)
-                continue
-            if "journey-gateway-endpoint=" not in log_text:
-                rec["detail"] = f"port 18443 already in use (stale gateway?)"
+            log_text = ""
+            endpoint_marker = "journey-gateway-endpoint="
+            deadline = time.time() + 6.0
+            while time.time() < deadline:
+                log_text = glog.read_text(errors="replace") if glog.exists() else ""
+                if endpoint_marker in log_text:
+                    break
+                time.sleep(0.2)
+            if endpoint_marker not in log_text:
+                rec["detail"] = "port 18443 already in use (stale gateway?)"
                 print("   gateway could not bind: a stale gateway owns 18443", flush=True)
                 results.append(rec)
                 continue
