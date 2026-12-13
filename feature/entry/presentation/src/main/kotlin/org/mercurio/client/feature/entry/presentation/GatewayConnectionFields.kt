@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.password
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
@@ -30,6 +31,7 @@ import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.em
 
 @Composable
@@ -119,6 +121,7 @@ internal fun GatewayCredentialField(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .semantics { testTagsAsResourceId = true }
                 .semantics { if (!credentialVisible) password() },
         enabled = !pending,
         isError = rejected,
@@ -193,14 +196,12 @@ private fun CredentialTrailingAction(
     TextButton(
         onClick = onToggle,
         enabled = enabled,
-        modifier =
-            Modifier
-                .heightIn(min = 48.dp)
-                .semantics { contentDescription = description },
+        modifier = Modifier.heightIn(min = 48.dp).testTag("connection-credential-toggle"),
     ) {
         Text(
             text = stringResource(if (visible) R.string.gateway_bracket_hide else R.string.gateway_bracket_show),
             style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.semantics { contentDescription = description },
         )
     }
 }

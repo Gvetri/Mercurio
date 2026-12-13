@@ -31,7 +31,7 @@ name: session-lifecycle
     index: 0
 - tapOn: "Rename"
 - tapOn:
-    text: "Session title"
+    id: "rename-session-title"
     point: "90%,50%"
 - eraseText: 60
 - inputText: "Lifecycle Session"
@@ -60,7 +60,7 @@ name: session-lifecycle
 - longPressOn: "Lifecycle Session"
 - tapOn: "Rename"
 - tapOn:
-    text: "Session title"
+    id: "rename-session-title"
     point: "90%,50%"
 - eraseText: 60
 - inputText: "Managed Session"
@@ -86,7 +86,7 @@ name: session-lifecycle
 - longPressOn: "Alpha Session"
 - tapOn: "Rename"
 - tapOn:
-    text: "Session title"
+    id: "rename-session-title"
     point: "90%,50%"
 - eraseText: 60
 - inputText: "Renamed Session"

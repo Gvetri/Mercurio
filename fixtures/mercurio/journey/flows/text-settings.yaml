@@ -85,7 +85,8 @@ name: text-settings
     timeout: 30000
 - tapOn:
     id: "settings-code-font-row"
-- tapOn: "System monospace"
+- tapOn:
+    id: "code-font-system-mono"
 - assertVisible: "System monospace"
 - tapOn:
     id: "settings-text-font-row"

@@ -173,7 +173,15 @@ internal const val HTTP_UNAUTHORIZED = 401
 internal const val HTTP_NOT_FOUND = 404
 
 internal const val DEFAULT_KEYSTORE_PASSWORD = "journey-fixture"
-internal const val HOLD_OPEN_KEEPALIVE_MILLIS = 500L
+/**
+ * Keep-alive cadence while a Run holds its observation stream open.
+ *
+ * Disconnect is only detected when a write fails, so this interval also bounds the delay
+ * before the client's own reconnect (the composer's `[ refresh history ]`, ~400 ms after the
+ * stop) can read the finalized status. Keep it far below that: a status read that lands first
+ * returns the live status and the client stays in its stale state.
+ */
+internal const val HOLD_OPEN_KEEPALIVE_MILLIS = 25L
 
 internal fun unauthorized(
     exchange: HttpExchange,

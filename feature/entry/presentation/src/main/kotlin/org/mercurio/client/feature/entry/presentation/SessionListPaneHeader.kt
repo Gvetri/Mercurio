@@ -190,14 +190,14 @@ private fun SearchClearButton(onEvent: (EntryUiEvent) -> Unit) {
                 .widthIn(min = SESSION_SEARCH_CLEAR_SIZE)
                 .heightIn(min = SESSION_SEARCH_CLEAR_SIZE)
                 .clip(CircleShape)
-                .clickable { onEvent(EntryUiEvent.ClearSessionSearchClicked) }
-                .semantics { contentDescription = clearSearchDescription },
+                .clickable { onEvent(EntryUiEvent.ClearSessionSearchClicked) },
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = "×",
             style = MaterialTheme.typography.bodyMedium,
             color = tokens.colorScheme.onSurfaceVariant,
+            modifier = Modifier.semantics { contentDescription = clearSearchDescription },
         )
     }
 }

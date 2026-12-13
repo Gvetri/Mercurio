@@ -192,8 +192,40 @@ Sensei on droidsim, `--timeout 12000`. Maestro 2.10.0 (the version the repo pins
 
 | engine | pass (flow + verify) | flow time |
 | --- | --- | --- |
-| Sensei / droidsim | **26/42** | **530.5 s** (8.8 min) |
-| Maestro / emulator API 35 | 36/42 | 2097.9 s (35.0 min) |
+| Sensei / droidsim (after the fixes below) | **29/42** | **430.9 s** |
+| Sensei / droidsim (first measurement) | 26/42 | 530.5 s |
+| Maestro / emulator API 35 | 36/42 | 2097.9 s |
+
+Fixed and verified on Sensei after the first table:
+
+- **`composer-stop`** — the fixture's hold-open keep-alive slept 500 ms between writes, so the
+  client's own `[ refresh history ]` (≈400 ms after the stop) read the status before the disconnect
+  was detected and stayed in its stale state. The keep-alive is now 25 ms. Journey passes in 2.4 s.
+- **`pagination-search`, `settings-cache-clear`** — `scrollUntilVisible` returned while the list was
+  still flinging, so the following tap used bounds from a frame that had already moved. Sensei now
+  waits for two identical frames (text, id, bounds) after each scroll.
+- **`diagnostics-recording`** — same scroll fix; passes alone, still fails inside the full suite
+  (state left by the preceding journey), so treat it as open.
+- **`Clear search`, `Show credential`** — description moved from the clickable container to the leaf
+  `Text`, the pattern that fixed `Settings`.
+- **`connection` / `session-lifecycle`** — the credential toggle and the rename field now carry
+  stable tags, addressed with `id:`.
+
+Still failing (12 fixable + 1 capability):
+
+`cache-clear-repopulates`, `cache-run-isolation`, `connection`, `diagnostics-recording`,
+`failed-offline-send`, `model-picker-advertised`, `model-picker-refusal`, `offline-cache-read`,
+`session-lifecycle`, `settings`, `sse-idle-gap-streaming`, `text-settings` + `error-reporting`
+(capability: `openLink`).
+
+### The next engine gap: `launchApp` is a no-op
+
+Five of the open journeys (`connection`, `cache-run-isolation`, `failed-offline-send`,
+`offline-cache-read`, `model-picker-advertised`) relaunch the app mid-flow to test state
+restoration. Sensei's `launchApp` does nothing, and `am force-stop` over the control socket tears the
+whole instance down (`Connection reset by peer`). A real implementation must stop the instance, spawn
+a new one on the same data directory and reconnect — that is the next unit of engine work.
+
 
 Six Maestro failures, none of them the app:
 

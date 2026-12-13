@@ -15,9 +15,11 @@ name: connection
 - tapOn: "Gateway credential"
 - inputText: "wrong-token"
 - assertNotVisible: "wrong-token"
-- tapOn: "Show credential"
+- tapOn:
+    id: "connection-credential-toggle"
 - assertVisible: "wrong-token"
-- tapOn: "Hide credential"
+- tapOn:
+    id: "connection-credential-toggle"
 - assertNotVisible: "wrong-token"
 - assertVisible: "Ask your agent for a credential. It is sent only to your Gateway."
 - assertNotVisible: "Save securely on this device"

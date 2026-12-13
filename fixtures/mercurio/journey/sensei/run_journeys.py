@@ -64,9 +64,10 @@ def stop(proc: subprocess.Popen) -> None:
 
 
 def run_sensei(sensei: Path, flow: Path, apk: Path, journey: str, env: dict,
-               record: Path | None, timeout_s: int) -> tuple[int, float, str]:
+               record: Path | None, shots: Path, timeout_s: int) -> tuple[int, float, str]:
     args = [str(sensei), "run", str(flow), "--apk", str(apk),
             "--instance", f"journey-{journey}", "--fresh",
+            "--shots", str(shots),
             "--timeout", str(timeout_s), "--json", f"/tmp/sensei-{journey}.json"]
     for k, v in env.items():
         args += ["--env", f"{k}={v}"]
@@ -214,7 +215,8 @@ def main() -> int:
                 rec_dir = (a.record / journey) if a.record else None
                 if rec_dir:
                     rec_dir.mkdir(parents=True, exist_ok=True)
-                code, ms, out = run_sensei(a.sensei, flow, a.apk, journey, env, rec_dir, a.timeout)
+                code, ms, out = run_sensei(a.sensei, flow, a.apk, journey, env, rec_dir,
+                                           a.evidence / "shots", a.timeout)
             else:
                 code, ms, out = run_maestro(flow, env, a.device, 300, driver_ready,
                                             a.evidence / journey)
