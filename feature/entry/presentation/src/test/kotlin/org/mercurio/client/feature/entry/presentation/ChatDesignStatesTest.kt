@@ -741,6 +741,61 @@ class ChatDesignStatesTest {
         )
     }
 
+    @Test
+    fun chat_76_reasoning_block_live_light() {
+        captureChat(detail = ChatDesignFixtures.reasoningBlockLive(), dark = false)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_76_reasoning_block_live_dark() {
+        captureChat(detail = ChatDesignFixtures.reasoningBlockLive(), dark = true)
+    }
+
+    @Test
+    fun chat_77_reasoning_block_settled_light() {
+        captureChat(detail = ChatDesignFixtures.reasoningBlockSettled(), dark = false)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_77_reasoning_block_settled_dark() {
+        captureChat(detail = ChatDesignFixtures.reasoningBlockSettled(), dark = true)
+    }
+
+    @Test
+    fun chat_78_reasoning_block_expanded_light() {
+        captureChat(
+            detail = ChatDesignFixtures.reasoningBlockSettled(),
+            dark = false,
+            beforeCapture = { composeTestRule.onNodeWithTag(reasoningBlockTag()).performClick() },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_78_reasoning_block_expanded_dark() {
+        captureChat(
+            detail = ChatDesignFixtures.reasoningBlockSettled(),
+            dark = true,
+            beforeCapture = { composeTestRule.onNodeWithTag(reasoningBlockTag()).performClick() },
+        )
+    }
+
+    @Test
+    fun chat_79_reasoning_block_scale_200_light() {
+        captureChat(detail = ChatDesignFixtures.reasoningBlockLive(), dark = false, fontScale = 2f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_79_reasoning_block_scale_200_dark() {
+        captureChat(detail = ChatDesignFixtures.reasoningBlockLive(), dark = true, fontScale = 2f)
+    }
+
+    private fun reasoningBlockTag(): String =
+        "chat-reasoning-block-" + CHAT_REASONING_ROW_KEY_PREFIX + ChatDesignFixtures.runId.value
+
     private fun captureChat(
         detail: SessionDetailState,
         dark: Boolean,

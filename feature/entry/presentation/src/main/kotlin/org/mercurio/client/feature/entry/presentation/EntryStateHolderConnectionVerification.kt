@@ -18,6 +18,7 @@ import org.mercurio.client.feature.entry.domain.RunEventObservation
 import org.mercurio.client.feature.entry.domain.RunGatewayPort
 import org.mercurio.client.feature.entry.domain.SessionGatewayPort
 import org.mercurio.client.feature.entry.domain.modelCatalogSurface
+import org.mercurio.client.feature.entry.domain.reasoningStreamingEnabled
 import org.mercurio.client.feature.entry.domain.runControl
 import org.mercurio.client.feature.entry.domain.runsIdempotencyEnabled
 import org.mercurio.client.feature.entry.domain.toolProgressEventsEnabled
@@ -123,6 +124,7 @@ internal suspend fun EntryStateHolder.connectVerifiedGateway(
             runControl = capabilities.runControl()
             runsIdempotencyEnabled = capabilities.runsIdempotencyEnabled()
             toolProgressEvents = capabilities.toolProgressEventsEnabled()
+            reasoningStreaming = capabilities.reasoningStreamingEnabled()
             credentialBeforeRotation = null
             applyConnectedGatewayState(normalizedEndpoint, capabilities, gateway)
             gateway
@@ -164,6 +166,7 @@ private fun EntryStateHolder.applyConnectedGatewayState(
                             ),
                         runControl = capabilities.runControl(),
                         toolProgressEvents = toolProgressEvents,
+                        reasoningStreaming = reasoningStreaming,
                     )
                 },
         )

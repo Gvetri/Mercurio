@@ -25,7 +25,7 @@ data class SessionMessageUiState(
     val retryAvailable: Boolean = false,
     /** A permanent origin marker, such as `· steered`, drawn beside the row label. */
     val origin: UiText? = null,
-    /** The run-event rows of this Message, in arrival order; drawn only when their capability is advertised. */
+    /** The run-event rows of this Message: the reasoning block first, then the tool rows in arrival order. */
     val transcriptRows: List<TranscriptRowUi> = emptyList(),
 ) {
     val isFailedRun: Boolean

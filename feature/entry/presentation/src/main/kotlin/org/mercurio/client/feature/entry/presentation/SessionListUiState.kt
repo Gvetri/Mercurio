@@ -25,6 +25,8 @@ data class SessionListUiState(
     val runControl: RunControlAvailability = RunControlAvailability.NONE,
     /** Whether the Gateway advertises `tool_progress_events`, the additive row that draws tool rows. */
     val toolProgressEvents: Boolean = false,
+    /** Whether the Gateway advertises `reasoning_streaming`, the additive row that draws the reasoning block. */
+    val reasoningStreaming: Boolean = false,
 ) {
     val hasPendingMutation: Boolean
         get() = sessionMutations.values.any { it.pendingAction != null }

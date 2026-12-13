@@ -59,6 +59,7 @@ internal fun OpenedSessionContent(
                 modelPicker = state.modelPicker,
                 runControl = state.runControl,
                 toolProgressEvents = state.toolProgressEvents,
+                reasoningStreaming = state.reasoningStreaming,
                 actionsEnabled = state.allowsSessionMutation(),
                 listRequestActive = state.hasActiveRequest,
                 listIsStale = state.isStale,

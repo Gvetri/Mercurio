@@ -33,6 +33,7 @@ internal fun chatTranscriptItems(
     prompts: List<PendingPromptUiState> = emptyList(),
     zone: ZoneId = ZoneId.systemDefault(),
     showTranscriptRows: Boolean = false,
+    showReasoning: Boolean = false,
 ): List<ChatTranscriptItem> {
     val items = mutableListOf<ChatTranscriptItem>()
     var currentDay: LocalDate? = null
@@ -42,7 +43,7 @@ internal fun chatTranscriptItems(
             items += ChatTranscriptItem.Day(label = day.format(CHAT_DAY_FORMAT).uppercase(Locale.getDefault()))
             currentDay = day
         }
-        items += ChatTranscriptItem.Message(row = chatRow(message, zone, showTranscriptRows))
+        items += ChatTranscriptItem.Message(row = chatRow(message, zone, showTranscriptRows, showReasoning))
     }
     if (prompts.isNotEmpty()) {
         items += ChatTranscriptItem.Prompts(prompts = prompts)

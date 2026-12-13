@@ -6,6 +6,8 @@ import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunControlAvailability
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunPresentationState
+import org.mercurio.client.feature.entry.domain.RunReasoningBlock
+import org.mercurio.client.feature.entry.domain.RunReasoningBlockState
 import org.mercurio.client.feature.entry.domain.RunToolRow
 import org.mercurio.client.feature.entry.domain.RunToolRowState
 import org.mercurio.client.feature.entry.domain.SessionId
@@ -47,6 +49,7 @@ internal object ChatDesignFixtures {
         listErrorCategory: SessionListErrorCategory? = null,
         runControl: RunControlAvailability = RunControlAvailability.NONE,
         toolProgressEvents: Boolean = false,
+        reasoningStreaming: Boolean = false,
     ): SessionDetailState =
         SessionDetailState(
             content = content,
@@ -54,6 +57,7 @@ internal object ChatDesignFixtures {
             modelPicker = ModelPickerUiState(),
             runControl = runControl,
             toolProgressEvents = toolProgressEvents,
+            reasoningStreaming = reasoningStreaming,
             actionsEnabled = actionsEnabled,
             listRequestActive = false,
             listIsStale = listIsStale,
@@ -853,6 +857,38 @@ internal object ChatDesignFixtures {
             ),
         )
 
+    fun reasoningBlockLive(): SessionDetailState = reasoningBlockDetail(state = RunReasoningBlockState.LIVE)
+
+    fun reasoningBlockSettled(): SessionDetailState = reasoningBlockDetail(state = RunReasoningBlockState.SETTLED)
+
+    private fun reasoningBlockDetail(state: RunReasoningBlockState): SessionDetailState {
+        val streaming = state == RunReasoningBlockState.LIVE
+        val runState = if (streaming) RunPresentationState.RUNNING else RunPresentationState.SUCCEEDED
+        return details(
+            reasoningStreaming = true,
+            content =
+                content(
+                    latestRun = Run(runId, sessionId, runState.name.lowercase()),
+                    latestRunState = runState,
+                    activeResponse =
+                        SessionMessageUiState(
+                            id = "active-response:${runId.value}",
+                            role = "assistant",
+                            content = if (streaming) null else REASONING_ANSWER,
+                            runId = runId,
+                            runState = runState,
+                            timestamp = later,
+                            isStreaming = streaming,
+                            transcriptRows =
+                                listOf(
+                                    RunReasoningBlock(REASONING_PREVIEW, state)
+                                        .toTranscriptRow(CHAT_REASONING_ROW_KEY_PREFIX + runId.value),
+                                ),
+                        ),
+                ),
+        )
+    }
+
     private fun toolRowDetail(
         rows: List<RunToolRow>,
         body: String = "",
@@ -879,6 +915,12 @@ internal object ChatDesignFixtures {
         )
 
     private const val SHELL_ARGUMENT = "rg -n \"tool_call_id\" feature/entry | head -20"
+
+    private const val REASONING_PREVIEW =
+        "The failure names verifyRoborazziDebug, so the drift is in the transcript baselines. " +
+            "Read the manifest before re-recording, then re-record only the drifted set."
+
+    private const val REASONING_ANSWER = "Two checks failed. The app builds; the gate stops the release."
 
     private const val CAPPED_PREVIEW =
         "12 files match. The reducer builds the row key from tool_call_id when the event carries it and " +

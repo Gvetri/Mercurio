@@ -113,6 +113,7 @@ class EntryStateHolder(
     internal var runControl: RunControlAvailability = RunControlAvailability.NONE
     internal var runsIdempotencyEnabled = false
     internal var toolProgressEvents = false
+    internal var reasoningStreaming = false
 
     internal val promptStates = mutableMapOf<SessionId, MutableMap<String, PendingPromptUiState>>()
     internal val stopReconcileJobs = ConcurrentHashMap<SessionId, Job>()

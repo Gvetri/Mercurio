@@ -12,10 +12,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mercurio.client.feature.entry.domain.RunReasoningBlock
+import org.mercurio.client.feature.entry.domain.RunReasoningBlockState
 import org.mercurio.client.feature.entry.domain.RunToolRow
 import org.mercurio.client.feature.entry.domain.RunToolRowState
 import org.robolectric.RobolectricTestRunner
@@ -114,6 +117,48 @@ class TranscriptRowRenderingTest {
         assertTrue("The answer must follow the rows", row.bottom <= body.top)
     }
 
+    @Test
+    fun a_live_reasoning_block_shows_the_preview_label_and_opens_to_the_bounded_text() {
+        renderReasoning(RunReasoningBlock(REASONING_PREVIEW, RunReasoningBlockState.LIVE))
+
+        composeTestRule.onNodeWithText("reasoning preview · live").assertIsDisplayed()
+        composeTestRule.onNodeWithText(REASONING_PREVIEW).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Show the reasoning preview").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("chat-reasoning-block-reasoning:run-1").performClick()
+
+        composeTestRule.onNodeWithContentDescription("Hide the reasoning preview").assertIsDisplayed()
+        composeTestRule.onNodeWithText(REASONING_PREVIEW).assertIsDisplayed()
+    }
+
+    @Test
+    fun a_settled_reasoning_block_states_that_it_settled() {
+        renderReasoning(RunReasoningBlock(REASONING_PREVIEW, RunReasoningBlockState.SETTLED))
+
+        composeTestRule.onNodeWithText("reasoning preview · settled").assertIsDisplayed()
+    }
+
+    @Test
+    fun the_whole_reasoning_label_is_a_forty_eight_dp_target() {
+        renderReasoning(RunReasoningBlock(REASONING_PREVIEW, RunReasoningBlockState.LIVE))
+
+        val control = composeTestRule.onNodeWithTag("chat-reasoning-block-reasoning:run-1").fetchSemanticsNode()
+        assertTrue(
+            "the reasoning control must keep a 48 dp target",
+            control.size.height >= with(composeTestRule.density) { 48.dp.toPx() },
+        )
+    }
+
+    @Test
+    fun the_reasoning_block_sits_above_the_answer_inside_the_assistant_row() {
+        renderReasoning(RunReasoningBlock(REASONING_PREVIEW, RunReasoningBlockState.LIVE), body = ANSWER_BODY)
+
+        val header = composeTestRule.onNodeWithText("ASSISTANT").fetchSemanticsNode().boundsInRoot
+        val control = composeTestRule.onNodeWithText("reasoning preview · live").fetchSemanticsNode().boundsInRoot
+        val answer = composeTestRule.onNodeWithText(ANSWER_BODY).fetchSemanticsNode().boundsInRoot
+        assertTrue("The block must follow the header", header.bottom <= control.top)
+        assertTrue("The answer must follow the block", control.bottom <= answer.top)
+    }
+
     private fun render(
         rows: List<RunToolRow>,
         body: String = "",
@@ -139,6 +184,31 @@ class TranscriptRowRenderingTest {
         composeTestRule.waitForIdle()
     }
 
+    private fun renderReasoning(
+        block: RunReasoningBlock,
+        body: String = "",
+    ) {
+        val message =
+            SessionMessageUiState(
+                id = "active-response:run-1",
+                role = "assistant",
+                content = body.takeIf(String::isNotEmpty),
+                isStreaming = block.state == RunReasoningBlockState.LIVE,
+                transcriptRows = listOf(block.toTranscriptRow("reasoning:run-1")),
+            )
+        composeTestRule.setContent {
+            HermesTheme {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ChatMessageRow(
+                        row = chatRow(message, showReasoning = true),
+                        callbacks = inertRowCallbacks(),
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+    }
+
     private fun inertRowCallbacks(): ChatCallbacks =
         ChatCallbacks(
             actions = MessageActions(openLink = {}, copy = {}, share = {}),
@@ -147,4 +217,10 @@ class TranscriptRowRenderingTest {
             onTableExpand = {},
             onEvent = {},
         )
+
+    private companion object {
+        const val REASONING_PREVIEW = "Checking the baseline. The manifest pins every PNG."
+
+        const val ANSWER_BODY = "The answer follows the block."
+    }
 }
