@@ -94,6 +94,7 @@ internal object JourneyScenarioJson {
                 toolCallId = optionalString(event, "tool_call_id"),
                 durationSeconds = (event["duration"] as? JsonPrimitive)?.content?.toDoubleOrNull(),
                 error = optionalString(event, "error"),
+                text = optionalString(event, "text"),
             )
         }
 

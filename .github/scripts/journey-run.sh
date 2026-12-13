@@ -69,6 +69,7 @@ journeys=(
     model-catalog-row-mismatch
     message-fold
     transcript-tool-rows
+    transcript-reasoning-block
     text-settings
 )
 

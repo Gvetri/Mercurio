@@ -51,6 +51,8 @@ internal object JourneyInvariants {
             "model-catalog-row-mismatch" to JourneyModelPickerInvariants::verifyModelCatalogRowMismatch,
             "message-fold" to JourneyMessageFoldInvariants::verifyMessageFold,
             "transcript-tool-rows" to JourneyTranscriptToolRowInvariants::verifyTranscriptToolRows,
+            "transcript-reasoning-block" to
+                JourneyTranscriptReasoningBlockInvariants::verifyTranscriptReasoningBlock,
             "text-settings" to JourneyTextSettingsInvariants::verifyTextSettings,
         )
 

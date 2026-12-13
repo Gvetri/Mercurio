@@ -13,6 +13,12 @@ internal object JourneyGatewayJson {
             } else {
                 ""
             }
+        val reasoningStreaming =
+            if (scenario.runs.any { script -> script.observation.any { event -> event.text != null } }) {
+                ",\"reasoning_streaming\":true"
+            } else {
+                ""
+            }
         return buildString {
             append("""{"object":"hermes.api_server.capabilities","platform":"hermes-agent",""")
             append(""""model":"synthetic","auth":{"type":"bearer","required":""")
@@ -20,6 +26,7 @@ internal object JourneyGatewayJson {
             append("},\"features\":{\"run_submission\":true,\"run_status\":true,")
             append("\"run_events_sse\":true,\"session_resources\":true")
             append(toolProgressEvents)
+            append(reasoningStreaming)
             append("},\"endpoints\":{")
             append(
                 scenario.capabilities.joinToString(",") { name ->
@@ -105,6 +112,7 @@ internal object JourneyGatewayJson {
                 event.toolCallId?.let { append(""","tool_call_id":${it.jsonValue()}""") }
                 event.durationSeconds?.let { append(""","duration":$it""") }
                 event.error?.let { append(""","error":${it.jsonValue()}""") }
+                event.text?.let { append(""","text":${it.jsonValue()}""") }
                 append('}')
             }
         val record =
