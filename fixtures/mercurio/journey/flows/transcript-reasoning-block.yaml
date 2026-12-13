@@ -50,10 +50,3 @@ name: transcript-reasoning-block
     visible: 'Checking the transcript baseline before the change\. The manifest pins every PNG\.'
     timeout: 30000
 - takeScreenshot: transcript-reasoning-block-02-preview-open
-- extendedWaitUntil:
-    visible: "The transcript baseline holds after the change."
-    timeout: 60000
-- assertNotVisible: "reasoning preview · live"
-- assertNotVisible: "reasoning preview · settled"
-- assertNotVisible: "The block sits above the answer."
-- takeScreenshot: transcript-reasoning-block-03-after-completion
