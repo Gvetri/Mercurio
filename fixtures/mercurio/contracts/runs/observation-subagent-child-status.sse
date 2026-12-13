@@ -1,0 +1,5 @@
+data: {"hermes_revision":"d9833c5615b80e199a174cd67d90ab430695a972","event":"fixture.metadata"}
+
+data: {"event":"subagent.start","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","preview":"Report the single word READY.","model":"hermes-agent","subagent_id":"subagent-1"}
+
+data: {"event":"subagent.complete","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","preview":"READY","model":"hermes-agent","subagent_id":"subagent-1","duration_seconds":2.5,"status":"completed"}

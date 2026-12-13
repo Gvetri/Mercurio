@@ -1,0 +1,7 @@
+data: {"hermes_revision":"d9833c5615b80e199a174cd67d90ab430695a972","event":"fixture.metadata"}
+
+data: {"event":"tool.started","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","tool":"terminal","preview":"sleep 30","tool_call_id":"call-open"}
+
+data: {"event":"subagent.start","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","preview":"Summarize the parser.","model":"hermes-agent","subagent_id":"subagent-open"}
+
+data: {"event":"run.completed","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","status":"completed","output":"Done","usage":{"input_tokens":12,"output_tokens":3,"total_tokens":15}}

@@ -1,0 +1,23 @@
+data: {"hermes_revision":"d9833c5615b80e199a174cd67d90ab430695a972","event":"fixture.metadata"}
+
+data: {"event":"tool.started","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","tool":"read_file","preview":"contract-probe.txt","tool_call_id":"call-1"}
+
+data: {"event":"tool.completed","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","tool":"read_file","duration":0.25,"error":false,"tool_call_id":"call-1","preview":"interface ready"}
+
+data: {"event":"tool.started","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","tool":"terminal","preview":"rg -n tool_call_id docs"}
+
+data: {"event":"tool.completed","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","tool":"terminal","duration":1.4,"error":true,"preview":"exit code 2: no match for tool_call_id"}
+
+data: {"event":"reasoning.available","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","text":"The contract names four event kinds."}
+
+data: {"event":"reasoning.available","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","text":" The tool rows settle on the terminal record."}
+
+data: {"event":"tool.started","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","tool":"web_fetch","preview":"https://example.invalid/contract","tool_call_id":"call-3"}
+
+data: {"event":"tool.completed","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","tool":"web_fetch","duration":3.0,"error":false,"tool_call_id":"call-3","preview":"The read_file result summary lists the parser field names: tool_call_id, preview, duration, error. The read_file result summary lists the parser field names: tool_call_id, preview, duration, error. The read_file result summary lists the parser field names: tool_call_id, preview, duration, error. The read_file result summary lists the parser field names: tool_call_id, preview, duration, error. The read_file result summary lists the parser field names: tool_call_id, preview, duration, error. Th..."}
+
+data: {"event":"subagent.start","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","preview":"Report the single word READY.","model":"hermes-agent","subagent_id":"subagent-1"}
+
+data: {"event":"subagent.complete","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","preview":"READY","model":"hermes-agent","subagent_id":"subagent-1","duration_seconds":2.5}
+
+data: {"event":"run.completed","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","status":"completed","output":"Done","usage":{"input_tokens":12,"output_tokens":3,"total_tokens":15}}
