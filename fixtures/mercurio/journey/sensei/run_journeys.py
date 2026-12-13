@@ -15,11 +15,13 @@ import http.client
 import json
 import os
 import re
+import shutil
 import signal
 import ssl
 import subprocess
 import sys
 import time
+import zipfile
 from pathlib import Path
 
 CTX = ssl._create_unverified_context()
@@ -75,13 +77,55 @@ def run_sensei(sensei: Path, flow: Path, apk: Path, journey: str, env: dict,
     return p.returncode, (time.time() - t0) * 1000, (p.stdout or "") + (p.stderr or "")
 
 
-def run_maestro(flow: Path, env: dict, device: str, timeout_s: int) -> tuple[int, float, str]:
-    args = ["maestro", "test", "--device", device, "--no-reinstall-driver"]
+def adb(device: str, *args: str, timeout_s: int = 300) -> subprocess.CompletedProcess:
+    return subprocess.run(["adb", "-s", device, *args], capture_output=True, text=True,
+                          timeout=timeout_s)
+
+
+def prepare_device(device: str, apk: Path, driver_dir: Path) -> bool:
+    """Install the candidate APK, then the Maestro driver APKs when the device lacks them.
+
+    Returns True when the drivers are installed, so the flow run can pass
+    --no-reinstall-driver. Maestro's own driver install streams through dadb with no read
+    timeout and can hang; this mirrors .github/scripts/journey-run.sh.
+    """
+    installed = adb(device, "install", "--no-streaming", "-r", str(apk))
+    if installed.returncode != 0:
+        raise SystemExit(f"adb install failed on {device}: {installed.stdout}{installed.stderr}")
+    print(f"   installed {apk.name} on {device}", flush=True)
+    have_app = adb(device, "shell", "pm", "path", "dev.mobile.maestro", timeout_s=60)
+    have_server = adb(device, "shell", "pm", "path", "dev.mobile.maestro.test", timeout_s=60)
+    if have_app.returncode == 0 and have_server.returncode == 0:
+        return True
+    jar = Path(shutil.which("maestro") or "").resolve().parent.parent / "lib" / "maestro-client.jar"
+    if not jar.exists():
+        print(f"   drivers absent and {jar} not found; letting Maestro install them", flush=True)
+        return False
+    driver_dir.mkdir(parents=True, exist_ok=True)
+    names = ("maestro-app.apk", "maestro-server.apk")
+    with zipfile.ZipFile(jar) as z:
+        for name in names:
+            (driver_dir / name).write_bytes(z.read(name))
+    for name in names:
+        r = adb(device, "install", "--no-streaming", "-r", str(driver_dir / name))
+        if r.returncode != 0:
+            raise SystemExit(f"could not install {name} on {device}: {r.stdout}{r.stderr}")
+    print("   installed the Maestro driver APKs", flush=True)
+    return True
+
+
+def run_maestro(flow: Path, env: dict, device: str, timeout_s: int,
+                driver_ready: bool = True, cwd: Path | None = None) -> tuple[int, float, str]:
+    args = ["maestro", "test", "--device", device]
+    if driver_ready:
+        args.append("--no-reinstall-driver")
     for k, v in env.items():
         args += ["-e", f"{k}={v}"]
     args.append(str(flow))
+    if cwd is not None:
+        cwd.mkdir(parents=True, exist_ok=True)
     t0 = time.time()
-    p = subprocess.run(args, capture_output=True, text=True, timeout=timeout_s + 240)
+    p = subprocess.run(args, capture_output=True, text=True, timeout=timeout_s + 240, cwd=cwd)
     return p.returncode, (time.time() - t0) * 1000, (p.stdout or "") + (p.stderr or "")
 
 
@@ -115,6 +159,11 @@ def main() -> int:
     ap.add_argument("--evidence", type=Path, default=Path("artifacts/sensei-journeys"))
     ap.add_argument("--json", type=Path, default=None)
     a = ap.parse_args()
+    for name in ("repo", "flows", "scenarios", "apk", "keystore", "classpath_file",
+                 "evidence", "record", "json"):
+        value = getattr(a, name)
+        if isinstance(value, Path):
+            setattr(a, name, value.resolve())
 
     cp = a.classpath_file.read_text().strip()
     env = {"GATEWAY": a.gateway, "GATEWAY_HOST": a.gateway_host}
@@ -129,6 +178,9 @@ def main() -> int:
         return 2
 
     a.evidence.mkdir(parents=True, exist_ok=True)
+    driver_ready = True
+    if a.engine == "maestro":
+        driver_ready = prepare_device(a.device, a.apk, a.evidence.parent / "maestro-driver")
     results = []
     for flow in flows:
         journey = flow.stem
@@ -164,7 +216,8 @@ def main() -> int:
                     rec_dir.mkdir(parents=True, exist_ok=True)
                 code, ms, out = run_sensei(a.sensei, flow, a.apk, journey, env, rec_dir, a.timeout)
             else:
-                code, ms, out = run_maestro(flow, env, a.device, 300)
+                code, ms, out = run_maestro(flow, env, a.device, 300, driver_ready,
+                                            a.evidence / journey)
             rec["flow_ms"] = round(ms)
             rec["flow_ok"] = code == 0
             (a.evidence / f"{journey}-{a.engine}.log").write_text(out)

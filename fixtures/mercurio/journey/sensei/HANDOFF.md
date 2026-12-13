@@ -64,17 +64,18 @@ Then publish the table: journey | sensei ok/ms | maestro ok/ms.
 
 ## Open work, in order
 
-1. **Maestro benchmark** (priority one, never done).
-2. **`composer-stop` SSE race** — fixture gateway detects the socket close only after its
-   500 ms keepalive write (~+1067 ms); the app offers `[ refresh history ]` at +162 ms, so an
-   early tap opens a second stream and the journey hangs in `run stop · streaming`. Fix in
-   `fixtures/mercurio/runner/.../JourneyGatewaySse.kt` (detect EOF), not the app, not the YAML.
-3. **Leaf-semantics fixes** for `Add gateway` (`entry_action_add_connection`,
-   `EntryStateToUiState.kt:24`) and `Show credential` (`connection_credential_show`,
-   `GatewayConnectionFields.kt:191`) — same pattern that fixed `Settings`.
-4. **Below-fold settings rows** — swipe before the assertion (valid in Maestro too).
-5. `Clear search`, `gateway :: offline`, model-picker rows, then the run-state labels.
-6. Full sweep, videos per journey, PR on Mercurio.
+1. **Fixed: the benchmark** (both engines measured, table in `CAMPAIGN.md`).
+2. **`composer-stop`:** the stop tap never reaches the app (`stop_requests: 0`); Sensei tapped
+   `(923,1997)` while the control sits at `y 1840..1966`. Retarget the tap point into the label's own
+   bounds, not the clickable ancestor's centre. Evidence in `CAMPAIGN.md`.
+3. **Eleven parity gaps on Sensei**, largest first: `settings` (below-fold rows), `sse-idle-gap-streaming`
+   (116 s), `model-picker-refusal`, `pagination-search`, `session-lifecycle`, `settings-cache-clear`,
+   `text-settings`, `cache-clear-repopulates`, `diagnostics-recording`, `composer-stop`,
+   `error-reporting` (capability: `openLink`).
+4. Leaf-semantics fixes for `Add gateway` (`entry_action_add_connection`, `EntryStateToUiState.kt:24`)
+   and `Show credential` (`connection_credential_show`, `GatewayConnectionFields.kt:191`) — the same
+   pattern that fixed `Settings`.
+5. Full sweep after each cluster, videos per journey, PR on Mercurio for #693.
 
 ## Traps
 
@@ -94,18 +95,26 @@ Then publish the table: journey | sensei ok/ms | maestro ok/ms.
 later on below-fold content) · 0 unknown. Detail in `BUCKETS.md`, per test in `DIAGNOSIS.md`,
 running state in `CAMPAIGN.md`.
 
-## Maestro leg: systematic failure, no valid data yet
+## Maestro leg: solved — the APK was never installed
 
-A first Maestro run over all 42 journeys was started and stopped. Every journey failed in
-5.2-5.9 s with `verify=FAIL` — a uniform time and a uniform result, which means the **harness's
-Maestro invocation is wrong**, not that 42 journeys are broken. Nothing about Maestro pass rates
-can be quoted from that run.
+The earlier guess (the harness dropped `${GATEWAY}`) was wrong: `run_maestro()` passes
+`-e GATEWAY=… -e GATEWAY_HOST=…`. Every journey had failed in ~5 s with
+`Unable to launch app org.mercurio.client` because **no APK was installed** on `emulator-5554`.
 
-Investigate before benchmarking:
+The harness now does what `.github/scripts/journey-run.sh` does: `prepare_device()` installs the APK
+with `adb install --no-streaming -r` and installs the pinned Maestro driver APKs from
+`maestro-client.jar` when the device lacks them. It also runs each Maestro flow in a per-journey
+directory under `artifacts/`, because `takeScreenshot` was dropping PNGs into the repo root.
 
-- does the harness pass `${GATEWAY}` / `${GATEWAY_HOST}` to Maestro (`-e GATEWAY=... -e GATEWAY_HOST=...`)?
-  Without them the flows type the literal `${GATEWAY}` and fail at login, which matches a
-  uniform ~5 s failure.
-- is the APK installed on `emulator-5554` with the debug network config that trusts the journey CA?
-- read one evidence log under `artifacts/maestro-journeys/evidence/<journey>-maestro.log` before
-  re-running; it names the actual Maestro error.
+Measured (Maestro 2.10.0, API 35 AVD): **36/42, 2097.9 s**. All six failures are environment
+artifacts — five flows call `hideKeyboard` after a relaunch and BACK exits the app on API 35 (all
+green on the CI-matching API 24 image); `run-control` failed only on an intermediate fixture build.
+Against Sensei: **26/42, 530.5 s**. Table and analysis in `CAMPAIGN.md`.
+
+## AVD hygiene
+
+`Maestro_ANDROID_medium_phone_android-35` carries two stale third-party apps from September
+(`com.vrecords.apps.ledger.app`, `com.vrecords.apps.distributor.app`). After a BACK that exits
+Mercurio, Android resumes that app instead of the launcher, which is what made
+`cache-run-isolation` look broken. They are force-stopped, not uninstalled.
+

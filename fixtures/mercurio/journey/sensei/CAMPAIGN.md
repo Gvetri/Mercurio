@@ -140,3 +140,79 @@ detected reaches `idle` and the verifier passes.
 Fix belongs in the Mercurio journey fixture gateway (detect socket EOF instead of waiting for
 the next keepalive write, or shorten the disconnect detection) — not in the app, and not in
 the shared YAML.
+
+## Maestro leg: real cause was a missing install (corrects the earlier guess)
+
+The handoff guessed the harness dropped `${GATEWAY}`. It does not: `run_maestro()` passes
+`-e GATEWAY=... -e GATEWAY_HOST=...`. The uniform 5.2-5.9 s `verify=FAIL` was
+`Unable to launch app org.mercurio.client` — the APK had **never been installed** on
+`emulator-5554`.
+
+Fixed in the harness: `prepare_device()` installs the APK with
+`adb install --no-streaming -r` and, when the device lacks them, installs the pinned Maestro
+driver APKs extracted from `maestro-client.jar` — exactly what
+`.github/scripts/journey-run.sh` does. Smoke result: `session-list-first` flow=ok 32.6 s,
+verify=ok.
+
+Second harness defect: Maestro writes `takeScreenshot` files into its process CWD, so every
+run dropped PNGs into the repo root (361 PNGs are already tracked there).
+`run_maestro()` now runs in a per-journey directory under `artifacts/`.
+
+AVD hygiene: `Maestro_ANDROID_medium_phone_android-35` carries stale apps from other projects
+(`com.vrecords.apps.ledger.app`, `com.vrecords.apps.distributor.app`). When a flow sends BACK
+with no IME up, Android resumes the previous task, so `cache-run-isolation` failed with the
+ledger screen in the foreground. Re-run it on a clean stack before quoting a Maestro result.
+
+## composer-stop: the stop tap never reaches the app (corrects the SSE theory)
+
+The earlier theory (client disconnect race in the fixture SSE) is wrong. Measured on droidsim with the
+gateway telemetry captured directly after the flow:
+
+- `stop_requests: 0` — the app **never sent** `POST /v1/runs/{id}/stop`. With no stop, the fixture keeps
+  the observation stream open by design, so the run stays `streaming` and the `[ refresh history ]` tap
+  opens a second stream. The SSE timing is a consequence, not the cause.
+- Sensei's tap for `[ stop ]` was `(923, 1997)`. The stop label sits at `y 1879..1927` and its clickable
+  container at `y 1840..1966`; `1997` is below both, in the gap before the stale hint at `y 1980..2063`.
+  So the tap hit nothing.
+- A direct tap at the container centre `(923, 1903)` over the droidsim control socket also produced no
+  stop request, at a moment when the same run line offered `[ refresh history ]` at `x 593..1011`,
+  `y 1879..1927` — a tap there did produce requests. Taps reach the app; this specific target does not.
+
+Working hypothesis for the engine defect: the label `[ stop ]` retargets to the nearest clickable
+ancestor, and that ancestor also contains the hint row below it, so the ancestor's centre falls between
+the two children. The gap y=1997 is exactly the centre of `1840..2155`.
+
+Fix direction: when retargeting a label to a clickable ancestor, keep the tap point inside the label's own
+bounds (or its row) instead of using the ancestor's centre. Generic, no app knowledge. Not implemented yet.
+
+## Benchmark: both engines on the same 42 journeys (2026-12-13)
+
+Sensei on droidsim, `--timeout 12000`. Maestro 2.10.0 (the version the repo pins) on the
+`Maestro_ANDROID_medium_phone_android-35` AVD (API 35 google_apis), `--timeout 45000`.
+
+| engine | pass (flow + verify) | flow time |
+| --- | --- | --- |
+| Sensei / droidsim | **26/42** | **530.5 s** (8.8 min) |
+| Maestro / emulator API 35 | 36/42 | 2097.9 s (35.0 min) |
+
+Six Maestro failures, none of them the app:
+
+- `cache-run-isolation`, `connection`, `failed-offline-send`, `model-picker-advertised`,
+  `offline-cache-read` — these flows relaunch the app and then call `hideKeyboard`. On API 35 the IME is
+  not up, so BACK exits the app and the launcher (or a stale third-party app) becomes foreground. The
+  failed-step hierarchy proves it. All five pass on the CI-matching API 24 AOSP image.
+- `run-control` — failed only on an intermediate fixture build (it broke the `Stopping…` transient);
+  green on the CI-matching image with the final build.
+
+So on the reference device Maestro is 42/42 for this flow set; the honest comparison of engine
+capability is 26/42 (Sensei) against a green Maestro baseline, and 530 s against 2098 s of flow time.
+
+Eleven journeys pass on Maestro but not on Sensei: `cache-clear-repopulates`, `composer-stop`,
+`diagnostics-recording`, `error-reporting` (capability: `openLink`), `model-picker-refusal`,
+`pagination-search`, `session-lifecycle`, `settings`, `settings-cache-clear`, `sse-idle-gap-streaming`,
+`text-settings`.
+
+Evidence: `artifacts/maestro-journeys/maestro-2.10.0.json`, `artifacts/maestro-journeys/api24-*.json`,
+`artifacts/sensei-journeys/sensei.json` (all under the repository's gitignored `artifacts/`).
+
+
