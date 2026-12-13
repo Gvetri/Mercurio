@@ -32,7 +32,9 @@ object RunEventStateTransition {
                 current.responseText
             }
         val terminal = nextState.isTerminal()
-        val toolRows = toolRowsAfter(current, event, nextRun, terminal)
+        val runEnded = hasRunEnded(current, nextRun, event, terminal)
+        val toolRows = toolRowsAfter(current, event, runEnded)
+        val reasoningBlock = RunReasoningBlockTransitions.apply(current.reasoningBlock, event, runEnded)
         return current.copy(
             run = nextRun,
             state = nextState,
@@ -47,19 +49,30 @@ object RunEventStateTransition {
             processedEventIds = processedEventIds,
             toolRows = toolRows.rows,
             nextToolRowSequence = toolRows.nextSequence,
+            reasoningBlock = reasoningBlock,
         )
     }
+
+    private fun hasRunEnded(
+        current: RunObservationState,
+        nextRun: Run,
+        event: RunEvent,
+        terminal: Boolean,
+    ): Boolean =
+        terminal ||
+            current.state.isTerminal() ||
+            !nextRun.isActive() ||
+            event.type == RunEventType.INTERRUPTED
 
     private fun toolRowsAfter(
         current: RunObservationState,
         event: RunEvent,
-        nextRun: Run,
-        terminal: Boolean,
+        runEnded: Boolean,
     ): RunToolRows =
         RunToolRowTransitions.apply(
             RunToolRows(current.toolRows, current.nextToolRowSequence),
             event,
-            terminal || !nextRun.isActive() || event.type == RunEventType.INTERRUPTED,
+            runEnded,
         )
 
     private fun alreadyProcessed(
@@ -79,6 +92,7 @@ object RunEventStateTransition {
                 isStreaming = false,
                 isStreamInterrupted = true,
                 toolRows = RunToolRowTransitions.settleOpen(RunToolRows(current.toolRows)).rows,
+                reasoningBlock = RunReasoningBlockTransitions.settle(current.reasoningBlock),
             )
         }
 
@@ -93,6 +107,7 @@ object RunEventStateTransition {
             RunEventType.STEERED,
             RunEventType.TOOL_STARTED,
             RunEventType.TOOL_COMPLETED,
+            RunEventType.REASONING_AVAILABLE,
             -> RunPresentationState.RUNNING
             RunEventType.COMPLETING -> RunPresentationState.COMPLETING
             RunEventType.SUCCEEDED -> RunPresentationState.SUCCEEDED

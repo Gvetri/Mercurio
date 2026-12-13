@@ -9,6 +9,7 @@ data class RunObservationState(
     val processedEventIds: Set<String> = emptySet(),
     val toolRows: List<RunToolRow> = emptyList(),
     val nextToolRowSequence: Int = 0,
+    val reasoningBlock: RunReasoningBlock? = null,
 ) {
     fun transition(event: RunEvent): RunObservationState = RunEventStateTransition.apply(this, event)
 

@@ -97,11 +97,20 @@ private fun rememberChatItems(
 ): List<ChatTranscriptItem> {
     val prompts = detail.visiblePrompts()
     val showTranscriptRows = detail.toolProgressEvents
-    return remember(state.messages, state.activeResponse, state.steerNotes, prompts, showTranscriptRows) {
+    val showReasoning = detail.reasoningStreaming
+    return remember(
+        state.messages,
+        state.activeResponse,
+        state.steerNotes,
+        prompts,
+        showTranscriptRows,
+        showReasoning,
+    ) {
         chatTranscriptItems(
             state.messages + listOfNotNull(state.activeResponse) + state.steerNotes.map(::steeredMessage),
             prompts = prompts,
             showTranscriptRows = showTranscriptRows,
+            showReasoning = showReasoning,
         )
     }
 }

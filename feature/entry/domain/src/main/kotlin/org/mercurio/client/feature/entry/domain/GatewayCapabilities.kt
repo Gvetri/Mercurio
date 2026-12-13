@@ -71,3 +71,13 @@ const val RUNS_IDEMPOTENCY_FEATURE = "runs_idempotency"
 fun GatewayCapabilities.toolProgressEventsEnabled(): Boolean = supportsFeature(TOOL_PROGRESS_EVENTS_FEATURE)
 
 const val TOOL_PROGRESS_EVENTS_FEATURE = "tool_progress_events"
+
+/**
+ * Whether the Gateway advertises the `reasoning_streaming` feature row: its `reasoning.available`
+ * records then carry the bounded preview the reasoning block draws. The row is additive-optional:
+ * an absent row, a row that reports no support, or a row of an unexpected shape draws no block and
+ * never changes the connection result.
+ */
+fun GatewayCapabilities.reasoningStreamingEnabled(): Boolean = supportsFeature(REASONING_STREAMING_FEATURE)
+
+const val REASONING_STREAMING_FEATURE = "reasoning_streaming"

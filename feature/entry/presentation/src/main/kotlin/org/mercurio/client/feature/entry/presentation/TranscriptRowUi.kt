@@ -1,5 +1,7 @@
 package org.mercurio.client.feature.entry.presentation
 
+import org.mercurio.client.feature.entry.domain.RunReasoningBlock
+import org.mercurio.client.feature.entry.domain.RunReasoningBlockState
 import org.mercurio.client.feature.entry.domain.RunToolRow
 import org.mercurio.client.feature.entry.domain.RunToolRowState
 import java.util.Locale
@@ -12,6 +14,12 @@ enum class TranscriptRowState {
     ENDED_WITHOUT_RESULT,
 }
 
+/** The row-family variant one transcript row draws. */
+enum class TranscriptRowKind {
+    TOOL,
+    REASONING,
+}
+
 /**
  * One row of the run-event row family as the transcript draws it: a state glyph, a label, the
  * state or duration meta, and the bounded preview the Gateway sent. The preview is capped at
@@ -20,9 +28,10 @@ enum class TranscriptRowState {
  */
 data class TranscriptRowUi(
     val key: String,
-    val label: String,
+    val label: UiText,
     val meta: UiText,
     val state: TranscriptRowState,
+    val kind: TranscriptRowKind = TranscriptRowKind.TOOL,
     val preview: String? = null,
     val capNote: UiText? = null,
 )
@@ -30,10 +39,13 @@ data class TranscriptRowUi(
 /** The rendered characters one row preview keeps before it is capped. */
 internal const val TRANSCRIPT_ROW_PREVIEW_CAP = 500
 
+/** The stable key prefix the one reasoning block of a turn takes, so a repeated preview keeps it. */
+internal const val CHAT_REASONING_ROW_KEY_PREFIX = "reasoning:"
+
 internal fun RunToolRow.toTranscriptRow(): TranscriptRowUi =
     TranscriptRowUi(
         key = key,
-        label = tool,
+        label = UiText.Value(tool),
         meta = metaText(),
         state = state.toTranscriptRowState(),
         preview = cappedPreview(),
@@ -41,6 +53,16 @@ internal fun RunToolRow.toTranscriptRow(): TranscriptRowUi =
             (preview ?: error)
                 ?.takeIf { text -> text.length > TRANSCRIPT_ROW_PREVIEW_CAP }
                 ?.let { UiText.Resource(R.string.chat_tool_row_cap, listOf(TRANSCRIPT_ROW_PREVIEW_CAP)) },
+    )
+
+internal fun RunReasoningBlock.toTranscriptRow(key: String): TranscriptRowUi =
+    TranscriptRowUi(
+        key = key,
+        label = UiText.Resource(R.string.chat_reasoning_label),
+        meta = state.metaText(),
+        state = state.toTranscriptRowState(),
+        kind = TranscriptRowKind.REASONING,
+        preview = text.takeIf(String::isNotBlank),
     )
 
 private fun RunToolRow.metaText(): UiText =
@@ -81,6 +103,18 @@ private fun RunToolRowState.toTranscriptRowState(): TranscriptRowState =
         RunToolRowState.SETTLED -> TranscriptRowState.SETTLED
         RunToolRowState.FAILED -> TranscriptRowState.FAILED
         RunToolRowState.ENDED_WITHOUT_RESULT -> TranscriptRowState.ENDED_WITHOUT_RESULT
+    }
+
+private fun RunReasoningBlockState.metaText(): UiText =
+    when (this) {
+        RunReasoningBlockState.LIVE -> UiText.Resource(R.string.chat_reasoning_live)
+        RunReasoningBlockState.SETTLED -> UiText.Resource(R.string.chat_reasoning_settled)
+    }
+
+private fun RunReasoningBlockState.toTranscriptRowState(): TranscriptRowState =
+    when (this) {
+        RunReasoningBlockState.LIVE -> TranscriptRowState.RUNNING
+        RunReasoningBlockState.SETTLED -> TranscriptRowState.SETTLED
     }
 
 private const val ELLIPSIS = "…"

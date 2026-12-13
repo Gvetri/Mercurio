@@ -200,7 +200,7 @@ class GatewaySseParserTest {
                 "run.stopping" to RunEventType.COMPLETING,
                 "tool.started" to RunEventType.TOOL_STARTED,
                 "tool.completed" to RunEventType.TOOL_COMPLETED,
-                "reasoning.available" to RunEventType.RUNNING,
+                "reasoning.available" to RunEventType.REASONING_AVAILABLE,
                 "subagent.start" to RunEventType.RUNNING,
                 "subagent.complete" to RunEventType.RUNNING,
                 "approval.request" to RunEventType.APPROVAL_REQUEST,
@@ -259,13 +259,14 @@ class GatewaySseParserTest {
                 listOf(
                     RunEventType.MESSAGE_DELTA,
                     RunEventType.MESSAGE_DELTA,
-                    RunEventType.RUNNING,
+                    RunEventType.REASONING_AVAILABLE,
                     RunEventType.COMPLETED,
                 ),
                 events.map { it.type },
             )
             assertEquals("Receipt confirmed", events[0].text)
             assertEquals(" \u2014", events[1].text)
+            assertEquals("Receipt confirmed \u2014", requireNotNull(events[2].reasoning).text)
             assertEquals("succeeded", events[3].status)
         }
 
@@ -291,13 +292,14 @@ class GatewaySseParserTest {
                 listOf(
                     RunEventType.MESSAGE_DELTA,
                     RunEventType.MESSAGE_DELTA,
-                    RunEventType.RUNNING,
+                    RunEventType.REASONING_AVAILABLE,
                     RunEventType.COMPLETED,
                 ),
                 events.map { it.type },
             )
             assertEquals("Receipt confirmed", events[0].text)
             assertEquals(" \u2014", events[1].text)
+            assertEquals("Receipt confirmed \u2014", requireNotNull(events[2].reasoning).text)
             assertEquals("succeeded", events.last().status)
         }
 

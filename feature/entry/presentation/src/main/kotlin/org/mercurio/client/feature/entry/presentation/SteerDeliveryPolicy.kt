@@ -30,6 +30,7 @@ internal fun steerAfterEvent(
         RunEventType.CLARIFY_REQUEST,
         RunEventType.STEERED,
         RunEventType.TOOL_COMPLETED,
+        RunEventType.REASONING_AVAILABLE,
         -> notes
     }
 

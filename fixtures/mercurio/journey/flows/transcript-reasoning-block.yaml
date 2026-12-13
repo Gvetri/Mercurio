@@ -1,0 +1,52 @@
+appId: org.mercurio.client
+name: transcript-reasoning-block
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    when:
+      visible: "Send crash and error reports[?]"
+    commands:
+      - tapOn: "Don't send"
+- tapOn: "Add Gateway Connection"
+- tapOn: "Gateway address"
+- inputText: "https://10.0.2.2:18443"
+- hideKeyboard
+- tapOn: "Gateway credential"
+- inputText: "synthetic-token"
+- hideKeyboard
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "mercurio"
+    timeout: 30000
+- tapOn: "Reasoning triage"
+- extendedWaitUntil:
+    visible: "Back to Sessions"
+    timeout: 30000
+- tapOn:
+    id: "conversation-message-input"
+- inputText: "Walk me through the failing baseline"
+- runFlow:
+    when:
+      notVisible: '\[ send \]'
+    commands:
+      - swipe:
+          from:
+            text: "Walk me through the failing baseline"
+          direction: UP
+          duration: 400
+- assertVisible: '\[ send \]'
+- tapOn: '\[ send \]'
+- extendedWaitUntil:
+    visible: "reasoning preview · live"
+    timeout: 30000
+- takeScreenshot: transcript-reasoning-block-01-live
+- tapOn:
+    id: "chat-reasoning-block-reasoning:reasoning-run"
+- extendedWaitUntil:
+    visible: "Hide the reasoning preview"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: 'Checking the transcript baseline before the change\. The manifest pins every PNG\.'
+    timeout: 30000
+- takeScreenshot: transcript-reasoning-block-02-preview-open

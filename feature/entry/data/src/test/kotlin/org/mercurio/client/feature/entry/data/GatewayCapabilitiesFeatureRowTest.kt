@@ -11,6 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mercurio.client.feature.entry.domain.GatewayCapabilities
 import org.mercurio.client.feature.entry.domain.PublicBetaGatewayCapabilityManifest
+import org.mercurio.client.feature.entry.domain.reasoningStreamingEnabled
 import org.mercurio.client.feature.entry.domain.runControl
 import org.mercurio.client.feature.entry.domain.runsIdempotencyEnabled
 import org.mercurio.client.feature.entry.domain.satisfies
@@ -186,6 +187,34 @@ class GatewayCapabilitiesFeatureRowTest {
 
         assertTrue(capabilities.toolProgressEventsEnabled())
         assertTrue(capabilities.satisfies(PublicBetaGatewayCapabilityManifest.current))
+    }
+
+    @Test
+    fun an_advertised_reasoning_streaming_row_enables_the_reasoning_block() {
+        val booleanRow = discover("""{"reasoning_streaming": true}""")
+        assertTrue(booleanRow.reasoningStreamingEnabled())
+
+        val objectRow = discover("""{"reasoning_streaming": {"supported": true, "max_preview_characters": 500}}""")
+        assertTrue(objectRow.reasoningStreamingEnabled())
+    }
+
+    @Test
+    fun an_absent_or_refused_reasoning_streaming_row_keeps_the_reasoning_block_off() {
+        assertFalse(discover("""{"run_submission": true}""").reasoningStreamingEnabled())
+        assertFalse(discover("""{"reasoning_streaming": false}""").reasoningStreamingEnabled())
+        assertFalse(discover("""{"reasoning_streaming": {"supported": false}}""").reasoningStreamingEnabled())
+        assertFalse(discover("""{"reasoning_streaming": "yes"}""").reasoningStreamingEnabled())
+        assertFalse(discover("""{"reasoning_streaming": []}""").reasoningStreamingEnabled())
+    }
+
+    @Test
+    fun the_reasoning_streaming_row_never_changes_the_connection_result() {
+        val withRow = discover("""{"reasoning_streaming": true}""")
+        val withoutRow = discover("""{"run_submission": true}""")
+
+        assertTrue(withRow.satisfies(PublicBetaGatewayCapabilityManifest.current))
+        assertTrue(withoutRow.satisfies(PublicBetaGatewayCapabilityManifest.current))
+        assertFalse(PublicBetaGatewayCapabilityManifest.current.requiredEndpoints.containsKey("reasoning_streaming"))
     }
 
     private fun discoverFixture(

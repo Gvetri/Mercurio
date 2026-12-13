@@ -13,15 +13,21 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunPresentationState
+import org.mercurio.client.feature.entry.domain.RunReasoningBlock
+import org.mercurio.client.feature.entry.domain.RunReasoningBlockState
+import org.mercurio.client.feature.entry.domain.SessionId
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -209,6 +215,40 @@ class SessionTranscriptFollowTest {
     }
 
     @Test
+    fun opening_the_reasoning_block_keeps_a_scrolled_up_readers_place() {
+        setTranscriptContent { reasoningState(incomingPreview = REASONING_PREVIEW) }
+        composeTestRule.onNode(hasScrollToIndexAction()).performScrollToIndex(0)
+
+        composeTestRule.onNodeWithTag(REASONING_BLOCK_TAG).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Paragraph 40").assertIsNotDisplayed()
+        val before = composeTestRule.onNodeWithTag(REASONING_BLOCK_TAG).fetchSemanticsNode().boundsInRoot.top
+
+        composeTestRule.onNodeWithTag(REASONING_BLOCK_TAG).performClick()
+
+        composeTestRule.onNodeWithText("Paragraph 40").assertIsNotDisplayed()
+        val after = composeTestRule.onNodeWithTag(REASONING_BLOCK_TAG).fetchSemanticsNode().boundsInRoot.top
+        assertEquals("opening the block must not move the reader", before, after, BOUNDS_TOLERANCE)
+    }
+
+    @Test
+    fun a_live_reasoning_block_that_grows_never_pulls_a_scrolled_up_reader_back() {
+        val state = mutableStateOf(shortReasoningState(incomingPreview = "First preview."))
+        setTranscriptContent { state.value }
+
+        composeTestRule.onNodeWithText("The answer follows the block.").assertIsDisplayed()
+        composeTestRule.onNode(hasScrollToIndexAction()).performTouchInput {
+            swipeDown(startY = top + 8f, endY = bottom - 8f, durationMillis = 300)
+        }
+        composeTestRule.onNodeWithText("The answer follows the block.").assertIsNotDisplayed()
+
+        composeTestRule.runOnIdle {
+            state.value = shortReasoningState(incomingPreview = "First preview. A second preview arrives.")
+        }
+
+        composeTestRule.onNodeWithText("The answer follows the block.").assertIsNotDisplayed()
+    }
+
+    @Test
     fun follow_returns_once_the_reader_settles_back_at_the_newest_content() {
         val state = mutableStateOf(streamingState(activeResponse = streamedResponse(transcriptBody(40))))
         setTranscriptContent { state.value }
@@ -324,6 +364,54 @@ class SessionTranscriptFollowTest {
     private fun transcriptMessage(index: Int): SessionMessageUiState =
         message("message-$index", "user", "Transcript message $index")
 
+    private fun reasoningState(incomingPreview: String): EntryUiState =
+        entryState(
+            SessionListUiState(
+                reasoningStreaming = true,
+                openedSession =
+                    OpenSessionUiState(
+                        session = session("session-1", "Reasoning Session"),
+                        messages = listOf(message("message-1", "user", "Explain the failure")),
+                        latestRun = Run(REASONING_RUN_ID, SessionId("session-1"), "running"),
+                        latestRunState = RunPresentationState.RUNNING,
+                        activeResponse = reasoningResponse(incomingPreview),
+                    ),
+            ),
+        )
+
+    private fun shortReasoningState(incomingPreview: String): EntryUiState =
+        entryState(
+            SessionListUiState(
+                reasoningStreaming = true,
+                openedSession =
+                    OpenSessionUiState(
+                        session = session("session-1", "Reasoning Session"),
+                        messages = (1..12).map(::transcriptMessage),
+                        latestRun = Run(REASONING_RUN_ID, SessionId("session-1"), "running"),
+                        latestRunState = RunPresentationState.RUNNING,
+                        activeResponse = reasoningResponse(incomingPreview, content = "The answer follows the block."),
+                    ),
+            ),
+        )
+
+    private fun reasoningResponse(
+        incomingPreview: String,
+        content: String = transcriptBody(40),
+    ): SessionMessageUiState =
+        SessionMessageUiState(
+            id = "active-response:${REASONING_RUN_ID.value}",
+            role = "assistant",
+            content = content,
+            runId = REASONING_RUN_ID,
+            runState = RunPresentationState.RUNNING,
+            isStreaming = true,
+            transcriptRows =
+                listOf(
+                    RunReasoningBlock(incomingPreview, RunReasoningBlockState.LIVE)
+                        .toTranscriptRow(CHAT_REASONING_ROW_KEY_PREFIX + REASONING_RUN_ID.value),
+                ),
+        )
+
     private fun transcriptBody(paragraphCount: Int): String =
         (1..paragraphCount).joinToString(separator = "\n\n") { number -> "Paragraph $number" }
 
@@ -336,3 +424,11 @@ class SessionTranscriptFollowTest {
 private const val SETTLED_FRAMES = 4
 
 private const val MAX_SETTLE_FRAMES = 8
+
+private const val BOUNDS_TOLERANCE = 1f
+
+private const val REASONING_PREVIEW = "Checking the baseline. The manifest pins every PNG."
+
+private const val REASONING_BLOCK_TAG = "chat-reasoning-block-" + CHAT_REASONING_ROW_KEY_PREFIX + "reasoning-run"
+
+private val REASONING_RUN_ID = RunId("reasoning-run")

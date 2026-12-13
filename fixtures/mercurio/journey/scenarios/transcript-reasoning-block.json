@@ -1,0 +1,59 @@
+{
+  "name": "transcript-reasoning-block",
+  "hermes_revision": "d9833c5615b80e199a174cd67d90ab430695a972",
+  "port": 18443,
+  "tls": true,
+  "capabilities": [
+    "sessions",
+    "session_create",
+    "session",
+    "session_update",
+    "session_delete",
+    "session_messages",
+    "runs",
+    "run_status",
+    "run_events"
+  ],
+  "sessions": [
+    {
+      "id": "session-reasoning",
+      "title": "Reasoning triage",
+      "preview": "Synthetic preview",
+      "pinned": false
+    }
+  ],
+  "runs": [
+    {
+      "run_id": "reasoning-run",
+      "session_id": "session-reasoning",
+      "create_status": "running",
+      "live_framing": true,
+      "idle_gap_ms": 6000,
+      "observation": [
+        {
+          "type": "reasoning.available",
+          "text": "Checking the transcript baseline before the change."
+        },
+        {
+          "type": "reasoning.available",
+          "text": " The manifest pins every PNG."
+        },
+        {
+          "type": "message.delta",
+          "delta": "The block sits above the answer."
+        },
+        {
+          "type": "run.completed"
+        }
+      ],
+      "final_status": "completed",
+      "terminal_history": [
+        {
+          "id": "message-reasoning",
+          "role": "assistant",
+          "content": "The block sits above the answer."
+        }
+      ]
+    }
+  ]
+}

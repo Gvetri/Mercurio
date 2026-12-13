@@ -1,5 +1,6 @@
 package org.mercurio.client.feature.entry.presentation
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -50,9 +51,29 @@ import androidx.compose.ui.unit.takeOrElse
  * preview. The glyph carries the state, only the running row takes the accent, and a failure is an
  * 8 dp dot in the error role rather than an exclamation mark. The row keeps its one-line header
  * and its arrival slot: expanding it changes no transcript item, so it never moves a reader.
+ *
+ * The reasoning block is the family's second variant: one text control that reads
+ * `reasoning preview · <state>` with a chevron that points down while closed and up once open, and
+ * the bounded preview under it. The whole control is the 48 dp target, so the label itself opens
+ * the block.
  */
 @Composable
 internal fun TranscriptRow(
+    row: TranscriptRowUi,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    when (row.kind) {
+        TranscriptRowKind.TOOL ->
+            ToolTranscriptRow(row = row, expanded = expanded, onToggle = onToggle, modifier = modifier)
+        TranscriptRowKind.REASONING ->
+            ReasoningTranscriptRow(row = row, expanded = expanded, onToggle = onToggle, modifier = modifier)
+    }
+}
+
+@Composable
+private fun ToolTranscriptRow(
     row: TranscriptRowUi,
     expanded: Boolean,
     onToggle: () -> Unit,
@@ -80,7 +101,11 @@ internal fun TranscriptRow(
                     if (preview !=
                         null
                     ) {
-                        Modifier.rowDisclosure(expanded = expanded, onToggle = onToggle)
+                        Modifier.rowDisclosure(
+                            kind = TranscriptRowKind.TOOL,
+                            expanded = expanded,
+                            onToggle = onToggle,
+                        )
                     } else {
                         Modifier
                     },
@@ -134,7 +159,7 @@ private fun TranscriptRowHead(
     val tokens = LocalHermesDesignTokens.current
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
-            text = row.label,
+            text = row.label.resolve(),
             style = MaterialTheme.typography.labelLarge,
             color = colors.label,
             maxLines = 1,
@@ -204,18 +229,25 @@ private fun TranscriptRowDisclosure(
     }
 }
 
-private fun Modifier.rowDisclosure(
+internal fun Modifier.rowDisclosure(
+    kind: TranscriptRowKind,
     expanded: Boolean,
     onToggle: () -> Unit,
 ): Modifier =
     composed {
-        val description =
-            stringResource(
-                if (expanded) R.string.chat_tool_row_hide_preview else R.string.chat_tool_row_show_preview,
-            )
+        val description = stringResource(kind.disclosureLabel(expanded))
         semantics {
             contentDescription = description
         }.clickable(role = Role.Button, onClick = onToggle)
+    }
+
+@StringRes
+internal fun TranscriptRowKind.disclosureLabel(expanded: Boolean): Int =
+    when (this) {
+        TranscriptRowKind.TOOL ->
+            if (expanded) R.string.chat_tool_row_hide_preview else R.string.chat_tool_row_show_preview
+        TranscriptRowKind.REASONING ->
+            if (expanded) R.string.chat_reasoning_hide_preview else R.string.chat_reasoning_show_preview
     }
 
 @Composable
@@ -258,7 +290,7 @@ private fun TranscriptRowGlyph(
     }
 }
 
-private data class TranscriptRowColors(
+internal data class TranscriptRowColors(
     val glyph: Color,
     val label: Color,
     val meta: Color,
@@ -266,7 +298,7 @@ private data class TranscriptRowColors(
 )
 
 @Composable
-private fun transcriptRowColors(state: TranscriptRowState): TranscriptRowColors {
+internal fun transcriptRowColors(state: TranscriptRowState): TranscriptRowColors {
     val tokens = LocalHermesDesignTokens.current
     val quiet = tokens.colorScheme.onSurfaceVariant
     return when (state) {
@@ -309,7 +341,7 @@ private val TRANSCRIPT_ROW_GLYPH_COLUMN = 24.dp
 
 private val TRANSCRIPT_ROW_GLYPH = 16.dp
 
-private val TRANSCRIPT_ROW_CHEVRON = 20.dp
+internal val TRANSCRIPT_ROW_CHEVRON = 20.dp
 
 private val TRANSCRIPT_ROW_CHEVRON_COLUMN = 24.dp
 

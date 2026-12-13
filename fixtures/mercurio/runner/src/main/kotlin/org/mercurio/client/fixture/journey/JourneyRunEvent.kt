@@ -9,4 +9,5 @@ data class JourneyRunEvent(
     val toolCallId: String? = null,
     val durationSeconds: Double? = null,
     val error: String? = null,
+    val text: String? = null,
 )

@@ -21,6 +21,7 @@ import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunEvent
 import org.mercurio.client.feature.entry.domain.RunEventType
 import org.mercurio.client.feature.entry.domain.RunId
+import org.mercurio.client.feature.entry.domain.RunReasoningEvent
 import org.mercurio.client.feature.entry.domain.RunToolEvent
 import org.mercurio.client.feature.entry.domain.Session
 import org.mercurio.client.feature.entry.domain.SessionHistory
@@ -257,6 +258,7 @@ internal object GatewayJsonParser {
             text = runEventText(operation, root, eventName, eventType),
             pendingSteer = GatewayJsonFields.optionalString(root, "pending_steer", operation),
             tool = GatewayToolPayloadParser.parse(root, eventType),
+            reasoning = GatewayReasoningPayloadParser.parse(root, eventType),
         )
     }
 }
@@ -278,11 +280,11 @@ private object GatewayJsonElements {
             "run.steered" to RunEventType.STEERED,
             "tool.started" to RunEventType.TOOL_STARTED,
             "tool.completed" to RunEventType.TOOL_COMPLETED,
+            "reasoning.available" to RunEventType.REASONING_AVAILABLE,
         )
 
     private val ACTIVE_RUN_ONLY_EVENTS: Set<String> =
         setOf(
-            "reasoning.available",
             "subagent.start",
             "subagent.complete",
             "approval.responded",
@@ -432,6 +434,20 @@ private object GatewayToolPayloadParser {
             ?.content
             ?.toDoubleOrNull()
             ?.takeIf { value -> value.isFinite() && value >= 0 }
+}
+
+private object GatewayReasoningPayloadParser {
+    fun parse(
+        root: JsonObject,
+        eventType: RunEventType,
+    ): RunReasoningEvent? {
+        if (eventType != RunEventType.REASONING_AVAILABLE) return null
+        return (root["text"] as? JsonPrimitive)
+            ?.takeIf { value -> value.isString }
+            ?.content
+            ?.takeIf(String::isNotBlank)
+            ?.let(::RunReasoningEvent)
+    }
 }
 
 private const val NANOSECOND_SCALE = 9
@@ -737,6 +753,7 @@ private fun RunEventType.defaultStatus(): String =
         RunEventType.STEERED,
         RunEventType.TOOL_STARTED,
         RunEventType.TOOL_COMPLETED,
+        RunEventType.REASONING_AVAILABLE,
         -> "running"
         RunEventType.COMPLETING -> "completing"
         RunEventType.COMPLETED -> "succeeded"

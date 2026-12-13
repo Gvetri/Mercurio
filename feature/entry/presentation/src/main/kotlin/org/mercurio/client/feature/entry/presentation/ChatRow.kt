@@ -39,6 +39,7 @@ internal fun chatRow(
     message: SessionMessageUiState,
     zone: ZoneId = ZoneId.systemDefault(),
     showTranscriptRows: Boolean = false,
+    showReasoning: Boolean = false,
 ): ChatRow {
     val payload = message.content?.takeIf { content -> content.isNotBlank() && message.failureMessage == null }
     val kind = chatRowKind(message)
@@ -57,7 +58,13 @@ internal fun chatRow(
         timestamp = message.timestamp,
         payload = payload,
         origin = message.origin,
-        transcriptRows = if (showTranscriptRows) message.transcriptRows else emptyList(),
+        transcriptRows =
+            message.transcriptRows.filter { row ->
+                when (row.kind) {
+                    TranscriptRowKind.TOOL -> showTranscriptRows
+                    TranscriptRowKind.REASONING -> showReasoning
+                }
+            },
     )
 }
 

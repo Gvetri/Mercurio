@@ -657,6 +657,24 @@ class JourneyGatewayProcessTest {
         }
     }
 
+    @Test
+    fun the_reasoning_block_scenario_advertises_reasoning_streaming_and_others_do_not() {
+        val reasoning = startGateway("transcript-reasoning-block", tls = false)
+        try {
+            val capabilities = getBody(reasoning.endpoint, "/v1/capabilities")
+            assertTrue(capabilities.contains("\"reasoning_streaming\":true"))
+            assertFalse(capabilities.contains("tool_progress_events"))
+        } finally {
+            reasoning.stop()
+        }
+        val plain = startGateway("message-fold", tls = false)
+        try {
+            assertFalse(getBody(plain.endpoint, "/v1/capabilities").contains("reasoning_streaming"))
+        } finally {
+            plain.stop()
+        }
+    }
+
     private fun assertEquals(
         expected: Int,
         actual: String,

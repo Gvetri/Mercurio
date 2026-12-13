@@ -3,7 +3,6 @@ package org.mercurio.client.feature.entry.data
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mercurio.client.feature.entry.domain.RunEvent
 import org.mercurio.client.feature.entry.domain.RunEventType
@@ -103,11 +102,41 @@ class GatewayRunEventPayloadTest {
     }
 
     @Test
-    fun a_reasoning_record_keeps_the_run_alive_without_a_payload() {
-        val event = parse("""{"event":"reasoning.available","run_id":"run-1","text":"thinking"}""")
+    fun a_reasoning_record_parses_its_text_into_its_payload() {
+        val event = parse("""{"event":"reasoning.available","run_id":"run-1","text":"thinking it through"}""")
 
-        assertTrue(requireNotNull(event).type == RunEventType.RUNNING)
+        assertEquals(RunEventType.REASONING_AVAILABLE, requireNotNull(event).type)
+        assertEquals("thinking it through", requireNotNull(event.reasoning).text)
         assertNull(event.tool)
+        assertEquals("running", event.status)
+    }
+
+    @Test
+    fun a_reasoning_record_without_a_usable_text_keeps_the_run_alive_and_carries_no_payload() {
+        val records =
+            listOf(
+                """{"event":"reasoning.available","run_id":"run-1"}""",
+                """{"event":"reasoning.available","run_id":"run-1","text":42}""",
+                """{"event":"reasoning.available","run_id":"run-1","text":""}""",
+                """{"event":"reasoning.available","run_id":"run-1","text":"   "}""",
+            )
+        records.forEach { record ->
+            val event = parse(record)
+
+            assertNotNull(event)
+            assertNull("a reasoning record $record must carry no payload", requireNotNull(event).reasoning)
+            assertEquals("running", requireNotNull(event).status)
+        }
+    }
+
+    @Test
+    fun a_non_reasoning_record_carries_no_reasoning_payload() {
+        val event =
+            parse(
+                """{"event":"message.delta","run_id":"run-1","delta":"hello","text":"thinking"}""",
+            )
+
+        assertNull(requireNotNull(event).reasoning)
     }
 
     private fun parse(data: String): RunEvent? =

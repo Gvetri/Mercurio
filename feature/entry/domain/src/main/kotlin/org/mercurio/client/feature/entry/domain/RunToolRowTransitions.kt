@@ -40,6 +40,7 @@ internal object RunToolRowTransitions {
                 RunEventType.APPROVAL_REQUEST,
                 RunEventType.CLARIFY_REQUEST,
                 RunEventType.STEERED,
+                RunEventType.REASONING_AVAILABLE,
                 -> current
             }
         return if (runEnded) settleOpen(next) else next

@@ -157,6 +157,16 @@ class RunToolRowTransitionTest {
     }
 
     @Test
+    fun a_late_tool_event_after_the_terminal_state_opens_no_running_row() {
+        val state =
+            initial()
+                .transition(RunEvent(RunEventType.COMPLETED, run.id, status = "succeeded", eventId = "done"))
+                .transition(started(tool = "shell", toolCallId = "call-late", eventId = "late"))
+
+        assertEquals(RunToolRowState.ENDED_WITHOUT_RESULT, state.toolRows.single().state)
+    }
+
+    @Test
     fun an_event_without_a_tool_payload_leaves_the_rows_untouched() {
         val state = initial().transition(RunEvent(RunEventType.TOOL_STARTED, run.id, "running", eventId = "bare"))
 
