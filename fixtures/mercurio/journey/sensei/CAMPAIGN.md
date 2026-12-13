@@ -86,3 +86,16 @@ send control, and the control is reported `clickable=false` while `enabled=true`
 Next experiment, in one session: type first (field focused), then a single point tap at the
 send control centre (934, 2284), then read the gateway log for a message POST. That
 distinguishes "send never pressed" from "pressed but nothing composed".
+
+## Result of the focus wait (negative)
+
+Sensei now waits up to 2 s for a focused `EditText` before typing. `composer-stop` still fails
+the same way: the composer is empty at the `.*· streaming` wait and the verifier reports
+`Stopped Run was observed 0 times`. So the text is not the blocker.
+
+Remaining candidate, untested: the send control. It is `enabled=true`, `clickable=false`, with
+`[ send ]` as a child. Either the tap is absorbed by the child node, or the app's
+`composer.sendEnabled` is true only after the field reports a non-empty value that the
+droidsim input path does not deliver to Compose state (the EditText text updates, the
+`ChatComposerState` may not). Discriminating test: with text present and the field focused,
+point-tap (934, 2284) and watch the gateway log for a message POST.
