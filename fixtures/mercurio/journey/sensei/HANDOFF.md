@@ -93,3 +93,19 @@ Then publish the table: journey | sensei ok/ms | maestro ok/ms.
 19 behavioural · 1 capabilities (`error-reporting`) · 7 ID-not-found (all green now, five fail
 later on below-fold content) · 0 unknown. Detail in `BUCKETS.md`, per test in `DIAGNOSIS.md`,
 running state in `CAMPAIGN.md`.
+
+## Maestro leg: systematic failure, no valid data yet
+
+A first Maestro run over all 42 journeys was started and stopped. Every journey failed in
+5.2-5.9 s with `verify=FAIL` — a uniform time and a uniform result, which means the **harness's
+Maestro invocation is wrong**, not that 42 journeys are broken. Nothing about Maestro pass rates
+can be quoted from that run.
+
+Investigate before benchmarking:
+
+- does the harness pass `${GATEWAY}` / `${GATEWAY_HOST}` to Maestro (`-e GATEWAY=... -e GATEWAY_HOST=...`)?
+  Without them the flows type the literal `${GATEWAY}` and fail at login, which matches a
+  uniform ~5 s failure.
+- is the APK installed on `emulator-5554` with the debug network config that trusts the journey CA?
+- read one evidence log under `artifacts/maestro-journeys/evidence/<journey>-maestro.log` before
+  re-running; it names the actual Maestro error.
