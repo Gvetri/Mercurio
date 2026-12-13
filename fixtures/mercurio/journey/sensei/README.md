@@ -62,10 +62,40 @@ Until droidsim exposes separate field nodes (or the app adds stable `testTag`s t
 journeys that need the onboarding form stay on Maestro. This is the concrete case for the hybrid
 model: identical YAML, engine chosen per journey.
 
-## Measured pilot result (2026-12-13)
+## Measured pilot result (2026-12-13, engine 0.2)
 
-Seven journeys were attempted before the run was stopped; all seven reached the onboarding
-form and failed there (`accessibility-controls`, `active-run-isolation`,
+Final score after the engine fixes below: **15 of 42 journeys pass**, in 591 s of flow time
+(the first pass scored 5/42 at 917 s). Passing: `active-run-isolation`,
+`capabilities-additive`, `capabilities-missing-required`, `confirmed-send`, `markdown-blocks`,
+`markdown-links`, `message-fold`, `model-catalog-row-mismatch`, `model-picker-absent`,
+`offline-session-list`, `pending-creation`, `session-list-first`, `stale-recoverable`,
+`streaming`, `terminal-failure`.
+
+Remaining failures cluster as:
+
+- **7x a `Settings` entry that droidsim does not expose at all** (the session list shows only
+  `mercurio`, `::`, `/`, `search sessions`, the rows, `+`, and the status line). All seven have
+  a passing verifier, so this is purely a missing accessibility node.
+- 4x behaviour: the verifier rejects the run (message-send journeys; the composer never takes
+  focus on droidsim, so the typed text does not land).
+- 2x `Add gateway`, 2x `.*· streaming`, 2x `.*· failed`, 1x `gateway :: offline`,
+  1x `Show credential`, 1x `DeepSeek V4 Flash`, 1x `Server default` — locator gaps of the same
+  kind.
+- 1x `openLink`: droidsim cannot start an external intent.
+
+Engine fixes that produced the 5 -> 15 jump, all in Sensei 0.2:
+
+1. `tapOn` aimed at a label now retargets to the editable field that contains it, unless the
+   label is clickable.
+2. `assertVisible`/`tapOn` match the accessibility description (`desc`), not only `text`.
+3. YAML single-quoted scalars stay literal, so `'\[ send \]'` is a regex with escaped
+   brackets instead of a character class.
+4. `tapOn` failures print every visible label and description, which is what made the
+   remaining gaps diagnosable.
+
+### Earlier note (superseded)
+
+The first seven journeys all failed at the onboarding form (`accessibility-controls`, `active-run-isolation`,
 `cache-clear-repopulates`, `cache-run-isolation`, `capabilities-additive`,
 `capabilities-missing-required`, `composer-stop`). The Journey Verifier then failed because
 no application request was recorded — the app never connected.

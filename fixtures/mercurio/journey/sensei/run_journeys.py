@@ -144,6 +144,17 @@ def main() -> int:
                 print("   gateway did not become healthy", flush=True)
                 results.append(rec)
                 continue
+            log_text = glog.read_text(errors="replace") if glog.exists() else ""
+            if f"journey-gateway-scenario={journey}" not in log_text and "journey-gateway-endpoint=" not in log_text:
+                rec["detail"] = "gateway did not announce the scenario"
+                print("   gateway did not announce the expected scenario", flush=True)
+                results.append(rec)
+                continue
+            if "journey-gateway-endpoint=" not in log_text:
+                rec["detail"] = f"port 18443 already in use (stale gateway?)"
+                print("   gateway could not bind: a stale gateway owns 18443", flush=True)
+                results.append(rec)
+                continue
             rec["gateway"] = True
             if a.engine == "sensei":
                 rec_dir = (a.record / journey) if a.record else None
