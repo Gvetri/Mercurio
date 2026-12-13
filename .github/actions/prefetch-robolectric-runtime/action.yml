@@ -11,7 +11,7 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        versions="9-robolectric-4913185-2-i7 15-robolectric-12650502-i7"
+        versions="9-robolectric-4913185-2-i7 15-robolectric-13954326-i7"
         hosts="https://repo1.maven.org/maven2 https://maven-central.storage-download.googleapis.com/maven2"
         attempts=2
         deadline=$((SECONDS + 180))

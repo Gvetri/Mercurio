@@ -2014,6 +2014,58 @@ def prefetch_script():
     return textwrap.dedent(PREFETCH_ACTION.read_text().split("      run: |\n", 1)[1])
 
 
+def prefetch_versions():
+    match = re.search(r'^\s*versions="([^"]+)"$', PREFETCH_ACTION.read_text(), re.MULTILINE)
+    if match is None:
+        raise AssertionError("the prefetch action declares no versions")
+    return match.group(1).split()
+
+
+def pinned_robolectric_version():
+    catalog = (ROOT / "gradle/libs.versions.toml").read_text()
+    match = re.search(r'^robolectric = "([^"]+)"$', catalog, re.MULTILINE)
+    if match is None:
+        raise AssertionError("the version catalog pins no Robolectric version")
+    return match.group(1)
+
+
+def configured_robolectric_sdk_levels():
+    levels = set()
+    for source in ROOT.glob("**/src/test/**/*.kt"):
+        if "build" in source.parts:
+            continue
+        for match in re.finditer(r"@Config\(sdk = \[([0-9, ]*)\]", source.read_text()):
+            levels.update(int(level) for level in match.group(1).split(",") if level.strip())
+    return levels
+
+
+ROBOLECTRIC_RUNTIME_JARS = {
+    "4.17": {28: "9-robolectric-4913185-2-i7", 35: "15-robolectric-13954326-i7"},
+}
+
+
+class PrefetchRobolectricRuntimeVersionsTest(unittest.TestCase):
+    def test_prefetch_versions_are_the_runtime_jars_the_pinned_robolectric_resolves(self):
+        version = pinned_robolectric_version()
+        if version not in ROBOLECTRIC_RUNTIME_JARS:
+            self.fail(
+                f"Robolectric {version} has no recorded runtime jars. Read its "
+                "DefaultSdkProvider constant pool, then update ROBOLECTRIC_RUNTIME_JARS "
+                "and the prefetch action together."
+            )
+        expected = ROBOLECTRIC_RUNTIME_JARS[version]
+        self.assertEqual(
+            sorted(expected),
+            sorted(configured_robolectric_sdk_levels()),
+            "a test configures an SDK level the prefetch action does not cover",
+        )
+        self.assertEqual(
+            sorted(expected.values()),
+            sorted(prefetch_versions()),
+            "the prefetch action does not download the runtime jar the pinned Robolectric resolves",
+        )
+
+
 class PrefetchRobolectricRuntimeTest(unittest.TestCase):
     def run_prefetch(self, statuses):
         jar_body = b"robolectric-runtime-jar-fixture\n"
