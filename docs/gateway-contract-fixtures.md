@@ -68,6 +68,13 @@ discover, reconcile, or offer a retry for Runs that exist only in history. This
 known-run-ID limitation is the supported boundary, not a gap to work around
 with derived data.
 
+The 2026-12-13 live capture is the evidence for that whitelist: one 500-message
+session in which 472 messages carry tool fields and 242 carry reasoning fields,
+and a scan of 80 sessions that found 16 distinct called function names. The
+captured messages also carry `finish_reason`, `session_id`, and `token_count`;
+the client reads none of them, and a history row derives only from the fields
+above.
+
 The required capability endpoints are the pinned `endpoints` table entries the
 client calls:
 
@@ -95,11 +102,85 @@ the Gateway queued a note, not that the agent read it: the next `tool.started`
 record on the same Run is the delivery boundary the client reads. A terminal
 `run.completed`, `run.failed`, or `run.cancelled` record may carry
 `pending_steer`, a note that never reached the agent; the client replays it as
-the next user turn rather than dropping it. Known tool, approval, reasoning, and
-subagent events indicate an active Run but do not expose tool or provider
-administration. Other event types are ignored. The current adapter has no
+the next user turn rather than dropping it. Tool, approval, reasoning, and
+subagent events indicate an active Run; the four transcript kinds of
+[Run transcript events](#run-transcript-events) additionally carry the payload a
+row draws, and no event exposes tool or provider administration. Other event
+types are ignored. The current adapter has no
 server event cursor or event-ID deduplication claim; it prevents duplicate
 observers locally. Unknown fields and events must not invent client behavior.
+
+### Run transcript events
+
+Four event kinds carry the transcript payload. They are the whole shape: a
+record carries the keys below, every other key is ignored, and no event carries
+a diff, a changed-file list, an image reference, or a process handle.
+
+| Event | Payload | Meaning |
+| --- | --- | --- |
+| `tool.started` | `{tool, preview, tool_call_id?}` | Opens one tool row; `preview` is the call's short argument text |
+| `tool.completed` | `{tool, duration, error?, tool_call_id?, preview}` | Settles the same row; `preview` is a redacted result summary capped at 500 characters |
+| `reasoning.available` | `{text}` | One bounded reasoning preview, never the full reasoning body |
+| `subagent.start`, `subagent.complete` | a bounded preview and an agent label when present | Opens and settles one delegation row |
+
+`tool_call_id` is optional on both tool kinds: an older payload omits it, and the
+client then keys the row on a per-Run sequence. `duration` is the tool's wire
+duration in seconds, rounded to three decimals. `error` is the Gateway's failure
+flag, a boolean: `false` on a successful call and `true` on a failed one. The
+Gateway redacts the `tool.completed` preview before it truncates, so a cut never
+leaves a secret's prefix on the wire, and the field may be empty when the result
+has no summary.
+
+`reasoning.available` carries one preview per record; the Gateway caps it at 500
+characters. Repeated records belong to the same assistant turn, so the client
+appends them to the one reasoning block instead of opening a second one.
+
+`subagent.start` and `subagent.complete` carry the preview under `preview`, the
+agent label under `model` when present, the child's identity under `subagent_id`
+when present, the child's duration in seconds under `duration_seconds` on
+complete, and the child's own outcome under `status` when present. `status`
+belongs to the child, not to the Run.
+
+The delegation tool name is `delegate_task`. That name is recorded evidence, not
+an advertised vocabulary: it is the called function name observed in live session
+history on 2026-12-13 — 16 distinct function names across 80 sessions, with
+`delegate_task` among them. A history row uses it as a rendering hint, and a
+differently spelled name draws a tool row instead.
+
+Both rows of this surface are additive-optional feature rows on
+`GET /v1/capabilities`. `tool_progress_events` gates the tool and subagent rows,
+and `reasoning_streaming` gates the reasoning block. Neither is a requirement: an
+absent row, a row that reports no support, a row of an unexpected shape, and an
+endpoints-table entry of the same name with a different method or path all leave
+connection verification unchanged and disable only the rows that need them.
+
+#### Observed against the deployed Gateway
+
+The deployed stream writes `seq` and `timestamp` on every record; the client
+ignores both. A live `tool.completed` records `error` as a boolean, an empty
+`preview` for a tool whose result has no summary, and `duration` as `0` when the
+tool reported no duration. A live `subagent.complete` carries the child's
+`status`, for example `completed`, beside `duration_seconds` and `model`. The
+`tool_call_id` key and the settled preview are additive over the pinned
+`hermes_revision`: the pinned baseline writes `{tool, preview}` and
+`{tool, duration, error}` without them.
+
+Two readings in the shipped payload reader are narrower than this shape. This
+fixture set records them and changes neither, because a wider reading is a
+product change:
+
+- an `error` is read only from a non-blank string, so the boolean flag records
+  as no error and the row settles;
+- a subagent preview is read from `text`, the spelling the in-process relay
+  uses, not from the `preview` key this stream writes.
+
+Pinned fixtures:
+
+| Shape | Fixture |
+| --- | --- |
+| The four transcript kinds in one stream, with and without `tool_call_id`, success, error, repeated reasoning, a delegation pair, and a preview at the 500-character cap | [`runs/observation-transcript.sse`](../fixtures/mercurio/contracts/runs/observation-transcript.sse) |
+| A terminal Run that ends under a tool row and a subagent row still open | [`runs/observation-terminal-open-row.sse`](../fixtures/mercurio/contracts/runs/observation-terminal-open-row.sse) |
+| A `subagent.complete` carrying the child's `status` | [`runs/observation-subagent-child-status.sse`](../fixtures/mercurio/contracts/runs/observation-subagent-child-status.sse) |
 
 ### Run control and pending prompts
 
