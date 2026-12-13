@@ -8,6 +8,7 @@ import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunPresentationState
 import org.mercurio.client.feature.entry.domain.RunReasoningBlock
 import org.mercurio.client.feature.entry.domain.RunReasoningBlockState
+import org.mercurio.client.feature.entry.domain.RunSubagentRow
 import org.mercurio.client.feature.entry.domain.RunToolRow
 import org.mercurio.client.feature.entry.domain.RunToolRowState
 import org.mercurio.client.feature.entry.domain.SessionId
@@ -861,6 +862,47 @@ internal object ChatDesignFixtures {
 
     fun reasoningBlockSettled(): SessionDetailState = reasoningBlockDetail(state = RunReasoningBlockState.SETTLED)
 
+    fun subagentRowRunning(): SessionDetailState =
+        subagentRowDetail(rows = listOf(RunSubagentRow(SUBAGENT_KEY, "researcher", preview = SUBAGENT_GOAL)))
+
+    fun subagentRowSettled(): SessionDetailState =
+        subagentRowDetail(
+            rows =
+                listOf(
+                    RunSubagentRow(
+                        SUBAGENT_KEY,
+                        "researcher",
+                        RunToolRowState.SETTLED,
+                        preview = SUBAGENT_RESULT,
+                        durationSeconds = 3.4,
+                    ),
+                ),
+        )
+
+    fun subagentRowWithoutALabel(): SessionDetailState =
+        subagentRowDetail(rows = listOf(RunSubagentRow(UNLABELLED_SUBAGENT_KEY, label = null, preview = SUBAGENT_GOAL)))
+
+    private fun subagentRowDetail(rows: List<RunSubagentRow>): SessionDetailState =
+        details(
+            toolProgressEvents = true,
+            content =
+                content(
+                    latestRun = Run(runId, sessionId, RunPresentationState.RUNNING.name.lowercase()),
+                    latestRunState = RunPresentationState.RUNNING,
+                    activeResponse =
+                        SessionMessageUiState(
+                            id = "active-response:${runId.value}",
+                            role = "assistant",
+                            content = null,
+                            runId = runId,
+                            runState = RunPresentationState.RUNNING,
+                            timestamp = later,
+                            isStreaming = true,
+                            transcriptRows = rows.map(RunSubagentRow::toTranscriptRow),
+                        ),
+                ),
+        )
+
     private fun reasoningBlockDetail(state: RunReasoningBlockState): SessionDetailState {
         val streaming = state == RunReasoningBlockState.LIVE
         val runState = if (streaming) RunPresentationState.RUNNING else RunPresentationState.SUCCEEDED
@@ -921,6 +963,15 @@ internal object ChatDesignFixtures {
             "Read the manifest before re-recording, then re-record only the drifted set."
 
     private const val REASONING_ANSWER = "Two checks failed. The app builds; the gate stops the release."
+
+    private const val SUBAGENT_KEY = "sub-researcher"
+
+    private const val UNLABELLED_SUBAGENT_KEY = "sub-unlabelled"
+
+    private const val SUBAGENT_GOAL =
+        "Scan the parser tree for the tool_call_id default and report every read site."
+
+    private const val SUBAGENT_RESULT = "4 read sites, no default found"
 
     private const val CAPPED_PREVIEW =
         "12 files match. The reducer builds the row key from tool_call_id when the event carries it and " +

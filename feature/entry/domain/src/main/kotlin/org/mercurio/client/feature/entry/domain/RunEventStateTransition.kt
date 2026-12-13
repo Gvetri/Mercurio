@@ -34,6 +34,7 @@ object RunEventStateTransition {
         val terminal = nextState.isTerminal()
         val runEnded = hasRunEnded(current, nextRun, event, terminal)
         val toolRows = toolRowsAfter(current, event, runEnded)
+        val subagentRows = subagentRowsAfter(current, event, runEnded)
         val reasoningBlock = RunReasoningBlockTransitions.apply(current.reasoningBlock, event, runEnded)
         return current.copy(
             run = nextRun,
@@ -50,6 +51,8 @@ object RunEventStateTransition {
             toolRows = toolRows.rows,
             nextToolRowSequence = toolRows.nextSequence,
             reasoningBlock = reasoningBlock,
+            subagentRows = subagentRows.rows,
+            nextSubagentRowSequence = subagentRows.nextSequence,
         )
     }
 
@@ -75,6 +78,17 @@ object RunEventStateTransition {
             runEnded,
         )
 
+    private fun subagentRowsAfter(
+        current: RunObservationState,
+        event: RunEvent,
+        runEnded: Boolean,
+    ): RunSubagentRows =
+        RunSubagentRowTransitions.apply(
+            RunSubagentRows(current.subagentRows, current.nextSubagentRowSequence),
+            event,
+            runEnded,
+        )
+
     private fun alreadyProcessed(
         current: RunObservationState,
         event: RunEvent,
@@ -92,6 +106,7 @@ object RunEventStateTransition {
                 isStreaming = false,
                 isStreamInterrupted = true,
                 toolRows = RunToolRowTransitions.settleOpen(RunToolRows(current.toolRows)).rows,
+                subagentRows = RunSubagentRowTransitions.settleOpen(RunSubagentRows(current.subagentRows)).rows,
                 reasoningBlock = RunReasoningBlockTransitions.settle(current.reasoningBlock),
             )
         }
@@ -108,6 +123,8 @@ object RunEventStateTransition {
             RunEventType.TOOL_STARTED,
             RunEventType.TOOL_COMPLETED,
             RunEventType.REASONING_AVAILABLE,
+            RunEventType.SUBAGENT_STARTED,
+            RunEventType.SUBAGENT_COMPLETED,
             -> RunPresentationState.RUNNING
             RunEventType.COMPLETING -> RunPresentationState.COMPLETING
             RunEventType.SUCCEEDED -> RunPresentationState.SUCCEEDED

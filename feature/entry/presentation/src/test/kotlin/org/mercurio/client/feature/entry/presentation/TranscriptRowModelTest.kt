@@ -10,6 +10,7 @@ import org.mercurio.client.feature.entry.domain.RunObservationState
 import org.mercurio.client.feature.entry.domain.RunPresentationState
 import org.mercurio.client.feature.entry.domain.RunReasoningBlock
 import org.mercurio.client.feature.entry.domain.RunReasoningBlockState
+import org.mercurio.client.feature.entry.domain.RunSubagentRow
 import org.mercurio.client.feature.entry.domain.RunToolRow
 import org.mercurio.client.feature.entry.domain.RunToolRowState
 import org.mercurio.client.feature.entry.domain.SessionId
@@ -174,6 +175,93 @@ class TranscriptRowModelTest {
         val message = RunObservationState(run = run, state = RunPresentationState.RUNNING).toSessionMessageUiState()
 
         assertTrue(message.transcriptRows.isEmpty())
+    }
+
+    @Test
+    fun a_running_subagent_row_keeps_its_label_and_preview() {
+        val row = RunSubagentRow("sub-1", "researcher", preview = "Scan the parser tree.").toTranscriptRow()
+
+        assertEquals("sub-1", row.key)
+        assertEquals(TranscriptRowKind.SUBAGENT, row.kind)
+        assertEquals(UiText.Value("researcher"), row.label)
+        assertEquals(UiText.Resource(R.string.chat_tool_row_running), row.meta)
+        assertEquals(TranscriptRowState.RUNNING, row.state)
+        assertEquals("Scan the parser tree.", row.preview)
+        assertNull(row.capNote)
+    }
+
+    @Test
+    fun a_subagent_row_without_a_label_renders_the_placeholder() {
+        val row = RunSubagentRow("sub-1", label = null, preview = "Scan the parser tree.").toTranscriptRow()
+
+        assertEquals(UiText.Resource(R.string.chat_subagent_row_label), row.label)
+        assertEquals(TranscriptRowKind.SUBAGENT, row.kind)
+    }
+
+    @Test
+    fun a_settled_subagent_row_states_its_duration() {
+        val row =
+            RunSubagentRow("sub-1", "researcher", RunToolRowState.SETTLED, durationSeconds = 3.4).toTranscriptRow()
+
+        assertEquals(TranscriptRowState.SETTLED, row.state)
+        assertEquals(UiText.Resource(R.string.chat_tool_row_duration_format, listOf("3.4")), row.meta)
+    }
+
+    @Test
+    fun a_settled_subagent_row_without_a_duration_invents_none() {
+        val row = RunSubagentRow("sub-1", "researcher", RunToolRowState.SETTLED).toTranscriptRow()
+
+        assertEquals(UiText.Resource(R.string.chat_tool_row_settled), row.meta)
+    }
+
+    @Test
+    fun a_subagent_row_the_run_ended_under_states_that_it_ended_without_a_result() {
+        val row = RunSubagentRow("sub-1", "researcher", RunToolRowState.ENDED_WITHOUT_RESULT).toTranscriptRow()
+
+        assertEquals(TranscriptRowState.ENDED_WITHOUT_RESULT, row.state)
+        assertEquals(UiText.Resource(R.string.chat_tool_row_ended), row.meta)
+    }
+
+    @Test
+    fun a_subagent_preview_is_kept_whole_and_states_no_tool_cap() {
+        val text = "a".repeat(TRANSCRIPT_ROW_PREVIEW_CAP + 120)
+        val row = RunSubagentRow("sub-1", "researcher", preview = text).toTranscriptRow()
+
+        assertEquals(text, row.preview)
+        assertNull(row.capNote)
+    }
+
+    @Test
+    fun the_capability_gate_drops_the_subagent_rows_too() {
+        val message =
+            SessionMessageUiState(
+                id = "active-response:run-1",
+                role = "assistant",
+                content = "Answer",
+                transcriptRows = listOf(RunSubagentRow("sub-1", "researcher").toTranscriptRow()),
+            )
+
+        assertTrue(chatRow(message, showTranscriptRows = false).transcriptRows.isEmpty())
+        assertEquals(1, chatRow(message, showTranscriptRows = true).transcriptRows.size)
+        assertTrue(chatRow(message, showReasoning = true).transcriptRows.isEmpty())
+    }
+
+    @Test
+    fun the_subagent_rows_follow_the_tool_rows_of_the_turn() {
+        val run = Run(RunId("run-1"), SessionId("session-1"), "running")
+        val message =
+            RunObservationState(
+                run = run,
+                state = RunPresentationState.RUNNING,
+                toolRows = listOf(RunToolRow("call-1", "shell")),
+                subagentRows = listOf(RunSubagentRow("sub-1", "researcher"), RunSubagentRow("sub-2", "shell")),
+            ).toSessionMessageUiState()
+
+        assertEquals(
+            listOf(TranscriptRowKind.TOOL, TranscriptRowKind.SUBAGENT, TranscriptRowKind.SUBAGENT),
+            message.transcriptRows.map(TranscriptRowUi::kind),
+        )
+        assertEquals(listOf("call-1", "sub-1", "sub-2"), message.transcriptRows.map(TranscriptRowUi::key))
     }
 
     @Test

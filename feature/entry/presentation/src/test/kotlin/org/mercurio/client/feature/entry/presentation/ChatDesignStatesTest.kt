@@ -793,6 +793,66 @@ class ChatDesignStatesTest {
         captureChat(detail = ChatDesignFixtures.reasoningBlockLive(), dark = true, fontScale = 2f)
     }
 
+    @Test
+    fun chat_80_subagent_row_running_light() {
+        captureChat(detail = ChatDesignFixtures.subagentRowRunning(), dark = false)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_80_subagent_row_running_dark() {
+        captureChat(detail = ChatDesignFixtures.subagentRowRunning(), dark = true)
+    }
+
+    @Test
+    fun chat_81_subagent_row_running_expanded_light() {
+        captureChat(
+            detail = ChatDesignFixtures.subagentRowRunning(),
+            dark = false,
+            beforeCapture = { composeTestRule.onNodeWithTag(SUBAGENT_ROW_TAG).performClick() },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_81_subagent_row_running_expanded_dark() {
+        captureChat(
+            detail = ChatDesignFixtures.subagentRowRunning(),
+            dark = true,
+            beforeCapture = { composeTestRule.onNodeWithTag(SUBAGENT_ROW_TAG).performClick() },
+        )
+    }
+
+    @Test
+    fun chat_82_subagent_row_settled_expanded_light() {
+        captureChat(
+            detail = ChatDesignFixtures.subagentRowSettled(),
+            dark = false,
+            beforeCapture = { composeTestRule.onNodeWithTag(SUBAGENT_ROW_TAG).performClick() },
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_82_subagent_row_settled_expanded_dark() {
+        captureChat(
+            detail = ChatDesignFixtures.subagentRowSettled(),
+            dark = true,
+            beforeCapture = { composeTestRule.onNodeWithTag(SUBAGENT_ROW_TAG).performClick() },
+        )
+    }
+
+    @Test
+    fun chat_83_subagent_row_without_a_label_light() {
+        captureChat(detail = ChatDesignFixtures.subagentRowWithoutALabel(), dark = false)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp-night")
+    fun chat_83_subagent_row_without_a_label_dark() {
+        captureChat(detail = ChatDesignFixtures.subagentRowWithoutALabel(), dark = true)
+    }
+
     private fun reasoningBlockTag(): String =
         "chat-reasoning-block-" + CHAT_REASONING_ROW_KEY_PREFIX + ChatDesignFixtures.runId.value
 
@@ -815,5 +875,9 @@ class ChatDesignStatesTest {
         beforeCapture()
         composeTestRule.waitForIdle()
         composeTestRule.onRoot().captureRoboImage()
+    }
+
+    private companion object {
+        const val SUBAGENT_ROW_TAG = "chat-subagent-row-sub-researcher"
     }
 }

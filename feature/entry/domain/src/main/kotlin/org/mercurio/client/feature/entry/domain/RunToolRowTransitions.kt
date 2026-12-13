@@ -40,18 +40,25 @@ internal object RunToolRowTransitions {
                 RunEventType.APPROVAL_REQUEST,
                 RunEventType.CLARIFY_REQUEST,
                 RunEventType.STEERED,
+                RunEventType.TOOL_STARTED,
+                RunEventType.TOOL_COMPLETED,
                 RunEventType.REASONING_AVAILABLE,
+                RunEventType.SUBAGENT_STARTED,
+                RunEventType.SUBAGENT_COMPLETED,
                 -> current
             }
         return if (runEnded) settleOpen(next) else next
     }
 
-    fun settleOpen(current: RunToolRows): RunToolRows =
-        if (current.rows.none { row -> row.state == RunToolRowState.RUNNING }) {
-            current
-        } else {
-            current.copy(rows = current.rows.map { row -> row.endedWithoutResult() })
-        }
+    fun settleOpen(current: RunToolRows): RunToolRows {
+        val rows =
+            RunEventRowSettlement.settleOpen(
+                current.rows,
+                { row -> row.state == RunToolRowState.RUNNING },
+                RunToolRow::endedWithoutResult,
+            )
+        return if (rows === current.rows) current else current.copy(rows = rows)
+    }
 
     private fun opened(
         current: RunToolRows,

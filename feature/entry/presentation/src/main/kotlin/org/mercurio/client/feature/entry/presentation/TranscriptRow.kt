@@ -55,7 +55,8 @@ import androidx.compose.ui.unit.takeOrElse
  * The reasoning block is the family's second variant: one text control that reads
  * `reasoning preview · <state>` with a chevron that points down while closed and up once open, and
  * the bounded preview under it. The whole control is the 48 dp target, so the label itself opens
- * the block.
+ * the block. The delegation row is the third: an indented child row with a branch glyph and a state
+ * dot before the state word or the duration.
  */
 @Composable
 internal fun TranscriptRow(
@@ -69,6 +70,8 @@ internal fun TranscriptRow(
             ToolTranscriptRow(row = row, expanded = expanded, onToggle = onToggle, modifier = modifier)
         TranscriptRowKind.REASONING ->
             ReasoningTranscriptRow(row = row, expanded = expanded, onToggle = onToggle, modifier = modifier)
+        TranscriptRowKind.SUBAGENT ->
+            SubagentTranscriptRow(row = row, expanded = expanded, onToggle = onToggle, modifier = modifier)
     }
 }
 
@@ -177,7 +180,7 @@ private fun TranscriptRowHead(
 }
 
 @Composable
-private fun TranscriptRowPreview(
+internal fun TranscriptRowPreview(
     preview: String,
     capNote: UiText?,
 ) {
@@ -211,7 +214,7 @@ private fun TranscriptRowPreview(
 }
 
 @Composable
-private fun TranscriptRowDisclosure(
+internal fun TranscriptRowDisclosure(
     expanded: Boolean,
     tint: Color,
 ) {
@@ -248,6 +251,12 @@ internal fun TranscriptRowKind.disclosureLabel(expanded: Boolean): Int =
             if (expanded) R.string.chat_tool_row_hide_preview else R.string.chat_tool_row_show_preview
         TranscriptRowKind.REASONING ->
             if (expanded) R.string.chat_reasoning_hide_preview else R.string.chat_reasoning_show_preview
+        TranscriptRowKind.SUBAGENT ->
+            if (expanded) {
+                R.string.chat_subagent_row_hide_preview
+            } else {
+                R.string.chat_subagent_row_show_preview
+            }
     }
 
 @Composable

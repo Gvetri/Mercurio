@@ -32,6 +32,8 @@ internal object RunReasoningBlockTransitions {
                 RunEventType.STEERED,
                 RunEventType.TOOL_STARTED,
                 RunEventType.TOOL_COMPLETED,
+                RunEventType.SUBAGENT_STARTED,
+                RunEventType.SUBAGENT_COMPLETED,
                 -> current
             }
         return if (runEnded) settle(appended) else appended

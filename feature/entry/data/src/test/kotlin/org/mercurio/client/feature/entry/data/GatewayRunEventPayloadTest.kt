@@ -139,6 +139,90 @@ class GatewayRunEventPayloadTest {
         assertNull(requireNotNull(event).reasoning)
     }
 
+    @Test
+    fun a_subagent_start_record_parses_its_label_and_preview() {
+        val event =
+            parse(
+                """{"event":"subagent.start","run_id":"run-1","goal":"Scan the parser tree.",""" +
+                    """"text":"Scan the parser tree for the tool_call_id default.","model":"researcher",""" +
+                    """"subagent_id":"sub-1","task_count":2,"task_index":0}""",
+            )
+
+        assertEquals(RunEventType.SUBAGENT_STARTED, requireNotNull(event).type)
+        assertEquals("running", event.status)
+        val subagent = requireNotNull(event.subagent)
+        assertEquals("researcher", subagent.label)
+        assertEquals("Scan the parser tree for the tool_call_id default.", subagent.preview)
+        assertEquals("sub-1", subagent.subagentId)
+        assertNull(subagent.durationSeconds)
+        assertNull(event.tool)
+        assertNull(event.reasoning)
+    }
+
+    @Test
+    fun a_subagent_record_without_a_label_parses_without_one() {
+        val event =
+            parse(
+                """{"event":"subagent.start","run_id":"run-1","goal":"Scan the parser tree.",""" +
+                    """"text":"Scan the parser tree for the tool_call_id default."}""",
+            )
+
+        val subagent = requireNotNull(requireNotNull(event).subagent)
+        assertNull(subagent.label)
+        assertNull(subagent.subagentId)
+        assertEquals("Scan the parser tree for the tool_call_id default.", subagent.preview)
+    }
+
+    @Test
+    fun a_subagent_complete_record_parses_its_duration() {
+        val event =
+            parse(
+                """{"event":"subagent.complete","run_id":"run-1","text":"4 read sites, no default found",""" +
+                    """"model":"researcher","subagent_id":"sub-1","duration_seconds":3.4,"status":"completed"}""",
+            )
+
+        assertEquals(RunEventType.SUBAGENT_COMPLETED, requireNotNull(event).type)
+        val subagent = requireNotNull(event.subagent)
+        assertEquals("4 read sites, no default found", subagent.preview)
+        assertEquals(3.4, requireNotNull(subagent.durationSeconds), 0.0)
+    }
+
+    @Test
+    fun a_subagent_duration_that_is_not_a_finite_number_reads_as_absent() {
+        listOf("\"soon\"", "1e400", "-1").forEach { duration ->
+            val event =
+                parse("""{"event":"subagent.complete","run_id":"run-1","duration_seconds":$duration}""")
+
+            assertNull(
+                "duration $duration must read as absent",
+                requireNotNull(requireNotNull(event).subagent).durationSeconds,
+            )
+        }
+    }
+
+    @Test
+    fun a_subagent_record_with_no_payload_field_still_carries_its_payload() {
+        listOf("subagent.start", "subagent.complete").forEach { name ->
+            val event = parse("""{"event":"$name","run_id":"run-1"}""")
+
+            val subagent = requireNotNull(requireNotNull(event).subagent) { "$name must open a row" }
+            assertNull(subagent.label)
+            assertNull(subagent.preview)
+            assertNull(subagent.durationSeconds)
+        }
+    }
+
+    @Test
+    fun a_non_subagent_record_carries_no_subagent_payload() {
+        val event =
+            parse(
+                """{"event":"message.delta","run_id":"run-1","delta":"hello","text":"preview",""" +
+                    """"model":"researcher","subagent_id":"sub-1"}""",
+            )
+
+        assertNull(requireNotNull(event).subagent)
+    }
+
     private fun parse(data: String): RunEvent? =
         GatewayJsonParser.parseRunEvent("run observation", GatewaySseFrame(data))
 }

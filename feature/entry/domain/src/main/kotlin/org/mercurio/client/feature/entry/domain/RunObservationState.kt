@@ -10,6 +10,8 @@ data class RunObservationState(
     val toolRows: List<RunToolRow> = emptyList(),
     val nextToolRowSequence: Int = 0,
     val reasoningBlock: RunReasoningBlock? = null,
+    val subagentRows: List<RunSubagentRow> = emptyList(),
+    val nextSubagentRowSequence: Int = 0,
 ) {
     fun transition(event: RunEvent): RunObservationState = RunEventStateTransition.apply(this, event)
 

@@ -22,6 +22,7 @@ import org.mercurio.client.feature.entry.domain.RunEvent
 import org.mercurio.client.feature.entry.domain.RunEventType
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunReasoningEvent
+import org.mercurio.client.feature.entry.domain.RunSubagentEvent
 import org.mercurio.client.feature.entry.domain.RunToolEvent
 import org.mercurio.client.feature.entry.domain.Session
 import org.mercurio.client.feature.entry.domain.SessionHistory
@@ -259,6 +260,7 @@ internal object GatewayJsonParser {
             pendingSteer = GatewayJsonFields.optionalString(root, "pending_steer", operation),
             tool = GatewayToolPayloadParser.parse(root, eventType),
             reasoning = GatewayReasoningPayloadParser.parse(root, eventType),
+            subagent = GatewaySubagentPayloadParser.parse(root, eventType),
         )
     }
 }
@@ -281,12 +283,12 @@ private object GatewayJsonElements {
             "tool.started" to RunEventType.TOOL_STARTED,
             "tool.completed" to RunEventType.TOOL_COMPLETED,
             "reasoning.available" to RunEventType.REASONING_AVAILABLE,
+            "subagent.start" to RunEventType.SUBAGENT_STARTED,
+            "subagent.complete" to RunEventType.SUBAGENT_COMPLETED,
         )
 
     private val ACTIVE_RUN_ONLY_EVENTS: Set<String> =
         setOf(
-            "subagent.start",
-            "subagent.complete",
             "approval.responded",
         )
 
@@ -401,39 +403,73 @@ private object GatewayJsonElements {
     }
 }
 
+/** The optional value readers the typed run-event payloads share. */
+private object GatewayRunEventFields {
+    fun text(
+        root: JsonObject,
+        path: String,
+    ): String? = (root[path] as? JsonPrimitive)?.takeIf { value -> value.isString }?.content
+
+    fun scalar(
+        root: JsonObject,
+        path: String,
+    ): String? = (root[path] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
+
+    fun durationSeconds(
+        root: JsonObject,
+        path: String,
+    ): Double? =
+        (root[path] as? JsonPrimitive)
+            ?.content
+            ?.toDoubleOrNull()
+            ?.takeIf { value -> value.isFinite() && value >= 0 }
+}
+
 private object GatewayToolPayloadParser {
     fun parse(
         root: JsonObject,
         eventType: RunEventType,
     ): RunToolEvent? {
         val isToolEvent = eventType == RunEventType.TOOL_STARTED || eventType == RunEventType.TOOL_COMPLETED
-        val tool = if (isToolEvent) text(root, "tool")?.takeIf(String::isNotBlank) else null
+        val tool =
+            if (isToolEvent) {
+                GatewayRunEventFields.text(root, "tool")?.takeIf(String::isNotBlank)
+            } else {
+                null
+            }
         return tool?.let { name ->
             RunToolEvent(
                 tool = name,
-                preview = text(root, "preview"),
-                toolCallId = scalar(root, "tool_call_id"),
-                durationSeconds = durationSeconds(root),
-                error = text(root, "error")?.takeIf(String::isNotBlank),
+                preview = GatewayRunEventFields.text(root, "preview"),
+                toolCallId = GatewayRunEventFields.scalar(root, "tool_call_id"),
+                durationSeconds = GatewayRunEventFields.durationSeconds(root, "duration"),
+                error = GatewayRunEventFields.text(root, "error")?.takeIf(String::isNotBlank),
             )
         }
     }
+}
 
-    private fun text(
+/**
+ * The typed payload of the two delegation events.
+ *
+ * Every field is optional: the Gateway sends the bounded preview under `text`, the agent label under
+ * `model` when the delegation names one, the child's identity under `subagent_id`, and the duration
+ * under `duration_seconds` on completion. A delegation event with none of them still carries its
+ * payload, because the row exists for the delegation itself, not for its text.
+ */
+private object GatewaySubagentPayloadParser {
+    fun parse(
         root: JsonObject,
-        path: String,
-    ): String? = (root[path] as? JsonPrimitive)?.takeIf { value -> value.isString }?.content
-
-    private fun scalar(
-        root: JsonObject,
-        path: String,
-    ): String? = (root[path] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
-
-    private fun durationSeconds(root: JsonObject): Double? =
-        (root["duration"] as? JsonPrimitive)
-            ?.content
-            ?.toDoubleOrNull()
-            ?.takeIf { value -> value.isFinite() && value >= 0 }
+        eventType: RunEventType,
+    ): RunSubagentEvent? {
+        if (eventType != RunEventType.SUBAGENT_STARTED && eventType != RunEventType.SUBAGENT_COMPLETED) return null
+        return RunSubagentEvent(
+            label = GatewayRunEventFields.scalar(root, "model"),
+            preview = GatewayRunEventFields.text(root, "text"),
+            durationSeconds = GatewayRunEventFields.durationSeconds(root, "duration_seconds"),
+            subagentId = GatewayRunEventFields.scalar(root, "subagent_id"),
+        )
+    }
 }
 
 private object GatewayReasoningPayloadParser {
@@ -442,9 +478,7 @@ private object GatewayReasoningPayloadParser {
         eventType: RunEventType,
     ): RunReasoningEvent? {
         if (eventType != RunEventType.REASONING_AVAILABLE) return null
-        return (root["text"] as? JsonPrimitive)
-            ?.takeIf { value -> value.isString }
-            ?.content
+        return GatewayRunEventFields.text(root, "text")
             ?.takeIf(String::isNotBlank)
             ?.let(::RunReasoningEvent)
     }
@@ -754,6 +788,8 @@ private fun RunEventType.defaultStatus(): String =
         RunEventType.TOOL_STARTED,
         RunEventType.TOOL_COMPLETED,
         RunEventType.REASONING_AVAILABLE,
+        RunEventType.SUBAGENT_STARTED,
+        RunEventType.SUBAGENT_COMPLETED,
         -> "running"
         RunEventType.COMPLETING -> "completing"
         RunEventType.COMPLETED -> "succeeded"
