@@ -15,6 +15,11 @@ data class RunEvent(
      * payload with no text.
      */
     val reasoning: RunReasoningEvent? = null,
+    /**
+     * The typed payload of a `subagent.start` or `subagent.complete` event; absent for every other
+     * kind and for an event built without one.
+     */
+    val subagent: RunSubagentEvent? = null,
 ) {
     val delta: String?
         get() = text

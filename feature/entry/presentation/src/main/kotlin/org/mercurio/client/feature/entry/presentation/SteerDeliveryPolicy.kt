@@ -31,6 +31,8 @@ internal fun steerAfterEvent(
         RunEventType.STEERED,
         RunEventType.TOOL_COMPLETED,
         RunEventType.REASONING_AVAILABLE,
+        RunEventType.SUBAGENT_STARTED,
+        RunEventType.SUBAGENT_COMPLETED,
         -> notes
     }
 

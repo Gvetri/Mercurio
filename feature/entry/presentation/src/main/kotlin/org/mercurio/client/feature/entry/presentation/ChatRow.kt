@@ -61,7 +61,7 @@ internal fun chatRow(
         transcriptRows =
             message.transcriptRows.filter { row ->
                 when (row.kind) {
-                    TranscriptRowKind.TOOL -> showTranscriptRows
+                    TranscriptRowKind.TOOL, TranscriptRowKind.SUBAGENT -> showTranscriptRows
                     TranscriptRowKind.REASONING -> showReasoning
                 }
             },

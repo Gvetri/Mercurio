@@ -301,6 +301,9 @@
     <string name="chat_reasoning_control">%1$s · %2$s</string>
     <string name="chat_reasoning_show_preview">Show the reasoning preview</string>
     <string name="chat_reasoning_hide_preview">Hide the reasoning preview</string>
+    <string name="chat_subagent_row_label">Subagent</string>
+    <string name="chat_subagent_row_show_preview">Show the delegation preview</string>
+    <string name="chat_subagent_row_hide_preview">Hide the delegation preview</string>
     <string name="chat_time_now">now</string>
     <string name="chat_run_label">run %1$s</string>
     <string name="chat_gateway_ready">gateway :: ready</string>

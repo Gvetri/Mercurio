@@ -44,7 +44,8 @@ internal fun RunObservationState.toSessionMessageUiState(
         retryAvailable = isRunRetryEligible(state, retryInput),
         transcriptRows =
             listOfNotNull(reasoningBlock?.toTranscriptRow(CHAT_REASONING_ROW_KEY_PREFIX + run.id.value)) +
-                toolRows.map { row -> row.toTranscriptRow() },
+                toolRows.map { row -> row.toTranscriptRow() } +
+                subagentRows.map { row -> row.toTranscriptRow() },
     )
 
 internal fun SessionHistory.latestRun(): Run? = runs().latestRun()

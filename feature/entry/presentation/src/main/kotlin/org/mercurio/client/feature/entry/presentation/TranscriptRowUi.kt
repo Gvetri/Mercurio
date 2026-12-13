@@ -2,6 +2,7 @@ package org.mercurio.client.feature.entry.presentation
 
 import org.mercurio.client.feature.entry.domain.RunReasoningBlock
 import org.mercurio.client.feature.entry.domain.RunReasoningBlockState
+import org.mercurio.client.feature.entry.domain.RunSubagentRow
 import org.mercurio.client.feature.entry.domain.RunToolRow
 import org.mercurio.client.feature.entry.domain.RunToolRowState
 import java.util.Locale
@@ -18,6 +19,7 @@ enum class TranscriptRowState {
 enum class TranscriptRowKind {
     TOOL,
     REASONING,
+    SUBAGENT,
 }
 
 /**
@@ -65,15 +67,40 @@ internal fun RunReasoningBlock.toTranscriptRow(key: String): TranscriptRowUi =
         preview = text.takeIf(String::isNotBlank),
     )
 
-private fun RunToolRow.metaText(): UiText =
+/**
+ * One delegation as the transcript draws it: the agent label the event carried, or the design's
+ * placeholder when it carried none. The preview is the bounded text the Gateway sent, so the row
+ * states no cap it cannot honour.
+ */
+internal fun RunSubagentRow.toTranscriptRow(): TranscriptRowUi =
+    TranscriptRowUi(
+        key = key,
+        label = label?.let(UiText::Value) ?: UiText.Resource(R.string.chat_subagent_row_label),
+        meta = rowMetaText(state, durationSeconds),
+        state = state.toTranscriptRowState(),
+        kind = TranscriptRowKind.SUBAGENT,
+        preview = preview,
+    )
+
+private fun RunToolRow.metaText(): UiText = rowMetaText(state, durationSeconds)
+
+private fun rowMetaText(
+    state: RunToolRowState,
+    durationSeconds: Double?,
+): UiText =
     when (state) {
         RunToolRowState.RUNNING -> UiText.Resource(R.string.chat_tool_row_running)
-        RunToolRowState.SETTLED -> durationMeta(UiText.Resource(R.string.chat_tool_row_settled))
-        RunToolRowState.FAILED -> durationMeta(UiText.Resource(R.string.chat_tool_row_failed))
+        RunToolRowState.SETTLED ->
+            durationMeta(state, durationSeconds, UiText.Resource(R.string.chat_tool_row_settled))
+        RunToolRowState.FAILED -> durationMeta(state, durationSeconds, UiText.Resource(R.string.chat_tool_row_failed))
         RunToolRowState.ENDED_WITHOUT_RESULT -> UiText.Resource(R.string.chat_tool_row_ended)
     }
 
-private fun RunToolRow.durationMeta(absent: UiText): UiText =
+private fun durationMeta(
+    state: RunToolRowState,
+    durationSeconds: Double?,
+    absent: UiText,
+): UiText =
     durationSeconds
         ?.takeIf { seconds -> seconds.isFinite() && seconds >= 0 }
         ?.let { seconds -> UiText.Resource(R.string.chat_tool_row_duration_format, listOf(durationText(seconds))) }

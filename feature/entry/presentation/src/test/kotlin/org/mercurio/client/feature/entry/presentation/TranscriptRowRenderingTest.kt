@@ -19,6 +19,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mercurio.client.feature.entry.domain.RunReasoningBlock
 import org.mercurio.client.feature.entry.domain.RunReasoningBlockState
+import org.mercurio.client.feature.entry.domain.RunSubagentRow
 import org.mercurio.client.feature.entry.domain.RunToolRow
 import org.mercurio.client.feature.entry.domain.RunToolRowState
 import org.robolectric.RobolectricTestRunner
@@ -159,6 +160,61 @@ class TranscriptRowRenderingTest {
         assertTrue("The answer must follow the block", control.bottom <= answer.top)
     }
 
+    @Test
+    fun a_running_subagent_row_shows_its_label_and_state_and_reveals_the_preview_on_tap() {
+        renderSubagent(listOf(RunSubagentRow("sub-1", "researcher", preview = SUBAGENT_PREVIEW)))
+
+        composeTestRule.onNodeWithText("researcher").assertIsDisplayed()
+        composeTestRule.onNodeWithText("running").assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Show the delegation preview").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("chat-subagent-row-sub-1").performClick()
+
+        composeTestRule.onNodeWithText(SUBAGENT_PREVIEW).assertIsDisplayed()
+        composeTestRule.onNodeWithContentDescription("Hide the delegation preview").assertIsDisplayed()
+    }
+
+    @Test
+    fun a_subagent_row_without_a_label_states_the_placeholder_the_design_names() {
+        renderSubagent(listOf(RunSubagentRow("sub-2", label = null, preview = SUBAGENT_PREVIEW)))
+
+        composeTestRule.onNodeWithText("Subagent").assertIsDisplayed()
+        composeTestRule.onNodeWithText("running").assertIsDisplayed()
+    }
+
+    @Test
+    fun a_settled_subagent_row_states_its_duration_after_the_state_dot() {
+        renderSubagent(
+            listOf(
+                RunSubagentRow(
+                    "sub-3",
+                    "researcher",
+                    RunToolRowState.SETTLED,
+                    preview = SUBAGENT_RESULT,
+                    durationSeconds = 3.4,
+                ),
+            ),
+        )
+
+        composeTestRule.onNodeWithText("3.4 s").assertIsDisplayed()
+        composeTestRule.onNodeWithText("researcher").assertIsDisplayed()
+    }
+
+    @Test
+    fun a_subagent_row_is_indented_one_spacing_step_under_the_tool_rows() {
+        renderSubagent(
+            rows = listOf(RunSubagentRow("sub-4", "researcher")),
+            toolRows = listOf(RunToolRow("call-9", "grep")),
+        )
+
+        val tool = composeTestRule.onNodeWithText("grep").fetchSemanticsNode().boundsInRoot
+        val subagent = composeTestRule.onNodeWithText("researcher").fetchSemanticsNode().boundsInRoot
+        val indent = subagent.left - tool.left
+        assertTrue(
+            "the delegation row must sit one 16 dp step to the right of the tool row, was $indent px",
+            indent >= with(composeTestRule.density) { 16.dp.toPx() } - 1f,
+        )
+    }
+
     private fun render(
         rows: List<RunToolRow>,
         body: String = "",
@@ -209,6 +265,33 @@ class TranscriptRowRenderingTest {
         composeTestRule.waitForIdle()
     }
 
+    private fun renderSubagent(
+        rows: List<RunSubagentRow>,
+        toolRows: List<RunToolRow> = emptyList(),
+        body: String = "",
+    ) {
+        val message =
+            SessionMessageUiState(
+                id = "active-response:run-1",
+                role = "assistant",
+                content = body.takeIf(String::isNotEmpty),
+                isStreaming = true,
+                transcriptRows =
+                    toolRows.map(RunToolRow::toTranscriptRow) + rows.map(RunSubagentRow::toTranscriptRow),
+            )
+        composeTestRule.setContent {
+            HermesTheme {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ChatMessageRow(
+                        row = chatRow(message, showTranscriptRows = true),
+                        callbacks = inertRowCallbacks(),
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+    }
+
     private fun inertRowCallbacks(): ChatCallbacks =
         ChatCallbacks(
             actions = MessageActions(openLink = {}, copy = {}, share = {}),
@@ -222,5 +305,9 @@ class TranscriptRowRenderingTest {
         const val REASONING_PREVIEW = "Checking the baseline. The manifest pins every PNG."
 
         const val ANSWER_BODY = "The answer follows the block."
+
+        const val SUBAGENT_PREVIEW = "Scan the parser tree for the tool_call_id default and report every read site."
+
+        const val SUBAGENT_RESULT = "4 read sites, no default found"
     }
 }
