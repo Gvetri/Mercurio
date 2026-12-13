@@ -64,7 +64,7 @@ jobs:
           git clone --filter=blob:none https://github.com/Gvetri/Sensei.git sensei-src
           git -C sensei-src checkout "$SENSEI_COMMIT"
           cargo build --release --manifest-path sensei-src/Cargo.toml
-          sensei-src/target/release/sensei --version
+          test -x sensei-src/target/release/sensei
       - name: Run and time the suite on droidsim
         env:
           ANDROID_CLI_APKSIM: '1'
