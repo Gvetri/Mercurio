@@ -11,6 +11,7 @@ import org.mercurio.client.feature.entry.domain.GatewayEndpoint
 import org.mercurio.client.feature.entry.domain.GatewayErrorCategory
 import org.mercurio.client.feature.entry.domain.GatewayException
 import org.mercurio.client.feature.entry.domain.GatewayHistoryMessage
+import org.mercurio.client.feature.entry.domain.GatewayHistoryToolCall
 import org.mercurio.client.feature.entry.domain.ModelCatalog
 import org.mercurio.client.feature.entry.domain.ModelCatalogEntry
 import org.mercurio.client.feature.entry.domain.ModelCatalogSurface
@@ -322,8 +323,30 @@ private object GatewayJsonElements {
             runStatus = GatewayJsonFields.optionalString(message, "run_status", operation),
             runResult = GatewayJsonFields.optionalString(message, "run_result", operation),
             timestamp = messageTimestamp(message, operation),
+            toolName = GatewayJsonFields.optionalString(message, "tool_name", operation),
+            toolCallId = GatewayJsonFields.optionalString(message, "tool_call_id", operation),
+            toolCalls = namedHistoryToolCalls(message),
+            reasoning = GatewayJsonFields.optionalString(message, "reasoning", operation),
+            reasoningContent = GatewayJsonFields.optionalString(message, "reasoning_content", operation),
+            displayKind = GatewayJsonFields.optionalString(message, "display_kind", operation),
         )
     }
+
+    private fun namedHistoryToolCalls(message: JsonObject): List<GatewayHistoryToolCall> =
+        (message["tool_calls"] as? JsonArray)
+            ?.mapNotNull { element -> (element as? JsonObject)?.toHistoryToolCall() }
+            .orEmpty()
+
+    private fun JsonObject.toHistoryToolCall(): GatewayHistoryToolCall? =
+        (this["function"] as? JsonObject)
+            ?.let { function -> (function["name"] as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content }
+            ?.takeIf(String::isNotBlank)
+            ?.let { name -> GatewayHistoryToolCall(id = historyToolCallIdentity(), name = name) }
+
+    private fun JsonObject.historyToolCallIdentity(): String? =
+        listOf("id", "call_id").firstNotNullOfOrNull { field ->
+            (this[field] as? JsonPrimitive)?.takeIf(JsonPrimitive::isString)?.content?.takeIf(String::isNotBlank)
+        }
 
     fun parseModelEntry(
         value: JsonElement,

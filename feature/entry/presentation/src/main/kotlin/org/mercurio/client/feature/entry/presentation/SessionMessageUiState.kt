@@ -49,6 +49,7 @@ internal fun GatewayHistoryMessage.toSessionMessageUiState(
         timestamp = timestamp?.let(::parseGatewayTimestamp),
         failureMessage = if (failed) runFailureMessageFor(modelSelection) else null,
         retryAvailable = isRunRetryEligible(if (failed) RunPresentationState.FAILED else null, retryInput),
+        transcriptRows = toTranscriptRowsUi(),
     )
 }
 
