@@ -11,7 +11,7 @@ name: journey-time
 # flows, wall clock, the ratio between them, and the journeys each driver wins.
 #
 # Manual on purpose: each lane costs a runner and a device-sized chunk of time, and
-# neither should gate a pull request. Add the `run-journey-time` label to a pull
+# neither should gate a pull request. Add the existing `run-maestro` label to a pull
 # request to run both lanes from that branch without merging it first; the label is
 # ignored on forks because their runs get no usable runners.
 
@@ -30,7 +30,7 @@ concurrency:
 jobs:
   sensei:
     name: journey-time-sensei
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.label.name == 'run-journey-time' && !github.event.pull_request.head.repo.fork) }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.label.name == 'run-maestro' && !github.event.pull_request.head.repo.fork) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -104,7 +104,7 @@ jobs:
 
   maestro:
     name: journey-time-maestro
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.label.name == 'run-journey-time' && !github.event.pull_request.head.repo.fork) }}
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.label.name == 'run-maestro' && !github.event.pull_request.head.repo.fork) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -206,7 +206,7 @@ jobs:
   compare:
     name: journey-time-compare
     needs: [maestro, sensei]
-    if: ${{ always() && (github.event_name == 'workflow_dispatch' || (github.event.label.name == 'run-journey-time' && !github.event.pull_request.head.repo.fork)) }}
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || (github.event.label.name == 'run-maestro' && !github.event.pull_request.head.repo.fork)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
