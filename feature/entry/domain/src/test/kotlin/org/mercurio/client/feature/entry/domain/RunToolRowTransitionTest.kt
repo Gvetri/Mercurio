@@ -55,6 +55,31 @@ class RunToolRowTransitionTest {
     }
 
     @Test
+    fun a_tool_completed_event_with_the_wire_failure_flag_settles_the_row_as_failed_without_a_message() {
+        val state =
+            initial()
+                .transition(started(tool = "terminal", toolCallId = "toolu_1"))
+                .transition(
+                    RunEvent(
+                        type = RunEventType.TOOL_COMPLETED,
+                        runId = run.id,
+                        status = "running",
+                        tool =
+                            RunToolEvent(
+                                tool = "terminal",
+                                toolCallId = "toolu_1",
+                                durationSeconds = 0.0,
+                                isError = true,
+                            ),
+                    ),
+                )
+
+        val row = state.toolRows.single()
+        assertEquals(RunToolRowState.FAILED, row.state)
+        assertNull(row.error)
+    }
+
+    @Test
     fun a_replayed_tool_started_event_adds_no_row() {
         val first = started(tool = "shell", toolCallId = "call-3", eventId = "started-1")
         val state = initial().transition(first).transition(first.copy(eventId = "started-2"))

@@ -20,4 +20,8 @@ data: {"event":"subagent.start","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8",
 
 data: {"event":"subagent.complete","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","preview":"READY","model":"hermes-agent","subagent_id":"subagent-1","duration_seconds":2.5}
 
+data: {"event":"tool.started","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","tool":"web_fetch","preview":"https://example.invalid/pinned"}
+
+data: {"event":"tool.completed","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","tool":"web_fetch","duration":1.1,"error":"the host closed the connection"}
+
 data: {"event":"run.completed","run_id":"9f54cb79-8b45-4c4d-a4e2-6e7b42d9b1c8","status":"completed","output":"Done","usage":{"input_tokens":12,"output_tokens":3,"total_tokens":15}}

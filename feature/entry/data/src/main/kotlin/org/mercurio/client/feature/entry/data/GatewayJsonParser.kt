@@ -437,6 +437,19 @@ private object GatewayRunEventFields {
         path: String,
     ): String? = (root[path] as? JsonPrimitive)?.content?.takeIf(String::isNotBlank)
 
+    fun nonBlankText(
+        root: JsonObject,
+        path: String,
+    ): String? = text(root, path)?.takeIf(String::isNotBlank)
+
+    fun isTrue(
+        root: JsonObject,
+        path: String,
+    ): Boolean =
+        (root[path] as? JsonPrimitive)
+            ?.takeUnless(JsonPrimitive::isString)
+            ?.booleanOrNull == true
+
     fun durationSeconds(
         root: JsonObject,
         path: String,
@@ -465,7 +478,8 @@ private object GatewayToolPayloadParser {
                 preview = GatewayRunEventFields.text(root, "preview"),
                 toolCallId = GatewayRunEventFields.scalar(root, "tool_call_id"),
                 durationSeconds = GatewayRunEventFields.durationSeconds(root, "duration"),
-                error = GatewayRunEventFields.text(root, "error")?.takeIf(String::isNotBlank),
+                error = GatewayRunEventFields.nonBlankText(root, "error"),
+                isError = GatewayRunEventFields.isTrue(root, "error"),
             )
         }
     }
@@ -479,7 +493,9 @@ private object GatewaySubagentPayloadParser {
         if (eventType != RunEventType.SUBAGENT_STARTED && eventType != RunEventType.SUBAGENT_COMPLETED) return null
         return RunSubagentEvent(
             label = GatewayRunEventFields.scalar(root, "model"),
-            preview = GatewayRunEventFields.text(root, "text"),
+            preview =
+                GatewayRunEventFields.nonBlankText(root, "preview")
+                    ?: GatewayRunEventFields.nonBlankText(root, "text"),
             durationSeconds = GatewayRunEventFields.durationSeconds(root, "duration_seconds"),
             subagentId = GatewayRunEventFields.scalar(root, "subagent_id"),
         )
@@ -789,8 +805,11 @@ private fun runEventStatus(
     root: JsonObject,
     eventType: RunEventType,
 ): String =
-    GatewayJsonFields.optionalString(root, "status", operation)
-        ?: eventType.defaultStatus()
+    if (eventType == RunEventType.SUBAGENT_STARTED || eventType == RunEventType.SUBAGENT_COMPLETED) {
+        eventType.defaultStatus()
+    } else {
+        GatewayJsonFields.optionalString(root, "status", operation) ?: eventType.defaultStatus()
+    }
 
 private fun RunEventType.defaultStatus(): String =
     when (this) {
@@ -802,9 +821,10 @@ private fun RunEventType.defaultStatus(): String =
         RunEventType.TOOL_STARTED,
         RunEventType.TOOL_COMPLETED,
         RunEventType.REASONING_AVAILABLE,
+        -> "running"
         RunEventType.SUBAGENT_STARTED,
         RunEventType.SUBAGENT_COMPLETED,
-        -> "running"
+        -> ""
         RunEventType.COMPLETING -> "completing"
         RunEventType.COMPLETED -> "succeeded"
         RunEventType.FAILED -> "failed"
