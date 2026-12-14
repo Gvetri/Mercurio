@@ -8,8 +8,9 @@ package org.mercurio.client.feature.entry.domain
  * names one, so a replayed event reconciles to the same row. [durationSeconds] is the wire duration
  * `subagent.complete` states; an absent field reads as absent and the row invents no value for it.
  *
- * On the wire the Gateway sends the preview under `text`, the label under `model`, the child's
- * identity under `subagent_id`, and the duration under `duration_seconds`.
+ * On the wire the Gateway sends the preview under `preview` (the in-process relay spells it
+ * `text`), the label under `model`, the child's identity under `subagent_id`, and the duration
+ * under `duration_seconds`.
  */
 data class RunSubagentEvent(
     val label: String? = null,

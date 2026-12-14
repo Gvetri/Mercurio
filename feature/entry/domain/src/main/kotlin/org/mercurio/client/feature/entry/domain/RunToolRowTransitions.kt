@@ -127,11 +127,13 @@ private fun RunToolRow.endedWithoutResult(): RunToolRow =
 
 private fun RunToolRow.settledBy(payload: RunToolEvent): RunToolRow =
     copy(
-        state = if (payload.error == null) RunToolRowState.SETTLED else RunToolRowState.FAILED,
+        state = if (payload.isFailed()) RunToolRowState.FAILED else RunToolRowState.SETTLED,
         preview = payload.preview ?: preview,
         durationSeconds = payload.durationSeconds,
         error = payload.error,
     )
+
+private fun RunToolEvent.isFailed(): Boolean = error != null || isError
 
 private fun RunToolEvent.row(
     key: String,
@@ -143,8 +145,8 @@ private fun RunToolEvent.row(
         state =
             when {
                 !settled -> RunToolRowState.RUNNING
-                error == null -> RunToolRowState.SETTLED
-                else -> RunToolRowState.FAILED
+                isFailed() -> RunToolRowState.FAILED
+                else -> RunToolRowState.SETTLED
             },
         preview = preview,
         durationSeconds = durationSeconds,

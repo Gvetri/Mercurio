@@ -1,8 +1,10 @@
 package org.mercurio.client.feature.entry.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mercurio.client.feature.entry.domain.RunEvent
 import org.mercurio.client.feature.entry.domain.RunEventType
@@ -55,6 +57,32 @@ class GatewayRunEventPayloadTest {
         assertEquals("Fetch failed: the host answered 502.", tool.error)
         assertEquals("Fetch failed: the host answered 502.", tool.preview)
         assertEquals("call-2", tool.toolCallId)
+    }
+
+    @Test
+    fun a_tool_completed_record_with_the_boolean_error_flag_reads_the_failure_without_a_message() {
+        val event =
+            parse(
+                """{"event":"tool.completed","run_id":"run-1","tool":"terminal","duration":0,""" +
+                    """"error":true,"tool_call_id":"toolu_1","preview":""}""",
+            )
+
+        val tool = requireNotNull(requireNotNull(event).tool)
+        assertTrue(tool.isError)
+        assertNull(tool.error)
+        assertEquals("", tool.preview)
+    }
+
+    @Test
+    fun a_tool_completed_record_with_a_false_or_absent_error_flag_reads_no_error() {
+        listOf("""false""", """null""").forEach { flag ->
+            val event =
+                parse("""{"event":"tool.completed","run_id":"run-1","tool":"terminal","error":$flag}""")
+
+            val tool = requireNotNull(requireNotNull(event).tool)
+            assertFalse("an error flag of $flag must read as no error", tool.isError)
+            assertNull(tool.error)
+        }
     }
 
     @Test
@@ -149,7 +177,7 @@ class GatewayRunEventPayloadTest {
             )
 
         assertEquals(RunEventType.SUBAGENT_STARTED, requireNotNull(event).type)
-        assertEquals("running", event.status)
+        assertEquals("", event.status)
         val subagent = requireNotNull(event.subagent)
         assertEquals("researcher", subagent.label)
         assertEquals("Scan the parser tree for the tool_call_id default.", subagent.preview)
@@ -157,6 +185,55 @@ class GatewayRunEventPayloadTest {
         assertNull(subagent.durationSeconds)
         assertNull(event.tool)
         assertNull(event.reasoning)
+    }
+
+    @Test
+    fun a_subagent_record_reads_the_preview_key_the_run_stream_writes() {
+        val event =
+            parse(
+                """{"event":"subagent.start","run_id":"run-1","preview":"Report the single word READY.",""" +
+                    """"model":"hermes-agent","subagent_id":"sub-1"}""",
+            )
+
+        assertEquals(
+            "Report the single word READY.",
+            requireNotNull(requireNotNull(event).subagent).preview,
+        )
+    }
+
+    @Test
+    fun a_subagent_record_prefers_the_run_stream_preview_key_over_the_relay_text_key() {
+        val event =
+            parse(
+                """{"event":"subagent.complete","run_id":"run-1","preview":"READY","text":"the relay spelling",""" +
+                    """"model":"hermes-agent","subagent_id":"sub-1","duration_seconds":2.5}""",
+            )
+
+        assertEquals("READY", requireNotNull(requireNotNull(event).subagent).preview)
+    }
+
+    @Test
+    fun a_subagent_record_with_a_blank_preview_key_falls_back_to_the_relay_text_key() {
+        val event =
+            parse(
+                """{"event":"subagent.start","run_id":"run-1","preview":"","text":"the relay spelling"}""",
+            )
+
+        assertEquals("the relay spelling", requireNotNull(requireNotNull(event).subagent).preview)
+    }
+
+    @Test
+    fun a_subagent_completion_keeps_the_child_status_off_the_run_status() {
+        val event =
+            parse(
+                """{"event":"subagent.complete","run_id":"run-1","preview":"READY","model":"hermes-agent",""" +
+                    """"subagent_id":"sub-1","duration_seconds":2.5,"status":"completed"}""",
+            )
+
+        assertEquals(RunEventType.SUBAGENT_COMPLETED, requireNotNull(event).type)
+        assertEquals("", event.status)
+        val subagent = requireNotNull(event.subagent)
+        assertEquals(2.5, requireNotNull(subagent.durationSeconds), 0.0)
     }
 
     @Test

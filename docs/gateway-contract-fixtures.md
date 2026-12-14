@@ -125,21 +125,29 @@ a diff, a changed-file list, an image reference, or a process handle.
 
 `tool_call_id` is optional on both tool kinds: an older payload omits it, and the
 client then keys the row on a per-Run sequence. `duration` is the tool's wire
-duration in seconds, rounded to three decimals. `error` is the Gateway's failure
-flag, a boolean: `false` on a successful call and `true` on a failed one. The
-Gateway redacts the `tool.completed` preview before it truncates, so a cut never
-leaves a secret's prefix on the wire, and the field may be empty when the result
-has no summary.
+duration in seconds, rounded to three decimals. `error` carries the outcome in one
+of two shapes: the deployed stream writes the boolean failure flag, `false` on a
+successful call and `true` on a failed one, while the pinned baseline writes the
+failure message as a string. The client reads either shape: a `true` fails the row
+with no message, a non-blank string fails it with that message, and an absent,
+`null`, empty, or `false` value is no error. A row that failed without a server
+message draws the client's own failure label; no failure prose is derived from the
+wire. The Gateway redacts the `tool.completed` preview before it truncates, so a
+cut never leaves a secret's prefix on the wire, and the field may be empty when
+the result has no summary.
 
 `reasoning.available` carries one preview per record; the Gateway caps it at 500
 characters. Repeated records belong to the same assistant turn, so the client
 appends them to the one reasoning block instead of opening a second one.
 
-`subagent.start` and `subagent.complete` carry the preview under `preview`, the
-agent label under `model` when present, the child's identity under `subagent_id`
-when present, the child's duration in seconds under `duration_seconds` on
-complete, and the child's own outcome under `status` when present. `status`
-belongs to the child, not to the Run.
+`subagent.start` and `subagent.complete` carry the preview under `preview`; the
+in-process relay spells the same field `text`, so the client reads `preview` first
+and falls back to a non-blank `text`. They carry the agent label under `model` when
+present, the child's identity under `subagent_id` when present, the child's
+duration in seconds under `duration_seconds` on complete, and the child's own
+outcome under `status` when present. `status` belongs to the child, not to the Run:
+the client leaves the event's status slot unset for these two kinds, so a child
+that reports `completed` never moves `Run.status`.
 
 The delegation tool name is `delegate_task`. That name is recorded evidence, not
 an advertised vocabulary: it is the called function name observed in live session
@@ -165,20 +173,19 @@ tool reported no duration. A live `subagent.complete` carries the child's
 `hermes_revision`: the pinned baseline writes `{tool, preview}` and
 `{tool, duration, error}` without them.
 
-Two readings in the shipped payload reader are narrower than this shape. This
-fixture set records them and changes neither, because a wider reading is a
-product change:
+Two readings the shipped payload reader now takes are recorded here as the
+contract, and the fixtures drive them:
 
-- an `error` is read only from a non-blank string, so the boolean flag records
-  as no error and the row settles;
-- a subagent preview is read from `text`, the spelling the in-process relay
-  uses, not from the `preview` key this stream writes.
+- `error` is read in both shapes, so the boolean flag fails its row without a
+  server message and the string form keeps that message on the row;
+- a subagent preview is read from `preview` first with a non-blank `text` as the
+  fallback, so the deployed stream and the in-process relay settle the same row.
 
 Pinned fixtures:
 
 | Shape | Fixture |
 | --- | --- |
-| The four transcript kinds in one stream, with and without `tool_call_id`, success, error, repeated reasoning, a delegation pair, and a preview at the 500-character cap | [`runs/observation-transcript.sse`](../fixtures/mercurio/contracts/runs/observation-transcript.sse) |
+| The four transcript kinds in one stream, with and without `tool_call_id`, a boolean `error` flag, a string `error` message, repeated reasoning, a delegation pair, and a preview at the 500-character cap | [`runs/observation-transcript.sse`](../fixtures/mercurio/contracts/runs/observation-transcript.sse) |
 | A terminal Run that ends under a tool row and a subagent row still open | [`runs/observation-terminal-open-row.sse`](../fixtures/mercurio/contracts/runs/observation-terminal-open-row.sse) |
 | A `subagent.complete` carrying the child's `status` | [`runs/observation-subagent-child-status.sse`](../fixtures/mercurio/contracts/runs/observation-subagent-child-status.sse) |
 
