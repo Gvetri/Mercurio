@@ -162,7 +162,7 @@ class GatewayConnectionInputTest {
         composeTestRule.waitForIdle()
 
         fun assertAboveKeyboard(text: String) {
-            val action = composeTestRule.onNodeWithText(text).performScrollTo().assertIsDisplayed()
+            val action = composeTestRule.onNodeWithText(text).assertIsDisplayed()
             val bottom = action.fetchSemanticsNode().boundsInWindow.bottom
             assertTrue("$text must be above the keyboard (bottom=$bottom)", bottom <= windowHeight - imeInset + 1f)
         }
@@ -171,12 +171,14 @@ class GatewayConnectionInputTest {
         composeTestRule.runOnIdle {
             state.value = state.value.copy(errorCategory = EntryErrorCategory.GATEWAY_REQUEST_FAILED)
         }
+        composeTestRule.onNodeWithText("[ try again ]").performScrollTo()
         assertAboveKeyboard("[ try again ]")
+        composeTestRule.onNodeWithText(copy(R.string.gateway_error_network)).performScrollTo()
         assertAboveKeyboard(copy(R.string.gateway_error_network))
     }
 
     @Test
-    fun address_next_moves_through_the_profile_and_label_to_the_credential_without_verifying() {
+    fun address_next_moves_to_the_credential_and_the_optional_fields_move_to_the_label_without_verifying() {
         val events = mutableListOf<EntryUiEvent>()
         composeTestRule.setContent {
             HermesTheme {
@@ -188,14 +190,13 @@ class GatewayConnectionInputTest {
         assertEquals(InputType.TYPE_TEXT_VARIATION_URI, addressInfo.inputType and InputType.TYPE_MASK_VARIATION)
         assertEquals(EditorInfo.IME_ACTION_NEXT, addressInfo.imeOptions and EditorInfo.IME_MASK_ACTION)
         composeTestRule.onNodeWithText("Gateway address", substring = true).performImeAction()
-        composeTestRule.onNodeWithText("Profile").assertIsFocused()
-        composeTestRule.onNodeWithText("Profile").performImeAction()
-        composeTestRule.onNodeWithText("Machine label").assertIsFocused()
-        composeTestRule.onNodeWithText("Machine label").performImeAction()
         composeTestRule.onNodeWithText("Gateway credential", substring = true).assertIsFocused()
         val credentialInfo = currentEditorInfo()
         assertEquals(EditorInfo.IME_ACTION_DONE, credentialInfo.imeOptions and EditorInfo.IME_MASK_ACTION)
         composeTestRule.onNodeWithText("Gateway credential", substring = true).performImeAction()
+        composeTestRule.onNodeWithText("Profile").performClick()
+        composeTestRule.onNodeWithText("Profile").performImeAction()
+        composeTestRule.onNodeWithText("Machine label").assertIsFocused()
         assertTrue(events.isEmpty())
     }
 

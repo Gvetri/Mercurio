@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -388,8 +390,8 @@ class GatewaysScreenTest {
         composeTestRule.onNodeWithText("Machine label").assertIsDisplayed()
         composeTestRule.onNodeWithText("Leave blank to use the address.").assertIsDisplayed()
         composeTestRule.onNodeWithText("Gateway credential", substring = true).assertIsDisplayed()
-        composeTestRule.onAllNodes(hasSetTextAction())[1].performTextInput("beta")
-        composeTestRule.onAllNodes(hasSetTextAction())[2].performTextInput("mac-mini")
+        composeTestRule.onAllNodes(hasSetTextAction())[2].performTextInput("beta")
+        composeTestRule.onAllNodes(hasSetTextAction())[3].performTextInput("mac-mini")
         composeTestRule.onNodeWithText("Connect").assertIsNotEnabled()
 
         assertEquals(
@@ -399,6 +401,54 @@ class GatewaysScreenTest {
             ),
             events,
         )
+    }
+
+    @Test
+    fun the_add_gateway_form_places_the_primary_fields_before_the_optional_ones() {
+        composeTestRule.setContent {
+            HermesTheme {
+                EntryScreen(state = addFormState(), onEvent = {})
+            }
+        }
+
+        val address = composeTestRule.onNodeWithText("Gateway address", substring = true)
+        val credential = composeTestRule.onNodeWithText("Gateway credential", substring = true)
+        val profile = composeTestRule.onNodeWithText("Profile")
+        val connect = composeTestRule.onNodeWithText("Connect")
+        address.assertIsDisplayed()
+        credential.assertIsDisplayed()
+        profile.assertIsDisplayed()
+        connect.assertIsDisplayed()
+
+        val addressTop = address.getUnclippedBoundsInRoot().top
+        val credentialTop = credential.getUnclippedBoundsInRoot().top
+        val profileTop = profile.getUnclippedBoundsInRoot().top
+        val connectTop = connect.getUnclippedBoundsInRoot().top
+        assertTrue(addressTop < credentialTop)
+        assertTrue(credentialTop < profileTop)
+        assertTrue(profileTop < connectTop)
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h460dp")
+    fun the_add_gateway_form_keeps_the_primary_fields_and_connect_visible_on_a_short_viewport() {
+        composeTestRule.setContent {
+            HermesTheme {
+                EntryScreen(state = addFormState(), onEvent = {})
+            }
+        }
+
+        val address = composeTestRule.onNodeWithText("Gateway address", substring = true)
+        val credential = composeTestRule.onNodeWithText("Gateway credential", substring = true)
+        val connect = composeTestRule.onNodeWithText("Connect")
+        address.assertIsDisplayed()
+        credential.assertIsDisplayed()
+        connect.assertIsDisplayed()
+
+        val credentialBounds = credential.fetchSemanticsNode().boundsInRoot
+        val connectBounds = connect.fetchSemanticsNode().boundsInRoot
+        assertTrue(credentialBounds.top < connectBounds.top)
+        assertTrue(credentialBounds.bottom <= connectBounds.top)
     }
 
     @Test
@@ -486,6 +536,17 @@ class GatewaysScreenTest {
             isSettingsOpen = true,
             gatewayRoute = GatewayRoute.List,
             savedGateways = savedGateways,
+        )
+
+    private fun addFormState(): EntryUiState =
+        EntryUiState(
+            title = UiText.Resource(R.string.entry_title_verify_new),
+            supportingText = UiText.Resource(R.string.entry_supporting_enter_credentials),
+            actionLabel = UiText.Resource(R.string.entry_action_verify),
+            isSettingsOpen = true,
+            gatewayRoute = GatewayRoute.Add,
+            connectionSetupRequested = true,
+            endpoint = "https://gateway.example",
         )
 
     private fun detailState(detail: GatewayDetailUiState): EntryUiState =

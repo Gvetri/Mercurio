@@ -55,11 +55,15 @@ name: multi-profile-switch
 - tapOn: "Gateway address"
 - inputText: "https://10.0.2.2:18443"
 - hideKeyboard
-- tapOn: "Profile"
-- inputText: "beta"
-- hideKeyboard
 - tapOn: "Gateway credential"
 - inputText: "synthetic-token-beta"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Profile"
+    direction: DOWN
+- tapOn: "Profile"
+- inputText: "beta"
 - hideKeyboard
 - takeScreenshot: multi-profile-switch-add-beta
 - tapOn: "Connect"

@@ -154,11 +154,14 @@ class GatewayDesignStatesTest {
 
     @Test
     @Config(qualifiers = "w360dp-h640dp-notnight")
-    fun gateway_18_font_scale_200_action_light() = captureAtTwoHundredPercent(before = { scrollToAction() })
+    fun gateway_18_font_scale_200_action_light() = captureAtTwoHundredPercent(before = { scrollToFormBottom() })
 
     @Test
     @Config(qualifiers = "w360dp-h640dp-night")
-    fun gateway_18_font_scale_200_action_dark() = captureAtTwoHundredPercent(dark = true, before = { scrollToAction() })
+    fun gateway_18_font_scale_200_action_dark() =
+        captureAtTwoHundredPercent(dark = true, before = {
+            scrollToFormBottom()
+        })
 
     @Test
     fun gateway_19_reconnect_failed_light() = capture(reconnectFailedState())
@@ -214,8 +217,8 @@ class GatewayDesignStatesTest {
         composeTestRule.onNode(hasContentDescription("Connection actions")).performClick()
     }
 
-    private fun scrollToAction() {
-        composeTestRule.onNodeWithText("Connect").performScrollTo()
+    private fun scrollToFormBottom() {
+        composeTestRule.onNodeWithText("Machine label").performScrollTo()
     }
 
     private fun formState(

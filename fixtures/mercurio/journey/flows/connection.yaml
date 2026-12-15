@@ -62,7 +62,7 @@ name: connection
     visible: "Change values"
     timeout: 30000
 - tapOn: "Remove gateway"
-- assertVisible: "Remove this gateway?"
+- assertVisible: 'Remove this gateway\?'
 - assertVisible: "The address, the profile and the credential are deleted from this phone. Your sessions stay on the Gateway."
 - takeScreenshot: connection-remove-confirm
 - tapOn: "Cancel"
