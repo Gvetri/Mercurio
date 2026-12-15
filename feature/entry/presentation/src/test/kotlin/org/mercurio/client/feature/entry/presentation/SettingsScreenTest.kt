@@ -25,6 +25,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsent
 import org.mercurio.client.feature.entry.domain.InstallSource
 import org.mercurio.client.feature.entry.domain.SessionId
@@ -75,10 +76,11 @@ class SettingsScreenTest {
 
         composeTestRule.onNodeWithText("Settings").assertIsDisplayed()
         composeTestRule.onNodeWithText("CONNECTION").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Gateways").assertIsDisplayed()
+        composeTestRule.onNodeWithText("1 gateway · default").assertIsDisplayed()
         composeTestRule.onNodeWithText("SECURITY").assertIsDisplayed()
         composeTestRule.onNodeWithText("NOTIFICATIONS").assertIsDisplayed()
         composeTestRule.onNodeWithText("MEDIA").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithText("Connected · gateway ready").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("App lock").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Notifications").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Load pictures automatically").performScrollTo().assertIsDisplayed()
@@ -243,7 +245,7 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun the_connection_actions_menu_routes_credential_change_and_removal() {
+    fun the_gateways_row_opens_the_gateways_list() {
         val events = mutableListOf<EntryUiEvent>()
         composeTestRule.setContent {
             HermesTheme {
@@ -251,19 +253,24 @@ class SettingsScreenTest {
             }
         }
 
-        composeTestRule.onNodeWithContentDescription("Connection actions").performClick()
-        composeTestRule.onNodeWithText("Change credential").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithContentDescription("Connection actions").performClick()
-        composeTestRule.onNodeWithText("Remove connection").performClick()
+        composeTestRule.onNodeWithText("Gateways").performClick()
 
-        assertEquals(
-            listOf(
-                EntryUiEvent.ChangeGatewayCredentialClicked,
-                EntryUiEvent.RemoveGatewayConnectionClicked,
-            ),
-            events,
-        )
+        assertEquals(listOf<EntryUiEvent>(GatewayUiEvent.Navigation.OpenGatewaysClicked), events)
+    }
+
+    @Test
+    fun the_gateways_row_states_the_empty_store_without_an_error() {
+        composeTestRule.setContent {
+            HermesTheme {
+                EntryScreen(
+                    state = connectedListState(isSettingsOpen = true).copy(savedGateways = emptyList()),
+                    onEvent = {},
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Gateways").assertIsDisplayed()
+        composeTestRule.onNodeWithText("No gateways").assertIsDisplayed()
     }
 
     @Test
@@ -624,6 +631,16 @@ class SettingsScreenTest {
             clientVersion = clientVersion,
             buildNumber = buildNumber,
             installSource = installSource,
+            savedGateways =
+                listOf(
+                    SavedGatewayUiState(
+                        id = ConnectionId.forConnection("https://gateway.example", "default"),
+                        profileName = "default",
+                        machineLabel = "gateway.example",
+                        apiOrigin = "https://gateway.example",
+                        isActive = true,
+                    ),
+                ),
             sessionList =
                 SessionListUiState(
                     sessions =

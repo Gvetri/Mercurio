@@ -3,7 +3,6 @@ package org.mercurio.client.feature.entry.presentation
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -17,6 +16,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mercurio.client.feature.entry.application.NightlyUpdateRefusal
 import org.mercurio.client.feature.entry.domain.CodeScale
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsent
 import org.mercurio.client.feature.entry.domain.InstallSource
 import org.mercurio.client.feature.entry.domain.NightlyApk
@@ -61,13 +61,6 @@ class SettingsDesignStatesTest {
     @Test
     @Config(qualifiers = "w360dp-h800dp-night")
     fun settings_02_connected_dark() = captureSettings(dark = true)
-
-    @Test
-    fun settings_03_connection_menu_light() = captureSettings(dark = false, beforeCapture = { openConnectionMenu() })
-
-    @Test
-    @Config(qualifiers = "w360dp-h800dp-night")
-    fun settings_03_connection_menu_dark() = captureSettings(dark = true, beforeCapture = { openConnectionMenu() })
 
     @Test
     fun settings_06_security_no_enrolment_light() = captureSettings(dark = false, state = security(unavailable))
@@ -507,12 +500,6 @@ class SettingsDesignStatesTest {
         composeTestRule.waitForIdle()
     }
 
-    private fun openConnectionMenu() {
-        composeTestRule
-            .onNode(hasContentDescription("Connection actions"))
-            .performClick()
-    }
-
     private fun scrollToAbout() {
         composeTestRule.onNodeWithText("Install source").performScrollTo()
     }
@@ -610,6 +597,16 @@ class SettingsDesignStatesTest {
             autoLoadImages = autoLoadImages,
             appLock = appLock,
             runStatusNotifications = RunStatusNotificationsUiState(enabled = notificationsEnabled),
+            savedGateways =
+                listOf(
+                    SavedGatewayUiState(
+                        id = ConnectionId.forConnection("https://gateway.example", "default"),
+                        profileName = "default",
+                        machineLabel = "gateway.example",
+                        apiOrigin = "https://gateway.example",
+                        isActive = true,
+                    ),
+                ),
             sessionList =
                 SessionListUiState(
                     sessions =

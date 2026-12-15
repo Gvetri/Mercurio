@@ -118,6 +118,16 @@ internal fun verifyIdleGapStreaming(telemetry: JsonObject) {
     check(runStatusRequests(telemetry) >= 1) {
         "The client did not reconcile the paced Run status."
     }
+    val paths = recordedRequestPaths(telemetry)
+    val statusIndex = paths.lastIndexOf("/v1/runs/$IDLE_GAP_SLOW_RUN_ID")
+    check(statusIndex >= 0) {
+        "The client did not read the paced Run status."
+    }
+    check(
+        paths.lastIndexOf("/api/sessions/${JourneyInvariants.ACTIVE_SESSION_ID}/messages") > statusIndex,
+    ) {
+        "The client did not refresh the Session history after reconciling the paced Run."
+    }
 }
 
 private const val MIN_ARGUMENT_COUNT = 2

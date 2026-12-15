@@ -50,13 +50,33 @@ name: connection
     timeout: 30000
 - takeScreenshot: connection-sessions-after-restart
 - tapOn: "Settings"
-- tapOn: "::"
-- tapOn: "Remove connection"
-- assertVisible: "Remove connection?"
-- assertVisible: "This deletes the saved credential and the Gateway address. Your sessions stay on the Gateway."
+- extendedWaitUntil:
+    visible: "Gateways"
+    timeout: 30000
+- tapOn: "Gateways"
+- extendedWaitUntil:
+    visible: "Add gateway"
+    timeout: 30000
+- tapOn: "default"
+- extendedWaitUntil:
+    visible: "Change values"
+    timeout: 30000
+- tapOn: "Remove gateway"
+- assertVisible: 'Remove this gateway\?'
+- assertVisible: "The address, the profile and the credential are deleted from this phone. Your sessions stay on the Gateway."
 - takeScreenshot: connection-remove-confirm
 - tapOn: "Cancel"
-- assertVisible: "CONNECTION"
+- assertVisible: "Change values"
 - back
-- assertVisible: "mercurio"
+- extendedWaitUntil:
+    visible: "Add gateway"
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: "Gateways"
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: "mercurio"
+    timeout: 30000
 - takeScreenshot: connection-remove-cancelled

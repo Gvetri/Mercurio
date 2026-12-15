@@ -38,12 +38,20 @@ internal fun SettingsValueRow(
     label: String,
     value: String,
     detail: String? = null,
+    onClick: (() -> Unit)? = null,
 ) {
+    val clickModifier =
+        if (onClick == null) {
+            Modifier
+        } else {
+            Modifier.clickable(role = Role.Button, onClick = onClick)
+        }
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = SETTINGS_ROW_HEIGHT)
+                .then(clickModifier)
                 .padding(vertical = LocalHermesDesignTokens.current.spacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {

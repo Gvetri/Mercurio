@@ -102,11 +102,7 @@ private fun EntryPrimaryContent(
             modifier = Modifier.fillMaxSize(),
         )
     } else if (state.isSettingsOpen && !state.isChangingCredential) {
-        SettingsContent(
-            state = state,
-            onEvent = onEvent,
-            modifier = Modifier.fillMaxSize(),
-        )
+        SettingsRouteContent(state = state, onEvent = onEvent)
     } else if (sessionList != null && !state.isChangingCredential) {
         SessionShell(
             state = sessionList,
@@ -116,6 +112,39 @@ private fun EntryPrimaryContent(
         )
     } else {
         ConnectionContent(state = state, onEvent = onEvent)
+    }
+}
+
+@Composable
+private fun SettingsRouteContent(
+    state: EntryUiState,
+    onEvent: (EntryUiEvent) -> Unit,
+) {
+    when (state.gatewayRoute) {
+        GatewayRoute.List ->
+            GatewaysListContent(
+                state = state,
+                onEvent = onEvent,
+                modifier = Modifier.fillMaxSize(),
+            )
+        is GatewayRoute.Detail ->
+            GatewayDetailContent(
+                state = state,
+                onEvent = onEvent,
+                modifier = Modifier.fillMaxSize(),
+            )
+        GatewayRoute.Add ->
+            GatewayConnectionScreen(
+                state = state,
+                onEvent = onEvent,
+                modifier = Modifier.fillMaxSize().imePadding(),
+            )
+        null ->
+            SettingsContent(
+                state = state,
+                onEvent = onEvent,
+                modifier = Modifier.fillMaxSize(),
+            )
     }
 }
 

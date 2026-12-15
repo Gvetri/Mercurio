@@ -20,13 +20,14 @@ object SavedConnectionCatalogCodec {
     private const val FIELD_DASHBOARD_ORIGIN = 5
     private const val FIELD_PROFILE_NAME = 6
     private const val FIELD_LAST_VERIFIED = 7
-    private const val MAX_CONNECTIONS = 1_000
+    internal const val MAX_CONNECTIONS = 1_000
     private const val FIELD_SEPARATOR = '|'
     private const val MIGRATED_FLAG = "1"
     private const val NOT_MIGRATED_FLAG = "0"
 
     fun encode(catalog: SavedConnectionCatalog): String {
         val snapshot = catalog.snapshot
+        require(snapshot.connections.size <= MAX_CONNECTIONS) { "Too many saved connections." }
         val tokens =
             mutableListOf(
                 FORMAT_VERSION.toString(),

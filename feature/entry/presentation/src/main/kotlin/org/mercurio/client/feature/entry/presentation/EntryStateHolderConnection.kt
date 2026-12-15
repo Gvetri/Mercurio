@@ -3,6 +3,7 @@ package org.mercurio.client.feature.entry.presentation
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import org.mercurio.client.feature.entry.application.VerifyGatewayConnection
 import org.mercurio.client.feature.entry.domain.RunControlAvailability
 
 internal fun EntryStateHolder.releaseConnectionState(): ReleasedConnectionState =
@@ -139,19 +140,28 @@ internal fun EntryStateHolder.closeGatewayConnectionSetup() {
 
 internal fun EntryStateHolder.updateEndpoint(value: String) {
     val state = mutableUiState.value
-    if (state.isVerifying || state.isSaving || state.isConnected) return
+    val addingNewGateway = state.gatewayRoute == GatewayRoute.Add
+    if (state.isVerifying || state.isSaving) return
+    if (state.isConnected && !addingNewGateway) return
     mutableUiState.value = state.copy(endpoint = value, errorCategory = null)
 }
 
 internal fun EntryStateHolder.updateBearerCredential(value: String) {
     val state = mutableUiState.value
-    val isPending = state.isVerifying || state.isSaving
-    if (isPending || (state.isConnected && !state.isChangingCredential)) return
+    val pending = state.isVerifying || state.isSaving
+    val lockedConnected = state.isConnected && state.gatewayRoute != GatewayRoute.Add && !state.isChangingCredential
+    if (pending || lockedConnected) return
     mutableUiState.value = state.copy(bearerCredential = value, errorCategory = null)
 }
 
 internal fun EntryStateHolder.verifyConnection() {
-    val verifier = verifyGatewayConnection ?: return
+    if (!startProfileAwareVerification()) {
+        launchLegacyVerification(verifyGatewayConnection)
+    }
+}
+
+private fun EntryStateHolder.launchLegacyVerification(verifier: VerifyGatewayConnection?) {
+    if (verifier == null) return
     val job =
         run {
             val state = mutableUiState.value

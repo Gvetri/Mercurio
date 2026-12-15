@@ -122,6 +122,74 @@ class JourneyVerifierTest {
         }
 
     @Test
+    fun idle_gap_verifier_requires_the_history_refresh_after_the_reconciled_status() {
+        val requestsBeforeRefresh =
+            listOf(
+                "GET" to "/v1/capabilities",
+                "POST" to "/v1/runs",
+                "GET" to "/v1/runs/run-fast-first/events",
+                "GET" to "/v1/runs/run-fast-first",
+                "GET" to "/api/sessions/session-alpha/messages",
+                "POST" to "/v1/runs",
+                "GET" to "/v1/runs/run-idle-gap/events",
+                "GET" to "/v1/runs/run-idle-gap",
+            )
+        val refused =
+            runCatching {
+                JourneyInvariants.verify("sse-idle-gap-streaming", idleGapTelemetry(requestsBeforeRefresh))
+            }.exceptionOrNull()
+        checkNotNull(refused) {
+            "The idle-gap verifier accepted telemetry without the paced Run history refresh."
+        }
+        check(refused.message!!.contains("refresh the Session history")) {
+            "Unexpected idle-gap verifier failure: ${refused.message}"
+        }
+
+        JourneyInvariants.verify(
+            "sse-idle-gap-streaming",
+            idleGapTelemetry(requestsBeforeRefresh + ("GET" to "/api/sessions/session-alpha/messages")),
+        )
+    }
+
+    private fun idleGapTelemetry(requests: List<Pair<String, String>>): JsonObject =
+        buildJsonObject {
+            put(
+                "requests",
+                buildJsonArray {
+                    requests.forEach { (method, path) ->
+                        add(
+                            buildJsonObject {
+                                put("method", method)
+                                put("path", path)
+                            },
+                        )
+                    }
+                },
+            )
+            put(
+                "run_creates",
+                buildJsonObject {
+                    put("session-alpha", 2)
+                },
+            )
+            put("run_status_requests", 2)
+            put(
+                "sse_connections",
+                buildJsonObject {
+                    listOf("run-fast-first", "run-idle-gap").forEach { runId ->
+                        put(
+                            runId,
+                            buildJsonObject {
+                                put("opened", 1)
+                                put("closed", 1)
+                            },
+                        )
+                    }
+                },
+            )
+        }
+
+    @Test
     fun every_committed_journey_scenario_declares_its_invariants() {
         val scenarioFiles =
             scenariosDir.listFiles().orEmpty().filter { file -> file.isFile && file.extension == "json" }

@@ -93,10 +93,93 @@ private fun GatewayAddressHint(
     )
 }
 
-private val CredentialMask =
+internal val CredentialMask: VisualTransformation =
     VisualTransformation { text ->
         TransformedText(AnnotatedString("•".repeat(text.length)), OffsetMapping.Identity)
     }
+
+@Composable
+internal fun GatewayProfileField(
+    state: EntryUiState,
+    onEvent: (EntryUiEvent) -> Unit,
+) {
+    val tokens = LocalHermesDesignTokens.current
+    val pending = state.isVerifying || state.isSaving
+    OutlinedTextField(
+        value = state.profileName,
+        onValueChange = { value ->
+            onEvent(GatewayUiEvent.AddForm.GatewayProfileChanged(value))
+        },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !pending,
+        singleLine = true,
+        shape = tokens.shapes.small,
+        placeholder = {
+            Text(
+                text = stringResource(R.string.gateway_profile_placeholder),
+                style = MaterialTheme.typography.bodyLarge,
+                color = tokens.colorScheme.onSurfaceVariant,
+            )
+        },
+        label = {
+            Text(
+                text = stringResource(R.string.gateway_profile_label),
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.08.em),
+            )
+        },
+        supportingText = {
+            Text(
+                text = stringResource(R.string.gateway_profile_support),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        },
+        keyboardOptions =
+            KeyboardOptions(
+                capitalization = KeyboardCapitalization.None,
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Ascii,
+                imeAction = ImeAction.Next,
+            ),
+    )
+}
+
+@Composable
+internal fun GatewayMachineLabelField(
+    state: EntryUiState,
+    onEvent: (EntryUiEvent) -> Unit,
+) {
+    val tokens = LocalHermesDesignTokens.current
+    val pending = state.isVerifying || state.isSaving
+    OutlinedTextField(
+        value = state.machineLabel,
+        onValueChange = { value ->
+            onEvent(GatewayUiEvent.AddForm.GatewayMachineLabelChanged(value))
+        },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !pending,
+        singleLine = true,
+        shape = tokens.shapes.small,
+        label = {
+            Text(
+                text = stringResource(R.string.gateway_machine_label_label),
+                style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.08.em),
+            )
+        },
+        supportingText = {
+            Text(
+                text = stringResource(R.string.gateway_machine_label_support),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        },
+        keyboardOptions =
+            KeyboardOptions(
+                capitalization = KeyboardCapitalization.None,
+                autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Text,
+                imeAction = ImeAction.Next,
+            ),
+    )
+}
 
 @Composable
 internal fun GatewayCredentialField(

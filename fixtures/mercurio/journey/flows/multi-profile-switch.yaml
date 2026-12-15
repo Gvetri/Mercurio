@@ -1,0 +1,107 @@
+appId: org.mercurio.client
+name: multi-profile-switch
+---
+- launchApp:
+    clearState: true
+- runFlow:
+    when:
+      visible: "Send crash and error reports[?]"
+    commands:
+      - tapOn: "Don't send"
+- tapOn: "Add Gateway Connection"
+- tapOn: "Gateway address"
+- inputText: "https://10.0.2.2:18443"
+- hideKeyboard
+- tapOn: "Gateway credential"
+- inputText: "synthetic-token-default"
+- hideKeyboard
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "mercurio"
+    timeout: 30000
+- assertVisible: "Alpha Default Session"
+- takeScreenshot: multi-profile-switch-default-list
+- tapOn: "Alpha Default Session"
+- extendedWaitUntil:
+    visible: "Back to Sessions"
+    timeout: 30000
+- tapOn:
+    id: "conversation-message-input"
+- inputText: "Default ping"
+- hideKeyboard
+- tapOn: '\[ send \]'
+- extendedWaitUntil:
+    visible: "Default profile reply"
+    timeout: 30000
+- takeScreenshot: multi-profile-switch-default-reply
+- tapOn: "Back to Sessions"
+- extendedWaitUntil:
+    visible: "mercurio"
+    timeout: 30000
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "Gateways"
+    timeout: 30000
+- tapOn: "Gateways"
+- extendedWaitUntil:
+    visible: "Add gateway"
+    timeout: 30000
+- assertVisible: "default"
+- takeScreenshot: multi-profile-switch-gateways-list
+- tapOn: "Add gateway"
+- extendedWaitUntil:
+    visible: "Profile"
+    timeout: 30000
+- tapOn: "Gateway address"
+- inputText: "https://10.0.2.2:18443"
+- hideKeyboard
+- tapOn: "Gateway credential"
+- inputText: "synthetic-token-beta"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      text: "Profile"
+    direction: DOWN
+- tapOn: "Profile"
+- inputText: "beta"
+- hideKeyboard
+- takeScreenshot: multi-profile-switch-add-beta
+- tapOn: "Connect"
+- extendedWaitUntil:
+    visible: "Beta Profile Session"
+    timeout: 30000
+- assertVisible: "Beta Profile Session"
+- takeScreenshot: multi-profile-switch-beta-list
+- tapOn: "Beta Profile Session"
+- extendedWaitUntil:
+    visible: "Back to Sessions"
+    timeout: 30000
+- tapOn:
+    id: "conversation-message-input"
+- inputText: "Beta ping"
+- hideKeyboard
+- tapOn: '\[ send \]'
+- extendedWaitUntil:
+    visible: "Beta profile reply"
+    timeout: 30000
+- takeScreenshot: multi-profile-switch-beta-reply
+- tapOn: "Back to Sessions"
+- extendedWaitUntil:
+    visible: "mercurio"
+    timeout: 30000
+- tapOn: "Settings"
+- extendedWaitUntil:
+    visible: "Gateways"
+    timeout: 30000
+- tapOn: "Gateways"
+- extendedWaitUntil:
+    visible: '\[ use \]'
+    timeout: 30000
+- assertVisible: "beta"
+- takeScreenshot: multi-profile-switch-two-gateways
+- tapOn: '\[ use \]'
+- extendedWaitUntil:
+    visible: "Alpha Default Session"
+    timeout: 30000
+- assertVisible: "Alpha Default Session"
+- takeScreenshot: multi-profile-switch-switched-back
