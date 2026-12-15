@@ -176,7 +176,7 @@ class GatewayConnectionInputTest {
     }
 
     @Test
-    fun address_next_moves_to_the_credential_without_verifying() {
+    fun address_next_moves_through_the_profile_and_label_to_the_credential_without_verifying() {
         val events = mutableListOf<EntryUiEvent>()
         composeTestRule.setContent {
             HermesTheme {
@@ -188,6 +188,10 @@ class GatewayConnectionInputTest {
         assertEquals(InputType.TYPE_TEXT_VARIATION_URI, addressInfo.inputType and InputType.TYPE_MASK_VARIATION)
         assertEquals(EditorInfo.IME_ACTION_NEXT, addressInfo.imeOptions and EditorInfo.IME_MASK_ACTION)
         composeTestRule.onNodeWithText("Gateway address", substring = true).performImeAction()
+        composeTestRule.onNodeWithText("Profile").assertIsFocused()
+        composeTestRule.onNodeWithText("Profile").performImeAction()
+        composeTestRule.onNodeWithText("Machine label").assertIsFocused()
+        composeTestRule.onNodeWithText("Machine label").performImeAction()
         composeTestRule.onNodeWithText("Gateway credential", substring = true).assertIsFocused()
         val credentialInfo = currentEditorInfo()
         assertEquals(EditorInfo.IME_ACTION_DONE, credentialInfo.imeOptions and EditorInfo.IME_MASK_ACTION)

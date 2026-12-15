@@ -37,15 +37,32 @@ name: empty-sessions
       text: "Local diagnostics"
     direction: DOWN
 - assertVisible: "Local diagnostics"
-- tapOn: "::"
-- assertVisible: "Change credential"
-- assertVisible: "Remove connection"
-- tapOn: "Remove connection"
-- assertVisible: "This deletes the saved credential and the Gateway address. Your sessions stay on the Gateway."
+- scrollUntilVisible:
+    element:
+      text: "Gateways"
+    direction: UP
+- tapOn: "Gateways"
+- extendedWaitUntil:
+    visible: "Add gateway"
+    timeout: 30000
+- tapOn: "default"
+- extendedWaitUntil:
+    visible: "Remove gateway"
+    timeout: 30000
+- tapOn: "Remove gateway"
+- assertVisible: "The address, the profile and the credential are deleted from this phone. Your sessions stay on the Gateway."
 - takeScreenshot: empty-sessions-03-removal-confirmation
 - tapOn: "Cancel"
-- assertVisible: "Local diagnostics"
-- assertNotVisible: "This deletes the saved credential and the Gateway address. Your sessions stay on the Gateway."
+- assertVisible: "Change values"
+- back
+- extendedWaitUntil:
+    visible: "Add gateway"
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: "Gateways"
+    timeout: 30000
+- assertNotVisible: "The address, the profile and the credential are deleted from this phone. Your sessions stay on the Gateway."
 - takeScreenshot: empty-sessions-04-removal-cancelled-on-settings
 - back
 - assertVisible: "Untitled session"

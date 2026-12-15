@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import org.mercurio.client.feature.entry.application.AddSavedGatewayConnection
 import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.application.ErrorReporter
 import org.mercurio.client.feature.entry.application.ErrorReporting
@@ -13,7 +14,11 @@ import org.mercurio.client.feature.entry.application.LoadEntryState
 import org.mercurio.client.feature.entry.application.MigrateLegacyScopedData
 import org.mercurio.client.feature.entry.application.NoOpErrorReporter
 import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
+import org.mercurio.client.feature.entry.application.RemoveSavedGatewayConnection
+import org.mercurio.client.feature.entry.application.SingleFlightConnectionReverifier
+import org.mercurio.client.feature.entry.application.SwitchGatewayConnection
 import org.mercurio.client.feature.entry.application.UNKNOWN_CLIENT_VERSION
+import org.mercurio.client.feature.entry.application.UpdateSavedGatewayConnection
 import org.mercurio.client.feature.entry.application.VerifyGatewayConnection
 import org.mercurio.client.feature.entry.data.ConnectionScopedRunRecoveryRegistry
 import org.mercurio.client.feature.entry.data.DefaultGatewayClient
@@ -58,6 +63,12 @@ object EntryWiring {
         val installedBuild = installedBuildProvider.installedBuild()
         val clientVersion = installedBuild.versionNameOr(UNKNOWN_CLIENT_VERSION)
         val verifyGatewayConnection = buildVerifyGatewayConnection(repository, overrides)
+        val savedConnectionVerifier = buildSavedConnectionVerifier(repository, overrides)
+        val savedConnectionReverifier =
+            SingleFlightConnectionReverifier(
+                repository = repository,
+                verifySavedConnection = savedConnectionVerifier,
+            )
         val gatewayClientFactory = profileAwareGatewayClientFactory(repository)
         val runSubmissionUncertaintyStore = SharedPreferencesRunSubmissionUncertaintyStore(context)
         val sessionDraftStore = SharedPreferencesSessionDraftStore(context)
@@ -88,7 +99,22 @@ object EntryWiring {
             dependencies =
                 EntryStateHolderDependencies(
                     loadEntryState = { LoadEntryState(repository, installedBuildProvider).execute() },
-                    savedConnectionReverifier = buildSavedConnectionReverifier(repository, overrides),
+                    savedConnectionReverifier = savedConnectionReverifier,
+                    savedConnectionRepository = repository,
+                    savedConnectionVerifier = savedConnectionVerifier,
+                    addSavedGatewayConnection = AddSavedGatewayConnection(repository, savedConnectionVerifier),
+                    updateSavedGatewayConnection = UpdateSavedGatewayConnection(repository, savedConnectionVerifier),
+                    switchGatewayConnection = SwitchGatewayConnection(repository),
+                    removeSavedGatewayConnection =
+                        buildSavedConnectionRemovalUseCase(
+                            repository,
+                            runRecoveryRegistry,
+                        ) { connectionId ->
+                            runSubmissionUncertaintyStore.clearForConnection(connectionId)
+                            connectionId.let(sessionDraftStore::clearForConnection)
+                            connectionId.let(modelSelectionStore::clearForConnection)
+                            historyCacheStore.clearForConnection(connectionId)
+                        },
                     errorReportingFactory = { consent ->
                         buildErrorReporting(
                             context = context,
@@ -257,6 +283,16 @@ private fun buildConnectionRemovalUseCase(
         runRecoveryRegistry.clearForConnection(connectionId)
         onConnectionRemoved(connectionId)
         localDiagnosticsBuffer.clear()
+    }
+
+private fun buildSavedConnectionRemovalUseCase(
+    repository: SavedGatewayConnectionRepository,
+    runRecoveryRegistry: ConnectionScopedRunRecoveryRegistry,
+    onConnectionCleared: suspend (ConnectionId) -> Unit,
+): RemoveSavedGatewayConnection =
+    RemoveSavedGatewayConnection(repository) { connectionId ->
+        runRecoveryRegistry.clearForConnection(connectionId)
+        onConnectionCleared(connectionId)
     }
 
 private fun buildDiagnosticsPorts(

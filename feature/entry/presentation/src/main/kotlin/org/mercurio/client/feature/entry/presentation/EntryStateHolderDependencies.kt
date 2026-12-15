@@ -1,6 +1,7 @@
 package org.mercurio.client.feature.entry.presentation
 
 import kotlinx.coroutines.CoroutineDispatcher
+import org.mercurio.client.feature.entry.application.AddSavedGatewayConnection
 import org.mercurio.client.feature.entry.application.CheckForNightlyUpdate
 import org.mercurio.client.feature.entry.application.DownloadNightlyUpdate
 import org.mercurio.client.feature.entry.application.EntryState
@@ -8,7 +9,11 @@ import org.mercurio.client.feature.entry.application.ErrorReporting
 import org.mercurio.client.feature.entry.application.InstallNightlyUpdate
 import org.mercurio.client.feature.entry.application.RecoverNightlyUpdate
 import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
+import org.mercurio.client.feature.entry.application.RemoveSavedGatewayConnection
 import org.mercurio.client.feature.entry.application.SingleFlightConnectionReverifier
+import org.mercurio.client.feature.entry.application.SwitchGatewayConnection
+import org.mercurio.client.feature.entry.application.UpdateSavedGatewayConnection
+import org.mercurio.client.feature.entry.application.VerifySavedGatewayConnection
 import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsent
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsentStore
@@ -24,6 +29,7 @@ import org.mercurio.client.feature.entry.domain.RunStatusNotificationPermission
 import org.mercurio.client.feature.entry.domain.RunStatusNotificationSettingsStore
 import org.mercurio.client.feature.entry.domain.RunStatusNotifier
 import org.mercurio.client.feature.entry.domain.RunSubmissionUncertaintyStore
+import org.mercurio.client.feature.entry.domain.SavedGatewayConnectionRepository
 import org.mercurio.client.feature.entry.domain.SessionDraftStore
 import org.mercurio.client.feature.entry.domain.TextSettingsStore
 
@@ -64,4 +70,10 @@ data class EntryStateHolderDependencies(
     val sendTimeoutMillis: Long = DEFAULT_SEND_TIMEOUT_MILLIS,
     val stopReconcileTimeoutMillis: Long = DEFAULT_STOP_RECONCILE_TIMEOUT_MILLIS,
     val stateChangeDispatcher: CoroutineDispatcher? = null,
+    val savedConnectionRepository: SavedGatewayConnectionRepository? = null,
+    val savedConnectionVerifier: VerifySavedGatewayConnection? = null,
+    val addSavedGatewayConnection: AddSavedGatewayConnection? = null,
+    val updateSavedGatewayConnection: UpdateSavedGatewayConnection? = null,
+    val switchGatewayConnection: SwitchGatewayConnection? = null,
+    val removeSavedGatewayConnection: RemoveSavedGatewayConnection? = null,
 )

@@ -26,18 +26,29 @@ name: connection-removal-purge
 - tapOn: "Back to Sessions"
 - tapOn: "Settings"
 - extendedWaitUntil:
-    visible: "CONNECTION"
+    visible: "Gateways"
     timeout: 30000
-- tapOn: "::"
-- tapOn: "Remove connection"
-- assertVisible: "This deletes the saved credential and the Gateway address. Your sessions stay on the Gateway."
+- tapOn: "Gateways"
+- extendedWaitUntil:
+    visible: "Add gateway"
+    timeout: 30000
+- tapOn: "default"
+- extendedWaitUntil:
+    visible: "Remove gateway"
+    timeout: 30000
+- tapOn: "Remove gateway"
+- assertVisible: "Remove this gateway?"
+- assertVisible: "The address, the profile and the credential are deleted from this phone. Your sessions stay on the Gateway."
 - takeScreenshot: connection-removal-purge-confirmation
 - tapOn: "Remove"
 - extendedWaitUntil:
-    visible: "Add Gateway Connection"
+    visible: "No gateways"
     timeout: 30000
 - takeScreenshot: connection-removal-purge-disconnected
-- tapOn: "Add Gateway Connection"
+- tapOn: "Add gateway"
+- extendedWaitUntil:
+    visible: "Gateway address"
+    timeout: 30000
 - tapOn: "Gateway address"
 - inputText: "https://10.0.2.2:18443"
 - hideKeyboard

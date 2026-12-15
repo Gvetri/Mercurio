@@ -31,6 +31,29 @@ name: settings
 - takeScreenshot: settings-surface
 - assertVisible: "SECURITY"
 - assertVisible: "App lock"
+- assertVisible: "Gateways"
+- tapOn: "Gateways"
+- extendedWaitUntil:
+    visible: "Add gateway"
+    timeout: 30000
+- tapOn: "default"
+- extendedWaitUntil:
+    visible: "Change values"
+    timeout: 30000
+- tapOn: "Change values"
+- assertVisible: "Verify and save"
+- assertVisible: "The label and the credential can change. The profile and the address stay; add another gateway for either."
+- takeScreenshot: settings-credential-rotation
+- tapOn: "Cancel"
+- assertVisible: "Change values"
+- back
+- extendedWaitUntil:
+    visible: "Add gateway"
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: "CONNECTION"
+    timeout: 30000
 - scrollUntilVisible:
     element:
       text: "Notifications"
@@ -66,15 +89,6 @@ name: settings
       text: "Install source"
     direction: DOWN
 - assertVisible: "Install source"
-- tapOn: "::"
-- assertVisible: "Change credential"
-- assertVisible: "Remove connection"
-- tapOn: "Change credential"
-- assertVisible: "Verify and save"
-- assertVisible: "Change the credential. The address stays; the old connection keeps working until the new one is saved."
-- takeScreenshot: settings-credential-rotation
-- tapOn: "Cancel"
-- assertVisible: "CONNECTION"
 - scrollUntilVisible:
     element:
       text: "Local diagnostics"
@@ -86,13 +100,28 @@ name: settings
 - takeScreenshot: settings-local-diagnostics
 - back
 - assertVisible: "CONNECTION"
-- tapOn: "::"
-- tapOn: "Remove connection"
-- assertVisible: "Remove connection?"
-- assertVisible: "This deletes the saved credential and the Gateway address. Your sessions stay on the Gateway."
+- tapOn: "Gateways"
+- extendedWaitUntil:
+    visible: "Add gateway"
+    timeout: 30000
+- tapOn: "default"
+- extendedWaitUntil:
+    visible: "Change values"
+    timeout: 30000
+- tapOn: "Remove gateway"
+- assertVisible: "Remove this gateway?"
+- assertVisible: "The address, the profile and the credential are deleted from this phone. Your sessions stay on the Gateway."
 - takeScreenshot: settings-remove-confirmation
 - tapOn: "Cancel"
-- assertVisible: "CONNECTION"
+- assertVisible: "Change values"
+- back
+- extendedWaitUntil:
+    visible: "Add gateway"
+    timeout: 30000
+- back
+- extendedWaitUntil:
+    visible: "CONNECTION"
+    timeout: 30000
 - back
 - extendedWaitUntil:
     visible: "mercurio"

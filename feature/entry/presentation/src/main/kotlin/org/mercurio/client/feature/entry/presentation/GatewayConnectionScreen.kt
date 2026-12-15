@@ -128,6 +128,7 @@ private enum class GatewayScreenMode { ADD, CHANGE, SAVED }
 
 private fun EntryUiState.gatewayScreenMode(): GatewayScreenMode =
     when {
+        gatewayRoute == GatewayRoute.Add -> GatewayScreenMode.ADD
         isChangingCredential -> GatewayScreenMode.CHANGE
         isConnected -> GatewayScreenMode.SAVED
         isGatewayConnectionConfigured && errorCategory.belongsToBanner() -> GatewayScreenMode.SAVED
@@ -178,7 +179,10 @@ private fun GatewayTopBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = spacing.s).semantics { heading() },
         )
-        if (state.isGatewayConnectionConfigured || state.isConnected) {
+        if (
+            state.gatewayRoute != GatewayRoute.Add &&
+            (state.isGatewayConnectionConfigured || state.isConnected)
+        ) {
             GatewayActionsMenu(
                 mark = stringResource(R.string.gateway_actions_mark),
                 menuOpen = menuOpen,
@@ -192,6 +196,7 @@ private fun GatewayTopBar(
 private fun gatewayBackEvent(state: EntryUiState): EntryUiEvent =
     when {
         state.isChangingCredential -> EntryUiEvent.CancelGatewayCredentialChangeClicked
+        state.gatewayRoute == GatewayRoute.Add -> GatewayUiEvent.Navigation.CloseGatewayAddClicked
         state.isConnected && state.sessionList != null -> EntryUiEvent.ReturnToSessionListClicked
         else -> EntryUiEvent.CloseGatewayConnectionSetupClicked
     }
@@ -284,6 +289,8 @@ private fun GatewayFormContent(
         GatewayConnectionSummary(state = state, onManage = onManage)
     } else {
         GatewayAddressField(state = state, focusRequester = addressFocus, onEvent = onEvent)
+        GatewayProfileField(state = state, onEvent = onEvent)
+        GatewayMachineLabelField(state = state, onEvent = onEvent)
     }
     GatewayCredentialField(state = state, change = change, onEvent = onEvent)
 }

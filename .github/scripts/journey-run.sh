@@ -71,6 +71,7 @@ journeys=(
     transcript-tool-rows
     transcript-reasoning-block
     text-settings
+    multi-profile-switch
 )
 
 flow_selection=""

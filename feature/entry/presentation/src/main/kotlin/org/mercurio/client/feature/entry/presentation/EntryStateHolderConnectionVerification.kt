@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.application.VerifyGatewayConnection
 import org.mercurio.client.feature.entry.application.normalizeGatewayEndpoint
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayCapabilities
 import org.mercurio.client.feature.entry.domain.GatewayConnectionPersistenceException
 import org.mercurio.client.feature.entry.domain.GatewayException
@@ -29,7 +30,10 @@ import java.util.Locale
 private val GATEWAY_FACTS_TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
 
 internal fun EntryUiState.blocksVerification(): Boolean =
-    !connectionSetupRequested || isVerifying || isSaving || (isConnected && !isChangingCredential)
+    !connectionSetupRequested ||
+        isVerifying ||
+        isSaving ||
+        (isConnected && !isChangingCredential && gatewayRoute != GatewayRoute.Add)
 
 internal suspend fun EntryStateHolder.runVerification(
     verifier: VerifyGatewayConnection,
@@ -232,9 +236,11 @@ internal fun EntryStateHolder.releaseGatewayConnection(): ReleasedConnectionStat
     return released
 }
 
-internal fun EntryStateHolder.releaseGatewayConnectionState(): ReleasedConnectionState =
+internal fun EntryStateHolder.releaseGatewayConnectionState(
+    connectionId: ConnectionId? = connectionScopeOrNull(),
+): ReleasedConnectionState =
     run {
-        rememberUnresolvedSessionMutations()
+        rememberUnresolvedSessionMutations(connectionId ?: connectionScopeId())
         sessionRequestGeneration += 1
         connectionGeneration += 1
         val supersededJobs = listOfNotNull(verificationJob, reverificationJob, sessionJob, recoveryJob)
