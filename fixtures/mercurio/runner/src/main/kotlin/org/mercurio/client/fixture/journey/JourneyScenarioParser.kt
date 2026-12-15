@@ -76,6 +76,7 @@ object JourneyScenarioParser {
                 modelCatalog = JourneyScenarioCatalog.parseModelCatalog(root),
                 modelCatalogRow = JourneyScenarioCatalog.parseModelCatalogRow(root),
                 profiles = JourneyProfileParser.parseProfiles(root),
+                dashboard = JourneyDashboardParser.parse(root),
             )
         } catch (error: IllegalArgumentException) {
             throw JourneyScenarioFormatException(error.message ?: "Journey scenario is invalid.", error)
@@ -143,6 +144,7 @@ private val allowedTopLevelKeys =
         "model_catalog",
         "model_catalog_row",
         "profiles",
+        "dashboard",
     )
 private val allowedSessionKeys = setOf("id", "title", "preview", "pinned", "history")
 internal val allowedMessageKeys = setOf("id", "role", "content", "timestamp")
