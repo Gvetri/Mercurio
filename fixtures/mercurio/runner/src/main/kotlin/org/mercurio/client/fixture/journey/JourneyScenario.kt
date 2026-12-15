@@ -25,6 +25,7 @@ data class JourneyScenario(
     val modelCatalog: JourneyModelCatalog? = null,
     val modelCatalogRow: JourneyModelCatalogRow? = null,
     val profiles: List<JourneyProfile> = emptyList(),
+    val dashboard: JourneyDashboardConfig? = null,
 ) {
     init {
         require(name.matches(Regex("[a-z][a-z0-9-]*"))) {

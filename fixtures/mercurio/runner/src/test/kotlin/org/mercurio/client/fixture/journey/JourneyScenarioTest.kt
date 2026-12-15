@@ -642,6 +642,152 @@ class JourneyScenarioTest {
         assertTrue(error.message.orEmpty().contains("unsupported"))
     }
 
+    @Test
+    fun dashboard_block_parses_status_switches_and_profile_metadata() {
+        val revision = pinnedDescriptor.provenance.value
+        val file =
+            tempScenario(
+                """{"name":"dashboard-case","hermes_revision":"$revision","port":18443,"tls":false,""" +
+                    """"capabilities":["sessions"],"dashboard":{"install_id":"synthetic-install-1",""" +
+                    """"version":"1.2.3","release_date":"2026-12-15","gateway_running":false,""" +
+                    """"gateway_state":"stopped","gateway_mode":"multiple","auth_required":true,""" +
+                    """"native_pkce":false,"provider":"synthetic-provider","user_id":"synthetic-user",""" +
+                    """"expires_at":1900000000,"expire_after_profile_reads":2,"profiles":[""" +
+                    """{"name":"default","is_default":true,"model":"deepseek-v4-flash",""" +
+                    """"provider":"deepseek","has_env":true,"skill_count":3,"gateway_running":true,""" +
+                    """"description":"Default profile","description_auto":false,"display_name":"Hermes Agent",""" +
+                    """"distribution_name":"hermes-agent","distribution_version":"1.2.3",""" +
+                    """"distribution_source":"records","has_alias":true},""" +
+                    """{"name":"records-dev","model":null,"provider":null,"description":"Dev",""" +
+                    """"display_name":"Records Dev"}]}}""",
+            )
+        val scenario = JourneyScenarioParser.parse(file, revision)
+        val dashboard = requireNotNull(scenario.dashboard)
+        assertEquals("synthetic-install-1", dashboard.installId)
+        assertEquals("1.2.3", dashboard.version)
+        assertEquals("2026-12-15", dashboard.releaseDate)
+        assertFalse(dashboard.gatewayRunning)
+        assertEquals("stopped", dashboard.gatewayState)
+        assertEquals(JourneyDashboardGatewayMode.MULTIPLE, dashboard.gatewayMode)
+        assertTrue(dashboard.authRequired)
+        assertFalse(dashboard.nativePkce)
+        assertEquals("synthetic-provider", dashboard.provider)
+        assertEquals("synthetic-user", dashboard.userId)
+        assertEquals(1900000000, dashboard.expiresAt)
+        assertEquals(2, dashboard.expireAfterProfileReads)
+        assertEquals(listOf("default", "records-dev"), dashboard.profiles.map(JourneyDashboardProfile::name))
+        val first = dashboard.profiles[0]
+        assertTrue(first.isDefault)
+        assertEquals("deepseek-v4-flash", first.model)
+        assertEquals("deepseek", first.provider)
+        assertTrue(first.hasEnv)
+        assertEquals(3, first.skillCount)
+        assertTrue(first.gatewayRunning)
+        assertEquals("Default profile", first.description)
+        assertFalse(first.descriptionAuto)
+        assertEquals("Hermes Agent", first.displayName)
+        assertEquals("hermes-agent", first.distributionName)
+        assertEquals("1.2.3", first.distributionVersion)
+        assertEquals("records", first.distributionSource)
+        assertTrue(first.hasAlias)
+        val second = dashboard.profiles[1]
+        assertFalse(second.isDefault)
+        assertNull(second.model)
+        assertNull(second.provider)
+        assertEquals("Dev", second.description)
+        assertEquals("Records Dev", second.displayName)
+        assertFalse(second.hasEnv)
+        assertEquals(0, second.skillCount)
+        assertFalse(second.hasAlias)
+    }
+
+    @Test
+    fun dashboard_block_defaults_keep_status_and_auth_deterministic() {
+        val revision = pinnedDescriptor.provenance.value
+        val file =
+            tempScenario(
+                """{"name":"dashboard-defaults","hermes_revision":"$revision","port":18443,"tls":false,""" +
+                    """"capabilities":["sessions"],"dashboard":{}}""",
+            )
+        val dashboard = requireNotNull(JourneyScenarioParser.parse(file, revision).dashboard)
+        assertNull(dashboard.installId)
+        assertEquals("0.1.0", dashboard.version)
+        assertEquals("2026-12-15", dashboard.releaseDate)
+        assertTrue(dashboard.gatewayRunning)
+        assertEquals("running", dashboard.gatewayState)
+        assertEquals(JourneyDashboardGatewayMode.MULTIPLEX, dashboard.gatewayMode)
+        assertTrue(dashboard.authRequired)
+        assertTrue(dashboard.nativePkce)
+        assertEquals("synthetic", dashboard.provider)
+        assertEquals("synthetic-user", dashboard.userId)
+        assertEquals(1893456000, dashboard.expiresAt)
+        assertNull(dashboard.expireAfterProfileReads)
+        assertTrue(dashboard.profiles.isEmpty())
+    }
+
+    @Test
+    fun a_scenario_without_a_dashboard_block_declares_none() {
+        assertNull(parseCommittedScenario("connection").dashboard)
+    }
+
+    @Test
+    fun unknown_dashboard_and_profile_fields_are_rejected() {
+        val revision = pinnedDescriptor.provenance.value
+        val unknownDashboard =
+            tempScenario(
+                """{"name":"dashboard-unknown","hermes_revision":"$revision","port":18443,"tls":false,""" +
+                    """"capabilities":["sessions"],"dashboard":{"mutable":true}}""",
+            )
+        val dashboardError = runCatching { JourneyScenarioParser.parse(unknownDashboard, revision) }.exceptionOrNull()
+        assertTrue(dashboardError is JourneyScenarioFormatException)
+        assertTrue(dashboardError!!.message.orEmpty().contains("dashboard"))
+        assertTrue(dashboardError.message.orEmpty().contains("unsupported"))
+        val unknownProfile =
+            tempScenario(
+                """{"name":"dashboard-profile-unknown","hermes_revision":"$revision","port":18443,""" +
+                    """"tls":false,"capabilities":["sessions"],"dashboard":{"profiles":[""" +
+                    """{"name":"default","api_key":"synthetic-value"}]}}""",
+            )
+        val profileError = runCatching { JourneyScenarioParser.parse(unknownProfile, revision) }.exceptionOrNull()
+        assertTrue(profileError is JourneyScenarioFormatException)
+        assertTrue(profileError!!.message.orEmpty().contains("dashboard.profiles[0]"))
+        assertTrue(profileError.message.orEmpty().contains("unsupported"))
+    }
+
+    @Test
+    fun an_unknown_dashboard_gateway_mode_is_rejected() {
+        val revision = pinnedDescriptor.provenance.value
+        val file =
+            tempScenario(
+                """{"name":"dashboard-mode","hermes_revision":"$revision","port":18443,"tls":false,""" +
+                    """"capabilities":["sessions"],"dashboard":{"gateway_mode":"cluster"}}""",
+            )
+        val error = runCatching { JourneyScenarioParser.parse(file, revision) }.exceptionOrNull()
+        assertTrue(error is JourneyScenarioFormatException)
+        assertTrue(error!!.message.orEmpty().contains("gateway_mode"))
+    }
+
+    @Test
+    fun duplicate_dashboard_profile_names_and_invalid_read_thresholds_are_rejected() {
+        val revision = pinnedDescriptor.provenance.value
+        val duplicates =
+            tempScenario(
+                """{"name":"dashboard-dup","hermes_revision":"$revision","port":18443,"tls":false,""" +
+                    """"capabilities":["sessions"],"dashboard":{"profiles":[""" +
+                    """{"name":"default"},{"name":"default"}]}}""",
+            )
+        val duplicateError = runCatching { JourneyScenarioParser.parse(duplicates, revision) }.exceptionOrNull()
+        assertTrue(duplicateError is JourneyScenarioFormatException)
+        assertTrue(duplicateError!!.message.orEmpty().contains("unique"))
+        val zeroThreshold =
+            tempScenario(
+                """{"name":"dashboard-threshold","hermes_revision":"$revision","port":18443,"tls":false,""" +
+                    """"capabilities":["sessions"],"dashboard":{"expire_after_profile_reads":0}}""",
+            )
+        val thresholdError = runCatching { JourneyScenarioParser.parse(zeroThreshold, revision) }.exceptionOrNull()
+        assertTrue(thresholdError is JourneyScenarioFormatException)
+    }
+
     private fun profileScenarioJson(
         revision: String,
         profiles: String,

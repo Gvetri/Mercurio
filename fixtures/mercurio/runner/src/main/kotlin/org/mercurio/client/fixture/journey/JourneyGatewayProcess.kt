@@ -131,6 +131,12 @@ class JourneyGatewayProcess private constructor(
                 JourneyGatewayRoutes.handleRuns(exchange, behavior)
             }
             JourneyProfileRouter.register(server, scenario, behavior)
+            scenario.dashboard?.let { dashboard ->
+                JourneyDashboardRouter.register(
+                    server,
+                    JourneyDashboardState(dashboard),
+                ) { exchange -> record(exchange, behavior) }
+            }
             server.createContext("/") { exchange ->
                 record(exchange, behavior)
                 respond(exchange, HTTP_NOT_FOUND, """{"error":"not-found"}""")
