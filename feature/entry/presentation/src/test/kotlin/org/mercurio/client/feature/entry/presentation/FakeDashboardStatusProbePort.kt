@@ -23,6 +23,7 @@ internal fun discoveryStatus(
     profiles: List<String> = listOf("default", "records-dev"),
     version: String = "1.2.3",
     gatewayMode: DashboardGatewayMode = DashboardGatewayMode.MULTIPLEX,
+    authFlows: Set<DashboardAuthFlow> = setOf(DashboardAuthFlow.COOKIE, DashboardAuthFlow.NATIVE_PKCE),
 ): DashboardStatus =
     DashboardStatus(
         installId = installId,
@@ -33,5 +34,5 @@ internal fun discoveryStatus(
         gatewayMode = gatewayMode,
         profiles = profiles,
         authRequired = true,
-        authFlows = setOf(DashboardAuthFlow.COOKIE, DashboardAuthFlow.NATIVE_PKCE),
+        authFlows = authFlows,
     )

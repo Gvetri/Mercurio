@@ -140,6 +140,7 @@ private fun EntryStateHolder.applyConnectedGatewayState(
     capabilities: GatewayCapabilities,
     gateway: SessionGatewayPort?,
 ) {
+    resetDashboardAuth()
     mutableUiState.value =
         mutableUiState.value.copy(
             endpoint = normalizedEndpoint,
@@ -244,12 +245,26 @@ internal fun EntryStateHolder.releaseGatewayConnectionState(
         rememberUnresolvedSessionMutations(connectionId ?: connectionScopeId())
         sessionRequestGeneration += 1
         connectionGeneration += 1
-        val supersededJobs = listOfNotNull(verificationJob, reverificationJob, sessionJob, recoveryJob, discoveryJob)
+        val supersededJobs =
+            listOfNotNull(
+                verificationJob,
+                reverificationJob,
+                sessionJob,
+                recoveryJob,
+                discoveryJob,
+                dashboardAuthJob,
+                detailDashboardAuthJob,
+            )
         verificationJob = null
         reverificationJob = null
         sessionJob = null
         recoveryJob = null
         discoveryJob = null
+        dashboardAuthJob = null
+        detailDashboardAuthJob = null
+        dashboardAuthGeneration += 1
+        detailDashboardGeneration += 1
+        detailDashboardAuthContext = null
         discoveryGeneration += 1
         val pendingCreates = pendingCreateSnapshot()
         pendingCreateStarted.clear()

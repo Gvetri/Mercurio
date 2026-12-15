@@ -1,5 +1,7 @@
 package org.mercurio.client.feature.entry.presentation
 
+import org.mercurio.client.feature.entry.application.DashboardSignInResult
+import org.mercurio.client.feature.entry.application.LoadDashboardProfilesResult
 import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.SavedGatewayConnection
 import java.time.Instant
@@ -50,3 +52,18 @@ internal fun GatewayDetailUiState.afterUpdate(connection: SavedGatewayConnection
         errorCategory = null,
         isUnreachable = false,
     )
+
+internal fun DashboardSignInResult.toDashboardAuthUiState(): DashboardAuthUiState =
+    when (this) {
+        is DashboardSignInResult.SignedIn -> DashboardAuthUiState.SignedIn(profiles)
+        DashboardSignInResult.Cancelled -> DashboardAuthUiState.SignedOut
+        DashboardSignInResult.Failed -> DashboardAuthUiState.Failed
+    }
+
+internal fun LoadDashboardProfilesResult?.toDashboardAuthUiState(): DashboardAuthUiState =
+    when (this) {
+        is LoadDashboardProfilesResult.Loaded -> DashboardAuthUiState.SignedIn(profiles)
+        LoadDashboardProfilesResult.Expired -> DashboardAuthUiState.Expired(emptyList())
+        LoadDashboardProfilesResult.Unavailable -> DashboardAuthUiState.SignedIn(emptyList())
+        LoadDashboardProfilesResult.NotSignedIn, null -> DashboardAuthUiState.SignedOut
+    }

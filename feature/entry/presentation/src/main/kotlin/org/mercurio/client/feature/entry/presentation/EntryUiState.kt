@@ -15,6 +15,7 @@ data class EntryUiState(
     val profileName: String = "",
     val machineLabel: String = "",
     val gatewayDiscovery: GatewayDiscoveryUiState = GatewayDiscoveryUiState.Idle,
+    val dashboardAuth: DashboardAuthUiState = DashboardAuthUiState.Hidden,
     val gatewayRoute: GatewayRoute? = null,
     val savedGateways: List<SavedGatewayUiState> = emptyList(),
     val gatewayDetail: GatewayDetailUiState? = null,

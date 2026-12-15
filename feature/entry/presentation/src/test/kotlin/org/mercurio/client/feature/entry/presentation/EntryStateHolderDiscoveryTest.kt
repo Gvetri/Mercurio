@@ -15,6 +15,7 @@ import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.application.ProbeDashboardStatus
 import org.mercurio.client.feature.entry.application.VerifySavedGatewayConnection
 import org.mercurio.client.feature.entry.domain.ConnectionId
+import org.mercurio.client.feature.entry.domain.DashboardAuthFlow
 import org.mercurio.client.feature.entry.domain.DashboardGatewayMode
 import org.mercurio.client.feature.entry.domain.DashboardStatusProbeResult
 import org.mercurio.client.feature.entry.domain.GatewayCapabilities
@@ -73,6 +74,7 @@ class EntryStateHolderDiscoveryTest {
                         version = "2.4.0",
                         gatewayMode = DashboardGatewayMode.SINGLE,
                         profiles = listOf("default", "records-dev"),
+                        authFlows = setOf(DashboardAuthFlow.COOKIE, DashboardAuthFlow.NATIVE_PKCE),
                     ),
                     holder.uiState.value.gatewayDiscovery,
                 )

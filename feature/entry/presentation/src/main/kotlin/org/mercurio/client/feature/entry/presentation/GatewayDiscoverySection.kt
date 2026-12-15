@@ -27,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import org.mercurio.client.feature.entry.domain.DashboardGatewayMode
+import org.mercurio.client.feature.entry.domain.DashboardProfile
 import org.mercurio.client.feature.entry.domain.SavedGatewayConnection
 
 @Composable
@@ -41,32 +42,8 @@ internal fun GatewayDiscoverySection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.xs),
     ) {
-        when (val discovery = state.gatewayDiscovery) {
-            GatewayDiscoveryUiState.Idle -> Unit
-            GatewayDiscoveryUiState.Loading -> DiscoveryLoadingContent()
-            is GatewayDiscoveryUiState.Available ->
-                DiscoveryAvailableContent(
-                    discovery = discovery,
-                    selectedProfile = state.profileName,
-                    onEvent = onEvent,
-                )
-            GatewayDiscoveryUiState.UngatedRefused ->
-                DiscoveryNotice(
-                    messageRes = R.string.gateway_discovery_ungated,
-                    onEvent = onEvent,
-                )
-            GatewayDiscoveryUiState.Unavailable ->
-                DiscoveryNotice(
-                    messageRes = R.string.gateway_discovery_unavailable,
-                    action =
-                        DiscoveryNoticeAction(
-                            labelRes = R.string.gateway_discovery_retry,
-                            descriptionRes = R.string.gateway_discovery_retry_description,
-                            event = GatewayUiEvent.Discovery.RetryProfileDiscoveryClicked,
-                        ),
-                    onEvent = onEvent,
-                )
-        }
+        DiscoveryContent(state = state, onEvent = onEvent)
+        GatewayDashboardAuthSection(state = state.dashboardAuth, onEvent = onEvent, detail = false)
         if (notServed) {
             DiscoveryNotice(
                 messageRes = R.string.gateway_discovery_profile_not_served,
@@ -82,6 +59,47 @@ internal fun GatewayDiscoverySection(
         }
     }
 }
+
+@Composable
+private fun DiscoveryContent(
+    state: EntryUiState,
+    onEvent: (EntryUiEvent) -> Unit,
+) {
+    when (val discovery = state.gatewayDiscovery) {
+        GatewayDiscoveryUiState.Idle -> Unit
+        GatewayDiscoveryUiState.Loading -> DiscoveryLoadingContent()
+        is GatewayDiscoveryUiState.Available ->
+            DiscoveryAvailableContent(
+                discovery = discovery,
+                profiles = state.visibleDashboardProfiles(discovery),
+                selectedProfile = state.profileName,
+                onEvent = onEvent,
+            )
+        GatewayDiscoveryUiState.UngatedRefused ->
+            DiscoveryNotice(
+                messageRes = R.string.gateway_discovery_ungated,
+                onEvent = onEvent,
+            )
+        GatewayDiscoveryUiState.Unavailable ->
+            DiscoveryNotice(
+                messageRes = R.string.gateway_discovery_unavailable,
+                action =
+                    DiscoveryNoticeAction(
+                        labelRes = R.string.gateway_discovery_retry,
+                        descriptionRes = R.string.gateway_discovery_retry_description,
+                        event = GatewayUiEvent.Discovery.RetryProfileDiscoveryClicked,
+                    ),
+                onEvent = onEvent,
+            )
+    }
+}
+
+private fun EntryUiState.visibleDashboardProfiles(discovery: GatewayDiscoveryUiState.Available): List<String> =
+    when (val auth = dashboardAuth) {
+        is DashboardAuthUiState.SignedIn -> auth.profiles.map(DashboardProfile::name).ifEmpty { discovery.profiles }
+        is DashboardAuthUiState.Expired -> auth.profiles.map(DashboardProfile::name).ifEmpty { discovery.profiles }
+        else -> discovery.profiles
+    }
 
 @Composable
 private fun DiscoveryLoadingContent() {
@@ -114,6 +132,7 @@ private fun DiscoveryLoadingContent() {
 @Composable
 private fun DiscoveryAvailableContent(
     discovery: GatewayDiscoveryUiState.Available,
+    profiles: List<String>,
     selectedProfile: String,
     onEvent: (EntryUiEvent) -> Unit,
 ) {
@@ -132,15 +151,15 @@ private fun DiscoveryAvailableContent(
             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.08.em),
             color = tokens.colorScheme.onSurfaceVariant,
         )
-        if (discovery.profiles.isEmpty()) {
+        if (profiles.isEmpty()) {
             DiscoveryEmptyProfiles()
         } else {
             Text(
-                text = stringResource(R.string.gateway_discovery_profiles_header, discovery.profiles.size),
+                text = stringResource(R.string.gateway_discovery_profiles_header, profiles.size),
                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.08.em),
                 color = tokens.colorScheme.onSurfaceVariant,
             )
-            discovery.profiles.forEach { profile ->
+            profiles.forEach { profile ->
                 DiscoveryProfileRow(
                     profile = profile,
                     selected = profile == selectedProfile,

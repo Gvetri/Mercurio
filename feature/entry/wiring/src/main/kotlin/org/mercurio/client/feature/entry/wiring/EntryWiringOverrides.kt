@@ -5,6 +5,7 @@ import org.mercurio.client.feature.entry.application.ErrorReporter
 import org.mercurio.client.feature.entry.data.GatewayConnectionDataSource
 import org.mercurio.client.feature.entry.domain.AppLockEnrolment
 import org.mercurio.client.feature.entry.domain.AppLockSettingsStore
+import org.mercurio.client.feature.entry.domain.DashboardSessionStore
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsentStore
 import org.mercurio.client.feature.entry.domain.GatewayCapabilities
 import org.mercurio.client.feature.entry.domain.GatewayCredentialStore
@@ -41,5 +42,7 @@ data class EntryWiringOverrides(
     val appLockSettingsStore: AppLockSettingsStore? = null,
     val appLockEnrolment: AppLockEnrolment? = null,
     val textSettingsStore: TextSettingsStore? = null,
+    val dashboardSessionStore: DashboardSessionStore? = null,
+    val dashboardBrowserLauncher: ((String) -> Boolean)? = null,
     val sentryDsn: String? = null,
 )

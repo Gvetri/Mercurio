@@ -7,10 +7,13 @@ import org.mercurio.client.feature.entry.application.DownloadNightlyUpdate
 import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.application.ErrorReporting
 import org.mercurio.client.feature.entry.application.InstallNightlyUpdate
+import org.mercurio.client.feature.entry.application.LoadDashboardProfiles
 import org.mercurio.client.feature.entry.application.ProbeDashboardStatus
 import org.mercurio.client.feature.entry.application.RecoverNightlyUpdate
 import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
 import org.mercurio.client.feature.entry.application.RemoveSavedGatewayConnection
+import org.mercurio.client.feature.entry.application.SignInToDashboard
+import org.mercurio.client.feature.entry.application.SignOutOfDashboard
 import org.mercurio.client.feature.entry.application.SingleFlightConnectionReverifier
 import org.mercurio.client.feature.entry.application.SwitchGatewayConnection
 import org.mercurio.client.feature.entry.application.UpdateSavedGatewayConnection
@@ -78,4 +81,7 @@ data class EntryStateHolderDependencies(
     val switchGatewayConnection: SwitchGatewayConnection? = null,
     val removeSavedGatewayConnection: RemoveSavedGatewayConnection? = null,
     val probeDashboardStatus: ProbeDashboardStatus? = null,
+    val signInToDashboard: SignInToDashboard? = null,
+    val loadDashboardProfiles: LoadDashboardProfiles? = null,
+    val signOutOfDashboard: SignOutOfDashboard? = null,
 )

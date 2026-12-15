@@ -25,4 +25,5 @@ data class GatewayDetailUiState(
     val errorCategory: EntryErrorCategory? = null,
     val isRemoveConfirmationOpen: Boolean = false,
     val isUnreachable: Boolean = false,
+    val dashboardAuth: DashboardAuthUiState = DashboardAuthUiState.Hidden,
 )
