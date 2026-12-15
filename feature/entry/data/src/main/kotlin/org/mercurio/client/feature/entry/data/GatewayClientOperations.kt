@@ -181,6 +181,13 @@ internal class GatewayCapabilityOperations(
                     method = "GET",
                     path = manifest.discoveryPath,
                     expectedStatus = 200,
+                    statusFailure = { statusCode, _ ->
+                        if (statusCode == HTTP_NOT_FOUND) {
+                            GatewayException(GatewayErrorCategory.PROFILE_NOT_SERVED)
+                        } else {
+                            null
+                        }
+                    },
                 ),
             )
         val root = GatewayJsonParser.parseObject("capability discovery", response.body)

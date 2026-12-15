@@ -15,8 +15,9 @@ internal fun EntryStateHolder.releaseConnectionState(): ReleasedConnectionState 
         runControl = RunControlAvailability.NONE
         runsIdempotencyEnabled = false
         promptStates.clear()
-        val supersededJobs = listOfNotNull(verificationJob, sessionJob, recoveryJob)
+        val supersededJobs = listOfNotNull(verificationJob, reverificationJob, sessionJob, recoveryJob)
         verificationJob = null
+        reverificationJob = null
         sessionJob = null
         recoveryJob = null
         val requestJobs =
@@ -158,6 +159,8 @@ internal fun EntryStateHolder.verifyConnection() {
                 null
             } else {
                 verificationJob?.cancel()
+                reverificationJob?.cancel()
+                reverificationJob = null
                 val requestConnectionGeneration = connectionGeneration
                 mutableUiState.value = state.copy(isVerifying = true, errorCategory = null)
                 val verification =

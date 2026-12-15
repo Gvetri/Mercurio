@@ -77,8 +77,10 @@ internal fun EntryUiState.connectionSetupState(): EntryUiState =
 internal fun GatewayErrorCategory.toUserFacingCategory(): EntryErrorCategory =
     when (this) {
         GatewayErrorCategory.INVALID_ADDRESS -> EntryErrorCategory.INVALID_ADDRESS
+        GatewayErrorCategory.INVALID_PROFILE_NAME -> EntryErrorCategory.INVALID_PROFILE_NAME
         GatewayErrorCategory.SECURE_CONNECTION_FAILED -> EntryErrorCategory.SECURE_CONNECTION_FAILED
         GatewayErrorCategory.AUTHENTICATION_FAILED -> EntryErrorCategory.AUTHENTICATION_FAILED
+        GatewayErrorCategory.PROFILE_NOT_SERVED -> EntryErrorCategory.PROFILE_NOT_SERVED
         GatewayErrorCategory.REQUIRED_FEATURE_UNAVAILABLE -> EntryErrorCategory.REQUIRED_FEATURE_UNAVAILABLE
         GatewayErrorCategory.MODEL_REFUSED,
         GatewayErrorCategory.EFFORT_REFUSED,
@@ -99,8 +101,10 @@ internal fun GatewayErrorCategory.toSendFailureCategoryOrNull(): MessageSendErro
         GatewayErrorCategory.MODEL_REFUSED -> MessageSendErrorCategory.MODEL_REFUSED
         GatewayErrorCategory.EFFORT_REFUSED -> MessageSendErrorCategory.EFFORT_REFUSED
         GatewayErrorCategory.INVALID_ADDRESS,
+        GatewayErrorCategory.INVALID_PROFILE_NAME,
         GatewayErrorCategory.SECURE_CONNECTION_FAILED,
         GatewayErrorCategory.AUTHENTICATION_FAILED,
+        GatewayErrorCategory.PROFILE_NOT_SERVED,
         GatewayErrorCategory.REQUIRED_FEATURE_UNAVAILABLE,
         GatewayErrorCategory.GATEWAY_REQUEST_FAILED,
         GatewayErrorCategory.IDEMPOTENCY_CONFLICT,

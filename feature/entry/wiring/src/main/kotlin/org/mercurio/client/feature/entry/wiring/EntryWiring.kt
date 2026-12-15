@@ -55,6 +55,7 @@ object EntryWiring {
         val installedBuild = installedBuildProvider.installedBuild()
         val clientVersion = installedBuild.versionNameOr(UNKNOWN_CLIENT_VERSION)
         val verifyGatewayConnection = buildVerifyGatewayConnection(repository, overrides)
+        val gatewayClientFactory = profileAwareGatewayClientFactory(repository)
         val runSubmissionUncertaintyStore = SharedPreferencesRunSubmissionUncertaintyStore(context)
         val sessionDraftStore = SharedPreferencesSessionDraftStore(context)
         val modelSelectionStore = SharedPreferencesModelSelectionStore(context)
@@ -71,11 +72,12 @@ object EntryWiring {
                 ),
             verifyGatewayConnection = verifyGatewayConnection,
             scope = entryScope(overrides.coroutineScope),
-            sessionGatewayFactory = overrides.sessionGatewayFactory ?: ::newGatewayClient,
-            runGatewayFactory = overrides.runGatewayFactory ?: ::newGatewayClient,
+            sessionGatewayFactory = overrides.sessionGatewayFactory ?: gatewayClientFactory,
+            runGatewayFactory = overrides.runGatewayFactory ?: gatewayClientFactory,
             dependencies =
                 EntryStateHolderDependencies(
                     loadEntryState = { LoadEntryState(repository, installedBuildProvider).execute() },
+                    savedConnectionReverifier = buildSavedConnectionReverifier(repository, overrides),
                     errorReportingFactory = { consent ->
                         buildErrorReporting(
                             context = context,
@@ -254,11 +256,6 @@ private fun buildDiagnosticsPorts(
                 clientVersion = clientVersion,
             ),
     )
-
-private fun newGatewayClient(
-    endpoint: String,
-    bearerCredential: String,
-): DefaultGatewayClient = DefaultGatewayClient(endpoint, bearerCredential)
 
 private const val LOCAL_DIAGNOSTICS_LOG_TAG = "LocalDiagnostics"
 

@@ -176,8 +176,15 @@ private fun EntryUiState.gatewayBanner(
 ): GatewayBanner? {
     val tryAgainLabel = stringResource(R.string.gateway_bracket_try_again)
     val tryAgainDescription = stringResource(R.string.action_try_again)
-    return when (errorCategory) {
+    return when (val category = errorCategory) {
         null, EntryErrorCategory.AUTHENTICATION_FAILED, EntryErrorCategory.INVALID_ADDRESS -> null
+        EntryErrorCategory.INVALID_PROFILE_NAME, EntryErrorCategory.PROFILE_NOT_SERVED ->
+            GatewayBanner(
+                messageRes = category.messageRes,
+                actionLabel = tryAgainLabel,
+                actionDescription = tryAgainDescription,
+                action = { onEvent(EntryUiEvent.TryAgainClicked) },
+            )
         EntryErrorCategory.SECURE_CONNECTION_FAILED ->
             GatewayBanner(
                 messageRes = R.string.gateway_error_certificate,
@@ -186,21 +193,11 @@ private fun EntryUiState.gatewayBanner(
                 action = { onEvent(EntryUiEvent.TryAgainClicked) },
             )
         EntryErrorCategory.REQUIRED_FEATURE_UNAVAILABLE ->
-            GatewayBanner(
-                messageRes = R.string.gateway_error_capability,
-                actionLabel =
-                    if (onChangeAddress == null) {
-                        tryAgainLabel
-                    } else {
-                        stringResource(R.string.gateway_bracket_change_address)
-                    },
-                actionDescription =
-                    if (onChangeAddress == null) {
-                        tryAgainDescription
-                    } else {
-                        stringResource(R.string.gateway_change_address)
-                    },
-                action = onChangeAddress ?: { onEvent(EntryUiEvent.TryAgainClicked) },
+            capabilityBanner(
+                tryAgainLabel = tryAgainLabel,
+                tryAgainDescription = tryAgainDescription,
+                onChangeAddress = onChangeAddress,
+                onEvent = onEvent,
             )
         EntryErrorCategory.CREDENTIAL_STORAGE_FAILED ->
             GatewayBanner(
@@ -217,6 +214,23 @@ private fun EntryUiState.gatewayBanner(
                 action = { onEvent(EntryUiEvent.TryAgainClicked) },
             )
     }
+}
+
+@Composable
+private fun capabilityBanner(
+    tryAgainLabel: String,
+    tryAgainDescription: String,
+    onChangeAddress: (() -> Unit)?,
+    onEvent: (EntryUiEvent) -> Unit,
+): GatewayBanner {
+    val changeAddressLabel = stringResource(R.string.gateway_bracket_change_address)
+    val changeAddressDescription = stringResource(R.string.gateway_change_address)
+    return GatewayBanner(
+        messageRes = R.string.gateway_error_capability,
+        actionLabel = if (onChangeAddress == null) tryAgainLabel else changeAddressLabel,
+        actionDescription = if (onChangeAddress == null) tryAgainDescription else changeAddressDescription,
+        action = onChangeAddress ?: { onEvent(EntryUiEvent.TryAgainClicked) },
+    )
 }
 
 @Composable
