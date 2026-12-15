@@ -3,10 +3,14 @@ package org.mercurio.client.feature.entry.data
 import com.sun.net.httpserver.HttpServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.net.SocketTimeoutException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -127,6 +131,106 @@ class GatewayTransportTest {
         } finally {
             releaseBody.countDown()
             server.stop(0)
+        }
+    }
+
+    @Test
+    fun a_get_succeeds_after_the_server_closes_an_idle_keep_alive_connection() {
+        val server = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
+        val firstConnectionClosed = CountDownLatch(1)
+        val serverFailures = AtomicReference<Throwable?>()
+        val serverThread =
+            Thread {
+                try {
+                    val first = server.accept()
+                    first.use { connection ->
+                        readRequestHeaders(connection)
+                        connection.getOutputStream().apply {
+                            write(
+                                (
+                                    "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n" +
+                                        "Connection: keep-alive\r\n\r\nok"
+                                ).toByteArray(),
+                            )
+                            flush()
+                        }
+                    }
+                    firstConnectionClosed.countDown()
+                    val second = server.accept()
+                    second.use { connection ->
+                        readRequestHeaders(connection)
+                        connection.getOutputStream().apply {
+                            write(
+                                (
+                                    "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n" +
+                                        "Connection: close\r\n\r\nok"
+                                ).toByteArray(),
+                            )
+                            flush()
+                        }
+                    }
+                } catch (error: Throwable) {
+                    if (!server.isClosed) serverFailures.set(error)
+                    firstConnectionClosed.countDown()
+                }
+            }
+        serverThread.isDaemon = true
+        serverThread.start()
+        try {
+            val transport = OkHttpGatewayTransport()
+            val url = "http://127.0.0.1:${server.localPort}/sessions"
+            assertEquals(200, transport.execute(GatewayHttpRequest("GET", url, emptyMap())).statusCode)
+            assertTrue(firstConnectionClosed.await(5, TimeUnit.SECONDS))
+            val response = transport.execute(GatewayHttpRequest("GET", url, emptyMap()))
+            assertEquals(200, response.statusCode)
+            assertEquals("ok", response.body)
+        } finally {
+            server.close()
+            serverThread.join(5_000)
+        }
+        assertNull(serverFailures.get())
+    }
+
+    @Test
+    fun a_failed_post_is_not_retried_on_a_new_connection() {
+        val server = ServerSocket(0, 4, InetAddress.getByName("127.0.0.1"))
+        val connections = AtomicInteger()
+        val serverThread =
+            Thread {
+                try {
+                    val first = server.accept()
+                    connections.incrementAndGet()
+                    first.use { connection -> readRequestHeaders(connection) }
+                    server.soTimeout = 400
+                    val retried = server.accept()
+                    connections.incrementAndGet()
+                    retried.close()
+                } catch (_: SocketTimeoutException) {
+                } catch (_: IOException) {
+                }
+            }
+        serverThread.isDaemon = true
+        serverThread.start()
+        try {
+            val transport = OkHttpGatewayTransport()
+            val url = "http://127.0.0.1:${server.localPort}/v1/runs"
+            val failure =
+                runCatching {
+                    transport.execute(GatewayHttpRequest("POST", url, emptyMap(), "{}"))
+                }.exceptionOrNull()
+            assertTrue(failure is IOException)
+        } finally {
+            server.close()
+            serverThread.join(5_000)
+        }
+        assertEquals(1, connections.get())
+    }
+
+    private fun readRequestHeaders(connection: java.net.Socket) {
+        val reader = connection.getInputStream().bufferedReader()
+        while (true) {
+            val line = reader.readLine() ?: return
+            if (line.isEmpty()) return
         }
     }
 
