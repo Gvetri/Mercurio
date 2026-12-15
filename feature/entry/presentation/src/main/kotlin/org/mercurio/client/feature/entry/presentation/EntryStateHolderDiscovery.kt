@@ -32,15 +32,17 @@ internal fun EntryStateHolder.refreshGatewayDiscovery() {
     discoveryJob?.cancel()
     discoveryJob = null
     discoveryGeneration += 1
+    resetDashboardAuth()
+    val fresh = mutableUiState.value
     val probe = probeDashboardStatus
     if (origin == null || probe == null) {
-        if (state.gatewayDiscovery != GatewayDiscoveryUiState.Idle) {
-            mutableUiState.value = state.copy(gatewayDiscovery = GatewayDiscoveryUiState.Idle)
+        if (fresh.gatewayDiscovery != GatewayDiscoveryUiState.Idle) {
+            mutableUiState.value = fresh.copy(gatewayDiscovery = GatewayDiscoveryUiState.Idle)
         }
         return
     }
     val generation = discoveryGeneration
-    mutableUiState.value = state.copy(gatewayDiscovery = GatewayDiscoveryUiState.Loading)
+    mutableUiState.value = fresh.copy(gatewayDiscovery = GatewayDiscoveryUiState.Loading)
     val job =
         scope.launch(start = CoroutineStart.LAZY) {
             runGatewayDiscoveryProbe(probe, origin, generation)
@@ -69,6 +71,7 @@ internal fun EntryStateHolder.clearGatewayDiscovery() {
     discoveryJob?.cancel()
     discoveryJob = null
     discoveryGeneration += 1
+    resetDashboardAuth()
     val state = mutableUiState.value
     if (state.gatewayDiscovery != GatewayDiscoveryUiState.Idle) {
         mutableUiState.value = state.copy(gatewayDiscovery = GatewayDiscoveryUiState.Idle)
@@ -82,6 +85,7 @@ private fun EntryStateHolder.applyGatewayDiscoveryResult(
     if (discoveryGeneration != generation) return
     val state = mutableUiState.value
     mutableUiState.value = state.copy(gatewayDiscovery = result.toGatewayDiscoveryUiState())
+    resolveDashboardAuthForDiscovery(result)
 }
 
 private fun DashboardStatusProbeResult.toGatewayDiscoveryUiState(): GatewayDiscoveryUiState =
@@ -93,6 +97,7 @@ private fun DashboardStatusProbeResult.toGatewayDiscoveryUiState(): GatewayDisco
                 version = status.version,
                 gatewayMode = status.gatewayMode,
                 profiles = status.profiles,
+                authFlows = status.authFlows,
             )
         is DashboardStatusProbeResult.UngatedRefused -> GatewayDiscoveryUiState.UngatedRefused
         DashboardStatusProbeResult.Unavailable -> GatewayDiscoveryUiState.Unavailable

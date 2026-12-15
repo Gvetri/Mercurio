@@ -232,6 +232,25 @@
     <string name="gateway_mode_unknown">unknown</string>
     <string name="gateway_machine_label_label">Machine label</string>
     <string name="gateway_machine_label_support">Leave blank to use the address.</string>
+    <string name="gateway_dashboard_sign_in_title">Sign in to this instance</string>
+    <string name="gateway_dashboard_sign_in_body">The dashboard session reads display names, models and running state for every profile. It signs in once per instance and never replaces the profile key.</string>
+    <string name="gateway_dashboard_sign_in_action">Sign in</string>
+    <string name="gateway_dashboard_waiting_title">Waiting for the browser</string>
+    <string name="gateway_dashboard_waiting_body">Finish the sign-in in the browser, then return to Mercurio.</string>
+    <string name="gateway_dashboard_cancel_action">[ cancel ]</string>
+    <string name="gateway_dashboard_cancel_description">Cancel the sign-in</string>
+    <string name="gateway_dashboard_failed">The sign-in did not finish. No session was created on this phone.</string>
+    <string name="gateway_dashboard_try_again">[ try again ]</string>
+    <string name="gateway_dashboard_try_again_description">Try the dashboard sign-in again</string>
+    <string name="gateway_dashboard_expired">Your dashboard session expired. These names are from the last read.</string>
+    <string name="gateway_dashboard_expired_detail">Your dashboard session expired. The profile data above is from the last read.</string>
+    <string name="gateway_dashboard_sign_in_again">[ sign in again ]</string>
+    <string name="gateway_dashboard_sign_in_again_description">Sign in to the dashboard again</string>
+    <string name="gateway_dashboard_sign_out">[ sign out of the dashboard ]</string>
+    <string name="gateway_dashboard_sign_out_description">Sign out of the dashboard</string>
+    <string name="gateway_dashboard_detail_sign_in">[ sign in to this instance ]</string>
+    <string name="gateway_dashboard_detail_sign_in_description">Sign in to this instance</string>
+    <string name="gateway_dashboard_detail_signed_in">The profile data above comes from the dashboard session. The credential still authorizes every Run.</string>
 
     <string name="gateway_detail_bar_title">Gateway</string>
     <string name="gateway_detail_lede_active">This phone uses this gateway until you choose another one.</string>

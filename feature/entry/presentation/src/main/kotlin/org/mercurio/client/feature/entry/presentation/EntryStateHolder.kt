@@ -83,6 +83,9 @@ class EntryStateHolder(
     internal val switchGatewayConnection = dependencies.switchGatewayConnection
     internal val removeSavedGatewayConnection = dependencies.removeSavedGatewayConnection
     internal val probeDashboardStatus = dependencies.probeDashboardStatus
+    internal val signInToDashboard = dependencies.signInToDashboard
+    internal val loadDashboardProfiles = dependencies.loadDashboardProfiles
+    internal val signOutOfDashboard = dependencies.signOutOfDashboard
 
     internal val startupApplied = CompletableDeferred<Unit>()
 
@@ -105,6 +108,11 @@ class EntryStateHolder(
     internal var reverificationJob: Job? = null
     internal var discoveryJob: Job? = null
     internal var discoveryGeneration = 0L
+    internal var dashboardAuthJob: Job? = null
+    internal var dashboardAuthGeneration = 0L
+    internal var detailDashboardAuthJob: Job? = null
+    internal var detailDashboardGeneration = 0L
+    internal var detailDashboardAuthContext: DetailDashboardAuthContext? = null
     internal var updateCheckJob: Job? = null
     internal var updateDownloadJob: Job? = null
     internal var updateDownloadOffer: NightlyUpdateOffer? = null

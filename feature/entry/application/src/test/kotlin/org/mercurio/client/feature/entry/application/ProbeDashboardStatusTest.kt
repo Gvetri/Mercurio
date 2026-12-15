@@ -141,6 +141,39 @@ class ProbeDashboardStatusTest {
     }
 
     @Test
+    fun an_available_status_with_install_id_migrates_the_origin_keyed_dashboard_session_to_the_install_id_key() {
+        val connection = savedConnection("default", "default-token")
+        val repository = RecordingIdentityRepository(listOf(connection), connection.id)
+        val sessionStore = FakeDashboardSessionStore()
+        val session = dashboardSession()
+        sessionStore.save(ORIGIN, session)
+        val probe = FakeDashboardStatusProbePort(DashboardStatusProbeResult.Available(availableStatus(), ORIGIN))
+
+        ProbeDashboardStatus(repository, probe, sessionStore).execute(ORIGIN)
+
+        assertNull(sessionStore.load(ORIGIN))
+        assertEquals(session, sessionStore.load("synthetic-install-1"))
+    }
+
+    @Test
+    fun a_probe_without_an_install_id_leaves_the_dashboard_session_store_untouched() {
+        val connection = savedConnection("default", "default-token")
+        val repository = RecordingIdentityRepository(listOf(connection), connection.id)
+        val sessionStore = FakeDashboardSessionStore()
+        val session = dashboardSession()
+        sessionStore.save(ORIGIN, session)
+        val probe =
+            FakeDashboardStatusProbePort(
+                DashboardStatusProbeResult.Available(availableStatus(installId = null), ORIGIN),
+            )
+
+        ProbeDashboardStatus(repository, probe, sessionStore).execute(ORIGIN)
+
+        assertEquals(session, sessionStore.load(ORIGIN))
+        assertTrue(sessionStore.clearedKeys.isEmpty())
+    }
+
+    @Test
     fun an_already_reconciled_connection_is_not_saved_again() {
         val reconciled =
             savedConnection("default", "default-token").copy(

@@ -1,5 +1,6 @@
 package org.mercurio.client.feature.entry.presentation
 
+import org.mercurio.client.feature.entry.domain.DashboardAuthFlow
 import org.mercurio.client.feature.entry.domain.DashboardGatewayMode
 
 sealed interface GatewayDiscoveryUiState {
@@ -13,6 +14,7 @@ sealed interface GatewayDiscoveryUiState {
         val version: String,
         val gatewayMode: DashboardGatewayMode,
         val profiles: List<String>,
+        val authFlows: Set<DashboardAuthFlow> = emptySet(),
     ) : GatewayDiscoveryUiState
 
     data object UngatedRefused : GatewayDiscoveryUiState

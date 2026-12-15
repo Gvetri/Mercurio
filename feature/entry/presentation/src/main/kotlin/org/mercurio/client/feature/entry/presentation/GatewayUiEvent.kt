@@ -64,4 +64,16 @@ sealed interface GatewayUiEvent : EntryUiEvent {
 
         data object ChooseAnotherProfileClicked : Discovery
     }
+
+    sealed interface DashboardAuth : GatewayUiEvent {
+        data object SignInClicked : DashboardAuth
+
+        data object CancelSignInClicked : DashboardAuth
+
+        data object SignOutClicked : DashboardAuth
+
+        data object DetailSignInClicked : DashboardAuth
+
+        data object DetailSignOutClicked : DashboardAuth
+    }
 }

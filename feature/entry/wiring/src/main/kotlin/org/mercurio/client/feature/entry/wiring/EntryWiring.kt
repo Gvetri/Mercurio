@@ -10,12 +10,15 @@ import org.mercurio.client.feature.entry.application.AddSavedGatewayConnection
 import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.application.ErrorReporter
 import org.mercurio.client.feature.entry.application.ErrorReporting
+import org.mercurio.client.feature.entry.application.LoadDashboardProfiles
 import org.mercurio.client.feature.entry.application.LoadEntryState
 import org.mercurio.client.feature.entry.application.MigrateLegacyScopedData
 import org.mercurio.client.feature.entry.application.NoOpErrorReporter
 import org.mercurio.client.feature.entry.application.ProbeDashboardStatus
 import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
 import org.mercurio.client.feature.entry.application.RemoveSavedGatewayConnection
+import org.mercurio.client.feature.entry.application.SignInToDashboard
+import org.mercurio.client.feature.entry.application.SignOutOfDashboard
 import org.mercurio.client.feature.entry.application.SingleFlightConnectionReverifier
 import org.mercurio.client.feature.entry.application.SwitchGatewayConnection
 import org.mercurio.client.feature.entry.application.UNKNOWN_CLIENT_VERSION
@@ -23,6 +26,7 @@ import org.mercurio.client.feature.entry.application.UpdateSavedGatewayConnectio
 import org.mercurio.client.feature.entry.application.VerifyGatewayConnection
 import org.mercurio.client.feature.entry.data.ConnectionScopedRunRecoveryRegistry
 import org.mercurio.client.feature.entry.data.DefaultGatewayClient
+import org.mercurio.client.feature.entry.data.HttpDashboardAuthClient
 import org.mercurio.client.feature.entry.data.HttpLinkPreviewPort
 import org.mercurio.client.feature.entry.data.HttpMessageImagePort
 import org.mercurio.client.feature.entry.data.OkHttpGatewayTransport
@@ -88,6 +92,9 @@ object EntryWiring {
         val localDiagnosticsBuffer = buildLocalDiagnosticsBuffer(context)
         val errorReportingConsentStore =
             overrides.errorReportingConsentStore ?: SharedPreferencesErrorReportingConsentStore(context)
+        val dashboardSessionStore = overrides.dashboardSessionStore ?: AndroidKeyStoreDashboardSessionStore(context)
+        val dashboardAuthClient = HttpDashboardAuthClient(gatewayTransport)
+        val dashboardAuthorizationPort = buildDashboardAuthorizationPort(context, overrides)
         return EntryStateHolder(
             initialState =
                 EntryState(
@@ -110,7 +117,16 @@ object EntryWiring {
                         ProbeDashboardStatus(
                             repository,
                             buildDashboardStatusProbe(gatewayTransport),
+                            dashboardSessionStore,
                         ),
+                    signInToDashboard =
+                        SignInToDashboard(
+                            authorizationPort = dashboardAuthorizationPort,
+                            authClient = dashboardAuthClient,
+                            sessionStore = dashboardSessionStore,
+                        ),
+                    loadDashboardProfiles = LoadDashboardProfiles(dashboardAuthClient, dashboardSessionStore),
+                    signOutOfDashboard = SignOutOfDashboard(dashboardAuthClient, dashboardSessionStore),
                     updateSavedGatewayConnection =
                         UpdateSavedGatewayConnection(
                             repository,

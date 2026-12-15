@@ -100,6 +100,7 @@ private fun GatewayDetailFactsBlock(
     GatewayDetailBanner(detail)
     GatewayDetailVerificationRow(detail)
     GatewayDetailFacts(detail)
+    GatewayDashboardAuthSection(state = detail.dashboardAuth, onEvent = onEvent, detail = true)
     GatewayDetailActions(detail, onEvent)
 }
 

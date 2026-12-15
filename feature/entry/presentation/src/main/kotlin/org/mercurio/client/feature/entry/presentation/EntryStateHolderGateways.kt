@@ -8,6 +8,7 @@ internal fun EntryStateHolder.dispatchGatewayUiEvent(event: GatewayUiEvent) {
         is GatewayUiEvent.AddForm -> dispatchGatewayAddFormEvent(event)
         is GatewayUiEvent.Detail -> dispatchGatewayDetailEvent(event)
         is GatewayUiEvent.Discovery -> dispatchGatewayDiscoveryEvent(event)
+        is GatewayUiEvent.DashboardAuth -> dispatchGatewayDashboardAuthEvent(event)
     }
 }
 
@@ -71,12 +72,14 @@ internal fun EntryStateHolder.openGatewayDetail(connectionId: ConnectionId) {
             gatewayDetail = connection.toGatewayDetailUiState(activeId, unreachable),
             savedGateways = savedGatewayUiStates(),
         )
+    resolveDetailDashboardAuth(connectionId)
 }
 
 internal fun EntryStateHolder.closeGatewayDetail() {
     val state = mutableUiState.value
     val detail = state.gatewayDetail
     if (detail?.isVerifying == true || detail?.isSaving == true) return
+    resetDetailDashboardAuth()
     mutableUiState.value =
         state.copy(
             gatewayRoute = GatewayRoute.List,
