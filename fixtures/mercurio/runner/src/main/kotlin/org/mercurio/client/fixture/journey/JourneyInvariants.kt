@@ -54,6 +54,7 @@ internal object JourneyInvariants {
             "transcript-reasoning-block" to
                 JourneyTranscriptReasoningBlockInvariants::verifyTranscriptReasoningBlock,
             "text-settings" to JourneyTextSettingsInvariants::verifyTextSettings,
+            "multi-profile-switch" to JourneyInvariants::verifyMultiProfileSwitch,
         )
 
     fun verify(
@@ -166,6 +167,33 @@ internal object JourneyInvariants {
         requireConnectionAttempted(telemetry)
         check(runCreatesFor(telemetry, ACTIVE_SESSION_ID) == 1) {
             "The client submitted the additive Run more than once."
+        }
+    }
+
+    private fun verifyMultiProfileSwitch(telemetry: JsonObject) {
+        requireConnectionAttempted(telemetry)
+        val requests =
+            telemetry.getValue("requests").jsonArray.map { request ->
+                val fields = request.jsonObject
+                fields.getValue("method").jsonPrimitive.content to fields.getValue("path").jsonPrimitive.content
+            }
+        check(requests.any { (method, path) -> method == "POST" && path == "/v1/runs" }) {
+            "The default profile never received a Run: $requests"
+        }
+        check(requests.any { (method, path) -> method == "POST" && path == "/p/beta/v1/runs" }) {
+            "The named beta profile never received a Run: $requests"
+        }
+        check(requests.any { (method, path) -> method == "GET" && path == "/api/sessions" }) {
+            "The default profile Session list was never read: $requests"
+        }
+        check(requests.any { (method, path) -> method == "GET" && path == "/p/beta/api/sessions" }) {
+            "The beta profile Session list was never read: $requests"
+        }
+        check(runCreatesFor(telemetry, "session-default-1") == 1) {
+            "The default profile did not submit exactly one Run."
+        }
+        check(runCreatesFor(telemetry, "session-beta-1") == 1) {
+            "The beta profile did not submit exactly one Run."
         }
     }
 

@@ -61,6 +61,32 @@ class EntryWiringProfileRoutingTest {
     }
 
     @Test
+    fun two_connections_on_one_origin_route_default_bare_and_a_named_profile_under_its_prefix() {
+        val defaultConnection = savedConnection("default")
+        val betaConnection = savedConnection("beta")
+        val repository = FakeSavedConnectionRepository(listOf(defaultConnection, betaConnection), defaultConnection.id)
+        val transport = RecordingTransport()
+        val factory = profileAwareGatewayClientFactory(repository, transport)
+
+        val defaultClient = factory("https://gateway.example", "default-token")
+        assertFailure(GatewayErrorCategory.AUTHENTICATION_FAILED) { defaultClient.discoverCapabilities() }
+
+        repository.switchActive(betaConnection.id)
+        val betaClient = factory("https://Gateway.Example:443/", "profile-token")
+        assertFailure(GatewayErrorCategory.AUTHENTICATION_FAILED) { betaClient.discoverCapabilities() }
+
+        assertEquals(
+            listOf(
+                "https://gateway.example/v1/capabilities",
+                "https://gateway.example/p/beta/v1/capabilities",
+            ),
+            transport.requests.map { request -> request.url },
+        )
+        assertEquals("Bearer default-token", transport.requests.first().headers["Authorization"])
+        assertEquals("Bearer profile-token", transport.requests.last().headers["Authorization"])
+    }
+
+    @Test
     fun the_wiring_reverifier_verifies_the_named_profile_with_the_profile_credential() {
         val connection = savedConnection("records-dev", apiOrigin = "https://gateway.example")
         val repository = FakeSavedConnectionRepository(connection)
@@ -119,21 +145,50 @@ class EntryWiringProfileRoutingTest {
         )
 
     private class FakeSavedConnectionRepository(
-        initial: SavedGatewayConnection,
+        initial: List<SavedGatewayConnection>,
+        activeId: ConnectionId,
     ) : SavedGatewayConnectionRepository {
-        private var current = GatewayConnectionSnapshot(listOf(initial), initial.id)
+        constructor(initial: SavedGatewayConnection) : this(listOf(initial), initial.id)
+
+        private var current = GatewayConnectionSnapshot(initial, activeId)
         val saved = mutableListOf<SavedGatewayConnection>()
 
         override fun snapshot(): GatewayConnectionSnapshot = current
 
         override fun save(connection: SavedGatewayConnection) {
             saved += connection
-            current = GatewayConnectionSnapshot(listOf(connection), connection.id)
+            val replaced =
+                current.connections.map { existing ->
+                    if (existing.id ==
+                        connection.id
+                    ) {
+                        connection
+                    } else {
+                        existing
+                    }
+                }
+            val connections =
+                if (current.connections.any { existing -> existing.id == connection.id }) {
+                    replaced
+                } else {
+                    replaced + connection
+                }
+            current = GatewayConnectionSnapshot(connections, connection.id)
         }
 
-        override fun switchActive(connectionId: ConnectionId) = Unit
+        override fun switchActive(connectionId: ConnectionId) {
+            current = current.copy(activeConnectionId = connectionId)
+        }
 
-        override fun remove(connectionId: ConnectionId) = Unit
+        override fun remove(connectionId: ConnectionId) {
+            current =
+                current.copy(
+                    connections =
+                        current.connections.filterNot { connection ->
+                            connection.id == connectionId
+                        },
+                )
+        }
     }
 
     private class RecordingTransport : GatewayTransport {

@@ -1,0 +1,81 @@
+{
+  "name": "multi-profile-switch",
+  "hermes_revision": "d9833c5615b80e199a174cd67d90ab430695a972",
+  "port": 18443,
+  "tls": true,
+  "capabilities": [
+    "sessions",
+    "session_create",
+    "session",
+    "session_update",
+    "session_delete",
+    "session_messages",
+    "runs",
+    "run_status",
+    "run_events"
+  ],
+  "require_bearer_credential": "synthetic-token-default",
+  "sessions": [
+    {
+      "id": "session-default-1",
+      "title": "Alpha Default Session",
+      "preview": "Synthetic preview",
+      "pinned": false
+    }
+  ],
+  "runs": [
+    {
+      "run_id": "run-default-1",
+      "session_id": "session-default-1",
+      "create_status": "started",
+      "observation": [
+        {
+          "type": "run.completed"
+        }
+      ],
+      "final_status": "completed",
+      "terminal_history": [
+        {
+          "id": "message-default-1",
+          "role": "assistant",
+          "content": "Default profile reply"
+        }
+      ]
+    }
+  ],
+  "profiles": [
+    {
+      "name": "beta",
+      "served": true,
+      "bearer_credential": "synthetic-token-beta",
+      "sessions": [
+        {
+          "id": "session-beta-1",
+          "title": "Beta Profile Session",
+          "preview": "Synthetic preview",
+          "pinned": false
+        }
+      ],
+      "runs": [
+        {
+          "run_id": "run-beta-1",
+          "session_id": "session-beta-1",
+          "create_status": "started",
+          "observation": [
+            {
+              "type": "run.completed"
+            }
+          ],
+          "final_status": "completed",
+          "terminal_history": [
+            {
+              "id": "message-beta-1",
+              "role": "assistant",
+              "content": "Beta profile reply"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

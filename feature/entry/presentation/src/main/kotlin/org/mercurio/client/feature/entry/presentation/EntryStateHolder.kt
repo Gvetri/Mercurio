@@ -76,6 +76,12 @@ class EntryStateHolder(
     internal val sendTimeoutMillis = dependencies.sendTimeoutMillis
     internal val stopReconcileTimeoutMillis = dependencies.stopReconcileTimeoutMillis
     internal val stateChangeDispatcher = dependencies.stateChangeDispatcher
+    internal val savedConnectionRepository = dependencies.savedConnectionRepository
+    internal val savedConnectionVerifier = dependencies.savedConnectionVerifier
+    internal val addSavedGatewayConnection = dependencies.addSavedGatewayConnection
+    internal val updateSavedGatewayConnection = dependencies.updateSavedGatewayConnection
+    internal val switchGatewayConnection = dependencies.switchGatewayConnection
+    internal val removeSavedGatewayConnection = dependencies.removeSavedGatewayConnection
 
     internal val startupApplied = CompletableDeferred<Unit>()
 
@@ -110,6 +116,9 @@ class EntryStateHolder(
 
     @Volatile
     internal var pendingRemovalJob: Job? = null
+    internal var gatewaySwitchJob: Job? = null
+    internal var gatewayUpdateJob: Job? = null
+    internal var gatewayRemovalJob: Job? = null
     internal var sessionJob: Job? = null
     internal var recoveryJob: Job? = null
     internal var sessionGateway: SessionGatewayPort? = null
@@ -218,6 +227,7 @@ class EntryStateHolder(
             is EntryUiEvent.ModelPicker -> handleModelPickerEvent(event)
             is EntryUiEvent.Settings -> dispatchSettingsEvent(event)
             is EntryUiEvent.Diagnostics -> dispatchDiagnosticsEvent(event)
+            is GatewayUiEvent -> dispatchGatewayUiEvent(event)
         }
     }
 

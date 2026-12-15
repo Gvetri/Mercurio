@@ -1123,8 +1123,18 @@ class TestJobs(unittest.TestCase):
 
     def test_parse_journeys_extracts_the_runner_array_without_duplicates(self):
         journeys = parse_journeys(JOURNEY_RUNNER.read_text())
+        self.assertEqual(44, len(journeys))
         self.assertEqual(len(journeys), len(set(journeys)))
         self.assertEqual(1, journeys.count(JOURNEY_RETRY_TARGET))
+
+    def test_journey_runner_pins_the_multi_profile_switch_journey(self):
+        journeys = parse_journeys(JOURNEY_RUNNER.read_text())
+        self.assertIn("multi-profile-switch", journeys)
+        scenario = json.loads((ROOT / "fixtures/mercurio/journey/scenarios/multi-profile-switch.json").read_text())
+        self.assertEqual("synthetic-token-default", scenario["require_bearer_credential"])
+        self.assertEqual(["beta"], [profile["name"] for profile in scenario["profiles"]])
+        self.assertEqual("synthetic-token-beta", scenario["profiles"][0]["bearer_credential"])
+        self.assertTrue((ROOT / "fixtures/mercurio/journey/flows/multi-profile-switch.yaml").is_file())
 
     def test_shared_report_redaction_preserves_errors_and_rejects_binary_input(self):
         with tempfile.TemporaryDirectory() as directory:

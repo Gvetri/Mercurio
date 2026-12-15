@@ -29,7 +29,7 @@ internal suspend fun EntryStateHolder.applyStartupState() {
         errorReportingFactory?.let { factory ->
             errorReporting = factory(consent ?: ErrorReportingConsent.Undecided)
         }
-        mutableUiState.value = restoredUiState(restored, consent)
+        mutableUiState.value = restoredUiState(restored, consent).copy(savedGateways = savedGatewayUiStates())
         updateRunRecoveryConnection?.invoke(connectionScopeOrNull(restored.configuredEndpoint.orEmpty()))
     } finally {
         startupApplied.complete(Unit)

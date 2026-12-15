@@ -2,9 +2,7 @@ package org.mercurio.client.feature.entry.presentation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,25 +10,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -48,7 +38,7 @@ internal fun SettingsContent(
         modifier = modifier.fillMaxSize().padding(tokens.spacing.s),
         verticalArrangement = Arrangement.spacedBy(tokens.spacing.s),
     ) {
-        SettingsTopBar(state = state, onEvent = onEvent)
+        SettingsTopBar()
         Column(
             modifier =
                 Modifier
@@ -60,7 +50,7 @@ internal fun SettingsContent(
                     .imePadding()
                     .padding(horizontal = tokens.spacing.m, vertical = tokens.spacing.s),
         ) {
-            SettingsConnectionSection(state = state)
+            SettingsGatewaysSection(state = state, onEvent = onEvent)
             SettingsSecuritySection(state = state, onEvent = onEvent)
             SettingsNotificationSection(state = state, onEvent = onEvent)
             SettingsMediaSection(state = state, onEvent = onEvent)
@@ -73,14 +63,8 @@ internal fun SettingsContent(
 }
 
 @Composable
-private fun SettingsTopBar(
-    state: EntryUiState,
-    onEvent: (EntryUiEvent) -> Unit,
-) {
+private fun SettingsTopBar() {
     val tokens = LocalHermesDesignTokens.current
-    val actionsDescription = stringResource(R.string.settings_connection_actions)
-    val overflowMark = stringResource(R.string.shell_connection_actions_mark)
-    var menuOpen by remember { mutableStateOf(false) }
     Row(
         modifier =
             Modifier
@@ -97,65 +81,31 @@ private fun SettingsTopBar(
             style = MaterialTheme.typography.titleSmall.copy(letterSpacing = 0.02.em),
             modifier = Modifier.weight(1f).semantics { heading() },
         )
-        if (state.isGatewayConnectionConfigured || state.isConnected) {
-            Box {
-                Box(
-                    modifier =
-                        Modifier
-                            .widthIn(min = tokens.spacing.xxxl)
-                            .heightIn(min = tokens.spacing.xxxl)
-                            .clip(tokens.shapes.small)
-                            .clickable(role = Role.Button) { menuOpen = true }
-                            .semantics { contentDescription = actionsDescription },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(text = overflowMark, style = MaterialTheme.typography.labelMedium)
-                }
-                SettingsActionsMenu(
-                    expanded = menuOpen,
-                    onDismiss = { menuOpen = false },
-                    onEvent = onEvent,
-                )
-            }
-        }
     }
 }
 
 @Composable
-private fun SettingsActionsMenu(
-    expanded: Boolean,
-    onDismiss: () -> Unit,
+private fun SettingsGatewaysSection(
+    state: EntryUiState,
     onEvent: (EntryUiEvent) -> Unit,
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.settings_action_change_credential)) },
-            onClick = {
-                onDismiss()
-                onEvent(EntryUiEvent.ChangeGatewayCredentialClicked)
-            },
-        )
-        DropdownMenuItem(
-            text = { Text(text = stringResource(R.string.settings_action_remove_connection)) },
-            onClick = {
-                onDismiss()
-                onEvent(EntryUiEvent.RemoveGatewayConnectionClicked)
-            },
-        )
-    }
-}
-
-@Composable
-private fun SettingsConnectionSection(state: EntryUiState) {
     SettingsSectionHeader(stringResource(R.string.settings_section_connection))
+    val activeProfile = state.savedGateways.firstOrNull { gateway -> gateway.isActive }?.profileName
+    val summary =
+        if (state.savedGateways.isEmpty()) {
+            stringResource(R.string.settings_gateways_none)
+        } else {
+            pluralStringResource(
+                R.plurals.settings_gateways_summary,
+                state.savedGateways.size,
+                state.savedGateways.size,
+                activeProfile ?: stringResource(R.string.gateway_profile_placeholder),
+            )
+        }
     SettingsValueRow(
-        label = stringResource(R.string.settings_connection_row),
-        value =
-            when {
-                state.isConnected -> stringResource(R.string.settings_connection_connected)
-                state.isGatewayConnectionConfigured -> stringResource(R.string.settings_connection_saved)
-                else -> stringResource(R.string.settings_connection_none)
-            },
+        label = stringResource(R.string.settings_gateways_row),
+        value = summary,
+        onClick = { onEvent(GatewayUiEvent.Navigation.OpenGatewaysClicked) },
     )
 }
 
@@ -320,6 +270,16 @@ internal fun SettingsBackHandling(
     onEvent: (EntryUiEvent) -> Unit,
 ) {
     when {
+        state.gatewayDetail?.isRemoveConfirmationOpen == true ->
+            ShellBackHandler { onEvent(GatewayUiEvent.Detail.CancelRemoveGatewayClicked) }
+        state.gatewayDetail?.isEditing == true ->
+            ShellBackHandler { onEvent(GatewayUiEvent.Detail.GatewayDetailCancelEditClicked) }
+        state.gatewayRoute is GatewayRoute.Detail ->
+            ShellBackHandler { onEvent(GatewayUiEvent.Navigation.CloseGatewayDetailClicked) }
+        state.gatewayRoute == GatewayRoute.Add ->
+            ShellBackHandler { onEvent(GatewayUiEvent.Navigation.CloseGatewayAddClicked) }
+        state.gatewayRoute == GatewayRoute.List ->
+            ShellBackHandler { onEvent(GatewayUiEvent.Navigation.CloseGatewaysClicked) }
         state.isRemoveConfirmationOpen ->
             ShellBackHandler { onEvent(EntryUiEvent.CancelRemoveGatewayConnectionClicked) }
         state.isClearHistoryCacheConfirmationOpen ->

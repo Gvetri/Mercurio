@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -91,35 +90,31 @@ private fun GatewayConnectionBody(
     onEvent: (EntryUiEvent) -> Unit,
 ) {
     val spacing = LocalHermesDesignTokens.current.spacing
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(spacing.m),
+        verticalArrangement = Arrangement.spacedBy(spacing.s),
+    ) {
         Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .heightIn(min = maxHeight)
-                    .padding(spacing.m),
-            verticalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(spacing.l),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(spacing.l)) {
-                state.inboundLinkNotice?.let { notice ->
-                    InboundLinkNoticeText(notice = notice)
-                }
-                GatewayBodyContent(
-                    state = state,
-                    mode = mode,
-                    addressFocus = addressFocus,
-                    onManage = onManage,
-                    onEvent = onEvent,
-                )
+            state.inboundLinkNotice?.let { notice ->
+                InboundLinkNoticeText(notice = notice)
             }
-            if (mode != GatewayScreenMode.SAVED && !state.errorCategory.belongsToBanner()) {
-                GatewayFormActions(
-                    state = state,
-                    change = mode == GatewayScreenMode.CHANGE,
-                    onEvent = onEvent,
-                )
-            }
+            GatewayBodyContent(
+                state = state,
+                mode = mode,
+                addressFocus = addressFocus,
+                onManage = onManage,
+                onEvent = onEvent,
+            )
+        }
+        if (mode != GatewayScreenMode.SAVED && !state.errorCategory.belongsToBanner()) {
+            GatewayFormActions(
+                state = state,
+                change = mode == GatewayScreenMode.CHANGE,
+                onEvent = onEvent,
+            )
         }
     }
 }
@@ -128,6 +123,7 @@ private enum class GatewayScreenMode { ADD, CHANGE, SAVED }
 
 private fun EntryUiState.gatewayScreenMode(): GatewayScreenMode =
     when {
+        gatewayRoute == GatewayRoute.Add -> GatewayScreenMode.ADD
         isChangingCredential -> GatewayScreenMode.CHANGE
         isConnected -> GatewayScreenMode.SAVED
         isGatewayConnectionConfigured && errorCategory.belongsToBanner() -> GatewayScreenMode.SAVED
@@ -178,7 +174,10 @@ private fun GatewayTopBar(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f).padding(start = spacing.s).semantics { heading() },
         )
-        if (state.isGatewayConnectionConfigured || state.isConnected) {
+        if (
+            state.gatewayRoute != GatewayRoute.Add &&
+            (state.isGatewayConnectionConfigured || state.isConnected)
+        ) {
             GatewayActionsMenu(
                 mark = stringResource(R.string.gateway_actions_mark),
                 menuOpen = menuOpen,
@@ -192,6 +191,7 @@ private fun GatewayTopBar(
 private fun gatewayBackEvent(state: EntryUiState): EntryUiEvent =
     when {
         state.isChangingCredential -> EntryUiEvent.CancelGatewayCredentialChangeClicked
+        state.gatewayRoute == GatewayRoute.Add -> GatewayUiEvent.Navigation.CloseGatewayAddClicked
         state.isConnected && state.sessionList != null -> EntryUiEvent.ReturnToSessionListClicked
         else -> EntryUiEvent.CloseGatewayConnectionSetupClicked
     }
@@ -286,6 +286,10 @@ private fun GatewayFormContent(
         GatewayAddressField(state = state, focusRequester = addressFocus, onEvent = onEvent)
     }
     GatewayCredentialField(state = state, change = change, onEvent = onEvent)
+    if (!change) {
+        GatewayProfileField(state = state, onEvent = onEvent)
+        GatewayMachineLabelField(state = state, onEvent = onEvent)
+    }
 }
 
 @Composable

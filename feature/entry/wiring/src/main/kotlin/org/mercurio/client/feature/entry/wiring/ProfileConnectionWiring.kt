@@ -2,6 +2,7 @@ package org.mercurio.client.feature.entry.wiring
 
 import org.mercurio.client.feature.entry.application.SingleFlightConnectionReverifier
 import org.mercurio.client.feature.entry.application.VerifySavedGatewayConnection
+import org.mercurio.client.feature.entry.application.normalizeGatewayEndpoint
 import org.mercurio.client.feature.entry.data.DefaultGatewayClient
 import org.mercurio.client.feature.entry.data.GatewayTransport
 import org.mercurio.client.feature.entry.data.OkHttpGatewayTransport
@@ -10,17 +11,22 @@ import org.mercurio.client.feature.entry.domain.PublicBetaGatewayCapabilityManif
 import org.mercurio.client.feature.entry.domain.SavedGatewayConnection
 import org.mercurio.client.feature.entry.domain.SavedGatewayConnectionRepository
 
+internal fun buildSavedConnectionVerifier(
+    repository: SavedGatewayConnectionRepository,
+    overrides: EntryWiringOverrides,
+): VerifySavedGatewayConnection =
+    VerifySavedGatewayConnection(repository) { endpoint, bearerCredential ->
+        overrides.capabilityDiscovery?.invoke(endpoint, bearerCredential)
+            ?: DefaultGatewayClient(endpoint, bearerCredential).discoverCapabilities()
+    }
+
 internal fun buildSavedConnectionReverifier(
     repository: SavedGatewayConnectionRepository,
     overrides: EntryWiringOverrides,
 ): SingleFlightConnectionReverifier =
     SingleFlightConnectionReverifier(
         repository = repository,
-        verifySavedConnection =
-            VerifySavedGatewayConnection(repository) { endpoint, bearerCredential ->
-                overrides.capabilityDiscovery?.invoke(endpoint, bearerCredential)
-                    ?: DefaultGatewayClient(endpoint, bearerCredential).discoverCapabilities()
-            },
+        verifySavedConnection = buildSavedConnectionVerifier(repository, overrides),
     )
 
 internal fun profileAwareGatewayClientFactory(
@@ -30,7 +36,7 @@ internal fun profileAwareGatewayClientFactory(
 ): (endpoint: String, bearerCredential: String) -> DefaultGatewayClient =
     { endpoint, bearerCredential ->
         DefaultGatewayClient(
-            endpoint = endpoint,
+            endpoint = normalizedEndpointOrRaw(endpoint),
             bearerToken = bearerCredential,
             transport = transport,
             manifest = manifest,
@@ -44,6 +50,11 @@ private fun activeProfileName(
 ): String =
     repository
         .activeConnection()
-        ?.takeIf { connection -> connection.apiOrigin == endpoint }
+        ?.takeIf { connection ->
+            normalizedEndpointOrRaw(connection.apiOrigin) == normalizedEndpointOrRaw(endpoint)
+        }
         ?.profileName
         ?: SavedGatewayConnection.DEFAULT_PROFILE_NAME
+
+private fun normalizedEndpointOrRaw(endpoint: String): String =
+    runCatching { normalizeGatewayEndpoint(endpoint) }.getOrDefault(endpoint.trim())

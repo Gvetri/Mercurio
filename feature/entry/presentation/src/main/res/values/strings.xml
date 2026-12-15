@@ -190,6 +190,49 @@
     <string name="settings_media_auto_load_description">Automatic picture loading</string>
     <string name="settings_run_status_notifications_description">Run status notifications</string>
     <string name="settings_connection_row">Connection</string>
+    <string name="settings_gateways_row">Gateways</string>
+    <plurals name="settings_gateways_summary">
+        <item quantity="one">%1$d gateway · %2$s</item>
+        <item quantity="other">%1$d gateways · %2$s</item>
+    </plurals>
+    <string name="settings_gateways_none">No gateways</string>
+
+    <string name="gateways_title">Gateways</string>
+    <string name="gateways_add_action">Add gateway</string>
+    <string name="gateways_empty_title">No gateways</string>
+    <string name="gateways_empty_body">Add your Gateway’s address and its credential. You can add more gateways later.</string>
+    <string name="gateways_use_action">[ use ]</string>
+    <string name="gateways_use_description">Use %1$s</string>
+    <string name="gateways_active_mark" translatable="false">✓</string>
+    <string name="gateways_active_description">Active gateway</string>
+    <string name="gateways_row_unreachable">%1$s · no answer</string>
+
+    <string name="gateway_profile_label">Profile</string>
+    <string name="gateway_profile_placeholder">default</string>
+    <string name="gateway_profile_support">Leave blank to use the default profile.</string>
+    <string name="gateway_machine_label_label">Machine label</string>
+    <string name="gateway_machine_label_support">Leave blank to use the address.</string>
+
+    <string name="gateway_detail_bar_title">Gateway</string>
+    <string name="gateway_detail_lede_active">This phone uses this gateway until you choose another one.</string>
+    <string name="gateway_detail_verified_fact">%1$s · sessions, streaming and models</string>
+    <string name="gateway_detail_error_network">No answer from the Gateway. The record is unchanged; check the address or the network.</string>
+    <string name="gateway_detail_error_storage">The phone would not save the credential. Try again.</string>
+    <string name="gateway_detail_fact_address">Address</string>
+    <string name="gateway_detail_fact_machine_label">Machine label</string>
+    <string name="gateway_detail_fact_profile">Profile</string>
+    <string name="gateway_detail_fact_credential">Credential</string>
+    <string name="gateway_detail_fact_last_verified">Last verified</string>
+    <string name="gateway_detail_never_verified">not yet</string>
+    <string name="gateway_detail_credential_missing">Not saved</string>
+    <string name="gateway_detail_credential_support">The credential is sent only to this Gateway.</string>
+    <string name="gateway_detail_change_values">Change values</string>
+    <string name="gateway_detail_remove_gateway">Remove gateway</string>
+    <string name="gateway_detail_edit_lede">The label and the credential can change. The profile and the address stay; add another gateway for either.</string>
+    <string name="gateway_detail_machine_label_support">Your name for this computer.</string>
+
+    <string name="dialog_remove_gateway_title">Remove this gateway?</string>
+    <string name="dialog_remove_gateway_body">The address, the profile and the credential are deleted from this phone. Your sessions stay on the Gateway.</string>
     <string name="settings_connection_connected">Connected · gateway ready</string>
     <string name="settings_connection_saved">Saved connection</string>
     <string name="settings_connection_none">No saved connection</string>

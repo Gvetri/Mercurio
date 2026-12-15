@@ -83,6 +83,35 @@ class SavedConnectionCatalogCodecTest {
     }
 
     @Test
+    fun the_writer_rejects_a_catalog_over_the_connection_cap() {
+        val connections =
+            List(SavedConnectionCatalogCodec.MAX_CONNECTIONS + 1) { index ->
+                alphaConnection().copy(
+                    id = ConnectionId("connection-$index"),
+                    apiOrigin = "https://gateway-$index.example",
+                    instance = InstanceIdentity(origin = "https://gateway-$index.example"),
+                )
+            }
+        val catalog =
+            SavedConnectionCatalog(
+                legacyMigrationComplete = true,
+                snapshot = GatewayConnectionSnapshot(connections, connections.first().id),
+            )
+
+        val failure = runCatching { SavedConnectionCatalogCodec.encode(catalog) }.exceptionOrNull()
+
+        assertTrue(failure is IllegalArgumentException)
+
+        val atCap =
+            SavedConnectionCatalog(
+                legacyMigrationComplete = true,
+                snapshot = GatewayConnectionSnapshot(connections.dropLast(1), connections.first().id),
+            )
+        val decoded = SavedConnectionCatalogCodec.decode(SavedConnectionCatalogCodec.encode(atCap))
+        assertEquals(SavedConnectionCatalogCodec.MAX_CONNECTIONS, decoded?.snapshot?.connections?.size)
+    }
+
+    @Test
     fun rejects_malformed_versions_flags_counts_and_trailing_tokens() {
         listOf(
             "",
