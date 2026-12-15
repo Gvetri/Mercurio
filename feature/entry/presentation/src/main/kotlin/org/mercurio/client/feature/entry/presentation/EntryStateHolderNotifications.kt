@@ -1,5 +1,6 @@
 package org.mercurio.client.feature.entry.presentation
 
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunPresentationState
 import org.mercurio.client.feature.entry.domain.isNotifiableTerminal
@@ -67,22 +68,24 @@ internal fun EntryStateHolder.applyRunStatusNotificationPermissionResult(granted
 internal fun EntryStateHolder.postTerminalRunStatusNotificationOnce(
     run: Run,
     state: RunPresentationState,
+    connectionId: ConnectionId = connectionScopeId(),
 ) {
     if (
         state.isNotifiableTerminal() &&
-        notifiedTerminalRunIds.add(run.id)
+        notifiedTerminalRunIds.add(connectionId to run.id)
     ) {
-        maybePostTerminalRunStatusNotification(run, state)
+        maybePostTerminalRunStatusNotification(run, state, connectionId)
     }
 }
 
 internal fun EntryStateHolder.maybePostTerminalRunStatusNotification(
     run: Run,
     state: RunPresentationState,
+    connectionId: ConnectionId = connectionScopeId(),
 ) {
     val notifier = runStatusNotifier ?: return
     val enabled = runStatusNotificationSettingsStore?.loadEnabled() == true
     val canPost = runStatusNotificationPermission?.canPost() ?: true
     if (!shouldPostRunStatusNotification(enabled, canPost, state)) return
-    runCatching { notifier.postTerminal(run, state) }
+    runCatching { notifier.postTerminal(run, state, connectionId) }
 }

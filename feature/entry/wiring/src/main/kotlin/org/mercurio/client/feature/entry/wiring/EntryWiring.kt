@@ -10,17 +10,20 @@ import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.application.ErrorReporter
 import org.mercurio.client.feature.entry.application.ErrorReporting
 import org.mercurio.client.feature.entry.application.LoadEntryState
+import org.mercurio.client.feature.entry.application.MigrateLegacyScopedData
 import org.mercurio.client.feature.entry.application.NoOpErrorReporter
 import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
 import org.mercurio.client.feature.entry.application.UNKNOWN_CLIENT_VERSION
 import org.mercurio.client.feature.entry.application.VerifyGatewayConnection
+import org.mercurio.client.feature.entry.data.ConnectionScopedRunRecoveryRegistry
 import org.mercurio.client.feature.entry.data.DefaultGatewayClient
-import org.mercurio.client.feature.entry.data.EndpointScopedRunRecoveryRegistry
 import org.mercurio.client.feature.entry.data.HttpLinkPreviewPort
 import org.mercurio.client.feature.entry.data.HttpMessageImagePort
 import org.mercurio.client.feature.entry.data.RollingLocalDiagnosticsBuffer
+import org.mercurio.client.feature.entry.data.StoredGatewayConnectionRepository
 import org.mercurio.client.feature.entry.data.defaultLinkPreviewHttpTransport
 import org.mercurio.client.feature.entry.data.defaultMessageImageHttpTransport
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsent
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsentStore
 import org.mercurio.client.feature.entry.domain.GatewayConnectionRepository
@@ -49,8 +52,8 @@ object EntryWiring {
         hostActions: EntryHostActions = EntryHostActions(),
     ): EntryStateHolder {
         val repository = buildStoredGatewayConnectionRepository(context, overrides)
-        val recoveryEndpoint = AtomicReference<String?>(null)
-        val runRecoveryRegistry = buildRunRecoveryRegistry(context, recoveryEndpoint)
+        val recoveryConnection = AtomicReference<ConnectionId?>(null)
+        val runRecoveryRegistry = buildRunRecoveryRegistry(context, recoveryConnection)
         val installedBuildProvider = resolveInstalledBuildProvider(context, overrides)
         val installedBuild = installedBuildProvider.installedBuild()
         val clientVersion = installedBuild.versionNameOr(UNKNOWN_CLIENT_VERSION)
@@ -60,6 +63,14 @@ object EntryWiring {
         val sessionDraftStore = SharedPreferencesSessionDraftStore(context)
         val modelSelectionStore = SharedPreferencesModelSelectionStore(context)
         val historyCacheStore = overrides.historyCacheStore ?: buildHistoryCacheStore(context)
+        val migrateLegacyScopedData =
+            MigrateLegacyScopedData(
+                sessionDraftStore = sessionDraftStore,
+                historyCacheStore = historyCacheStore,
+                modelSelectionStore = modelSelectionStore,
+                runRecoveryRegistry = runRecoveryRegistry,
+                runSubmissionUncertaintyStore = runSubmissionUncertaintyStore,
+            )
         val localDiagnosticsBuffer = buildLocalDiagnosticsBuffer(context)
         val errorReportingConsentStore =
             overrides.errorReportingConsentStore ?: SharedPreferencesErrorReportingConsentStore(context)
@@ -88,23 +99,27 @@ object EntryWiring {
                         )
                     },
                     runRecoveryRegistry = runRecoveryRegistry,
-                    updateRunRecoveryEndpoint = recoveryEndpoint::set,
-                    persistRunRecoveryEntry = { endpoint, entry ->
-                        runRecoveryRegistry.saveForEndpoint(endpoint, entry)
+                    activeConnectionId = { repository.activeConnection()?.id },
+                    migrateLegacyScopedData = {
+                        repository.connections().forEach { connection -> migrateLegacyScopedData.execute(connection) }
                     },
-                    removeRunRecoveryEntry = { endpoint, entry ->
-                        runRecoveryRegistry.removeForEndpoint(endpoint, entry)
+                    updateRunRecoveryConnection = recoveryConnection::set,
+                    persistRunRecoveryEntry = { connectionId, entry ->
+                        runRecoveryRegistry.saveForConnection(connectionId, entry)
+                    },
+                    removeRunRecoveryEntry = { connectionId, entry ->
+                        runRecoveryRegistry.removeForConnection(connectionId, entry)
                     },
                     removeGatewayConnectionUseCase =
                         buildConnectionRemovalUseCase(
                             repository,
                             runRecoveryRegistry,
                             localDiagnosticsBuffer,
-                        ) { endpoint ->
-                            endpoint?.let { runSubmissionUncertaintyStore.clearEndpoint(it) }
-                            endpoint?.let(sessionDraftStore::clearEndpoint)
-                            endpoint?.let(modelSelectionStore::clearEndpoint)
-                            endpoint?.let { historyCacheStore.clearEndpoint(it) }
+                        ) { connectionId ->
+                            connectionId?.let { runSubmissionUncertaintyStore.clearForConnection(it) }
+                            connectionId?.let(sessionDraftStore::clearForConnection)
+                            connectionId?.let(modelSelectionStore::clearForConnection)
+                            connectionId?.let { historyCacheStore.clearForConnection(it) }
                         },
                     localDiagnostics = buildDiagnosticsPorts(context, localDiagnosticsBuffer, clientVersion),
                     errorReportingConsentStore = errorReportingConsentStore,
@@ -183,12 +198,12 @@ private fun buildLocalDiagnosticsBuffer(context: Context): RollingLocalDiagnosti
 
 private fun buildRunRecoveryRegistry(
     context: Context,
-    recoveryEndpoint: AtomicReference<String?>,
-): EndpointScopedRunRecoveryRegistry =
-    EndpointScopedRunRecoveryRegistry(
-        endpointProvider = recoveryEndpoint::get,
-        storageForEndpoint = { endpoint ->
-            SharedPreferencesRunRecoveryStorage(context) { endpoint }
+    recoveryConnection: AtomicReference<ConnectionId?>,
+): ConnectionScopedRunRecoveryRegistry =
+    ConnectionScopedRunRecoveryRegistry(
+        connectionProvider = recoveryConnection::get,
+        storageForConnection = { connectionId ->
+            SharedPreferencesRunRecoveryStorage(context) { connectionId }
         },
     )
 
@@ -230,14 +245,17 @@ private fun buildVerifyGatewayConnection(
     }
 
 private fun buildConnectionRemovalUseCase(
-    repository: GatewayConnectionRepository,
-    runRecoveryRegistry: EndpointScopedRunRecoveryRegistry,
+    repository: StoredGatewayConnectionRepository,
+    runRecoveryRegistry: ConnectionScopedRunRecoveryRegistry,
     localDiagnosticsBuffer: RollingLocalDiagnosticsBuffer,
-    onEndpointRemoved: suspend (String?) -> Unit,
+    onConnectionRemoved: suspend (ConnectionId?) -> Unit,
 ): RemoveGatewayConnection =
-    RemoveGatewayConnection(repository) { endpoint ->
-        runRecoveryRegistry.clearForEndpoint(endpoint)
-        onEndpointRemoved(endpoint)
+    RemoveGatewayConnection(
+        gatewayConnectionRepository = repository,
+        removedConnectionId = { repository.activeConnection()?.id },
+    ) { connectionId ->
+        runRecoveryRegistry.clearForConnection(connectionId)
+        onConnectionRemoved(connectionId)
         localDiagnosticsBuffer.clear()
     }
 

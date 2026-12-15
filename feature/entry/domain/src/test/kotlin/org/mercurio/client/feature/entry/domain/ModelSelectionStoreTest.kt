@@ -8,22 +8,23 @@ import org.junit.Test
 class ModelSelectionStoreTest {
     @Test
     fun the_in_memory_default_holds_no_selection_no_favorites_and_no_recents() {
-        val endpoint = "https://gateway.example"
+        val connectionId = ConnectionId.forConnection("https://gateway.example", "default")
 
         assertTrue(NoOpModelSelectionStore is ModelSelectionStore)
-        assertNull(NoOpModelSelectionStore.read(endpoint))
-        assertTrue(NoOpModelSelectionStore.favorites(endpoint).isEmpty())
-        assertTrue(NoOpModelSelectionStore.recents(endpoint).isEmpty())
+        assertNull(NoOpModelSelectionStore.read(connectionId))
+        assertTrue(NoOpModelSelectionStore.favorites(connectionId).isEmpty())
+        assertTrue(NoOpModelSelectionStore.recents(connectionId).isEmpty())
 
-        NoOpModelSelectionStore.write(endpoint, ModelSelection(model = "any-model", effort = "high"))
-        NoOpModelSelectionStore.setFavorite(endpoint, "any-model", favorite = true)
-        NoOpModelSelectionStore.recordUse(endpoint, "any-model")
-        NoOpModelSelectionStore.clear(endpoint)
-        NoOpModelSelectionStore.clearEndpoint(endpoint)
+        NoOpModelSelectionStore.migrateLegacyEndpoint("https://gateway.example", connectionId)
+        NoOpModelSelectionStore.write(connectionId, ModelSelection(model = "any-model", effort = "high"))
+        NoOpModelSelectionStore.setFavorite(connectionId, "any-model", favorite = true)
+        NoOpModelSelectionStore.recordUse(connectionId, "any-model")
+        NoOpModelSelectionStore.clear(connectionId)
+        NoOpModelSelectionStore.clearForConnection(connectionId)
 
-        assertNull(NoOpModelSelectionStore.read(endpoint))
-        assertTrue(NoOpModelSelectionStore.favorites(endpoint).isEmpty())
-        assertTrue(NoOpModelSelectionStore.recents(endpoint).isEmpty())
+        assertNull(NoOpModelSelectionStore.read(connectionId))
+        assertTrue(NoOpModelSelectionStore.favorites(connectionId).isEmpty())
+        assertTrue(NoOpModelSelectionStore.recents(connectionId).isEmpty())
     }
 
     @Test
@@ -39,42 +40,43 @@ class ModelSelectionStoreTest {
     @Test
     fun a_written_selection_round_trips_through_a_fake_store() {
         val store = RecordingSelectionStore()
+        val connectionId = ConnectionId.forConnection("https://gateway.example", "default")
 
-        store.write("https://gateway.example", ModelSelection("deepseek-v4-flash", "medium"))
+        store.write(connectionId, ModelSelection("deepseek-v4-flash", "medium"))
 
-        assertEquals(ModelSelection("deepseek-v4-flash", "medium"), store.read("https://gateway.example"))
-        store.clear("https://gateway.example")
-        assertNull(store.read("https://gateway.example"))
+        assertEquals(ModelSelection("deepseek-v4-flash", "medium"), store.read(connectionId))
+        store.clear(connectionId)
+        assertNull(store.read(connectionId))
     }
 
     private class RecordingSelectionStore : ModelSelectionStore {
         private var selection: ModelSelection? = null
 
-        override fun read(endpoint: String): ModelSelection? = selection
+        override fun read(connectionId: ConnectionId): ModelSelection? = selection
 
         override fun write(
-            endpoint: String,
+            connectionId: ConnectionId,
             selection: ModelSelection,
         ) {
             this.selection = selection
         }
 
-        override fun clear(endpoint: String) {
+        override fun clear(connectionId: ConnectionId) {
             selection = null
         }
 
-        override fun favorites(endpoint: String): Set<String> = emptySet()
+        override fun favorites(connectionId: ConnectionId): Set<String> = emptySet()
 
         override fun setFavorite(
-            endpoint: String,
+            connectionId: ConnectionId,
             modelId: String,
             favorite: Boolean,
         ) = Unit
 
-        override fun recents(endpoint: String): List<String> = emptyList()
+        override fun recents(connectionId: ConnectionId): List<String> = emptyList()
 
         override fun recordUse(
-            endpoint: String,
+            connectionId: ConnectionId,
             modelId: String,
         ) = Unit
     }

@@ -1,6 +1,7 @@
 package org.mercurio.client.feature.entry.presentation
 
 import org.mercurio.client.feature.entry.domain.AuthoritativeRunReconciliation
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunReconciliationDecision
@@ -42,12 +43,11 @@ internal suspend fun EntryStateHolder.applyReconciliation(
 internal fun EntryStateHolder.confirmedRecoveryHandles(
     request: AuthoritativeReconciliationRequest,
     run: Run,
-): Pair<RunRecoveryEntry?, String?> =
+): Pair<RunRecoveryEntry?, ConnectionId?> =
     if (run.isActive()) {
         null to null
     } else {
-        RunRecoveryEntry(sessionId = request.sessionId, runId = run.id) to
-            mutableUiState.value.endpoint.takeIf(String::isNotBlank)
+        RunRecoveryEntry(sessionId = request.sessionId, runId = run.id) to connectionScopeOrNull()
     }
 
 internal fun EntryStateHolder.terminalRunIdsFor(
@@ -213,7 +213,7 @@ private suspend fun EntryStateHolder.applyReconciledRelease(
             ReconciledRunApplication(
                 recoveryEntryToRemove =
                     RunRecoveryEntry(sessionId = request.sessionId, runId = reconciliation.run.id),
-                recoveryEndpointToRemove = mutableUiState.value.endpoint.takeIf(String::isNotBlank),
+                recoveryConnectionToRemove = connectionScopeOrNull(),
             )
         !confirmed -> {
             updateUnconfirmedRunSessionUi(request.sessionId, reconciliation.run, session)
@@ -231,7 +231,7 @@ private suspend fun EntryStateHolder.applyReconciledRelease(
                 observationJobToCancel = release.job,
                 observationToClose = release.observation,
                 recoveryEntryToRemove = handles.first,
-                recoveryEndpointToRemove = handles.second,
+                recoveryConnectionToRemove = handles.second,
             )
         }
     }

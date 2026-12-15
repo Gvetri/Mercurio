@@ -1,5 +1,6 @@
 package org.mercurio.client.feature.entry.presentation
 
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.SessionDraftKey
 import org.mercurio.client.feature.entry.domain.SessionId
 
@@ -7,8 +8,8 @@ internal const val SHARED_TEXT_SEPARATOR = "\n\n"
 
 internal fun EntryStateHolder.sessionDraftKey(
     sessionId: SessionId,
-    endpoint: String = mutableUiState.value.endpoint,
-): SessionDraftKey = SessionDraftKey(endpoint, sessionId)
+    connectionId: ConnectionId = connectionScopeId(),
+): SessionDraftKey = SessionDraftKey(connectionId, sessionId)
 
 /**
  * Restores the composer draft for a Session: the in-memory draft when one exists,

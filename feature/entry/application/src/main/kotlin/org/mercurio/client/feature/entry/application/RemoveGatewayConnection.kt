@@ -1,17 +1,19 @@
 package org.mercurio.client.feature.entry.application
 
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayConnectionRepository
 import kotlin.coroutines.cancellation.CancellationException
 
 class RemoveGatewayConnection(
     private val gatewayConnectionRepository: GatewayConnectionRepository,
-    private val clearConnectionSpecificData: suspend (String?) -> Unit = {},
+    private val removedConnectionId: () -> ConnectionId? = { null },
+    private val clearConnectionSpecificData: suspend (ConnectionId?) -> Unit = {},
 ) {
     suspend fun execute() {
         var failure: Exception? = null
-        val endpoint =
+        val connectionId =
             try {
-                gatewayConnectionRepository.load()?.endpoint
+                removedConnectionId()
             } catch (expectedError: Exception) {
                 failure = expectedError
                 null
@@ -22,7 +24,7 @@ class RemoveGatewayConnection(
             failure = expectedError
         }
         try {
-            clearConnectionSpecificData(endpoint)
+            clearConnectionSpecificData(connectionId)
         } catch (error: CancellationException) {
             throw error
         } catch (expectedError: Exception) {

@@ -3,6 +3,7 @@ package org.mercurio.client.feature.entry.data
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunRecoveryEntry
 import org.mercurio.client.feature.entry.domain.SessionId
@@ -47,8 +48,24 @@ class DefaultRunRecoveryRegistryTest {
             }
         }
 
+    @Test
+    fun the_legacy_endpoint_migration_reaches_the_storage() =
+        runBlocking<Unit> {
+            val storage = DelayedRunRecoveryStorage()
+            val registry = DefaultRunRecoveryRegistry(storage)
+            val connectionId = ConnectionId.forConnection("https://gateway.example", "default")
+
+            registry.migrateLegacyEndpoint("https://gateway.example", connectionId)
+
+            assertEquals(
+                listOf("https://gateway.example:${connectionId.value}"),
+                storage.migrations,
+            )
+        }
+
     private class DelayedRunRecoveryStorage : RunRecoveryStorage {
         private var entries = emptySet<RunRecoveryEntry>()
+        val migrations = mutableListOf<String>()
 
         override fun load(): Set<RunRecoveryEntry> = entries
 
@@ -56,6 +73,13 @@ class DefaultRunRecoveryRegistryTest {
         override fun save(entries: Set<RunRecoveryEntry>) {
             Thread.sleep(10)
             this.entries = entries
+        }
+
+        override fun migrateLegacyEndpoint(
+            endpoint: String,
+            connectionId: ConnectionId,
+        ) {
+            migrations += "$endpoint:${connectionId.value}"
         }
     }
 

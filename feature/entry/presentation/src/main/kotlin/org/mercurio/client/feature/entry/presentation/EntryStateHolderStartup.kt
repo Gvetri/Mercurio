@@ -23,13 +23,14 @@ internal fun EntryStateHolder.restoredUiState(
 internal suspend fun EntryStateHolder.applyStartupState() {
     try {
         val loadStartupEntryState = loadEntryState ?: return
+        runCatchingSuspend { migrateLegacyScopedData?.invoke() }
         val restored = runCatchingSuspend { loadStartupEntryState() }.getOrDefault(initialState)
         val consent = errorReportingConsentStore?.read()
-        updateRunRecoveryEndpoint?.invoke(restored.configuredEndpoint)
         errorReportingFactory?.let { factory ->
             errorReporting = factory(consent ?: ErrorReportingConsent.Undecided)
         }
         mutableUiState.value = restoredUiState(restored, consent)
+        updateRunRecoveryConnection?.invoke(connectionScopeOrNull(restored.configuredEndpoint.orEmpty()))
     } finally {
         startupApplied.complete(Unit)
     }

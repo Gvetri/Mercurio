@@ -4,6 +4,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayHistoryMessage
 import org.mercurio.client.feature.entry.domain.HISTORY_CACHE_MAX_AGE_DAYS
 import org.mercurio.client.feature.entry.domain.HISTORY_CACHE_MAX_MESSAGES
@@ -28,7 +29,6 @@ class HistoryCacheBoundsJourneyHarnessTest {
             storage = storage,
             cipher = AesGcmHistoryCacheCipher { SECRET_KEY },
             clock = clock::instant,
-            endpointNamespace = { endpoint -> endpoint.lowercase() },
         )
 
     @Test
@@ -36,7 +36,7 @@ class HistoryCacheBoundsJourneyHarnessTest {
         runBlocking<Unit> {
             var peak = 0
             repeat(PAGES) { page ->
-                store.writeSessionList(ENDPOINT, sessionPage(page))
+                store.writeSessionList(CONNECTION_ID, sessionPage(page))
                 peak = maxOf(peak, persistedMessageCount())
             }
             for (index in 1..SESSIONS) {
@@ -52,14 +52,14 @@ class HistoryCacheBoundsJourneyHarnessTest {
             assertTrue(peak <= HISTORY_CACHE_MAX_MESSAGES)
             assertEquals(transcript(SESSIONS), store.read(transcriptKey(SESSIONS)))
             assertTrue(store.read(transcriptKey(1)).isEmpty())
-            assertEquals(SESSIONS, store.readSessionList(ENDPOINT).size)
+            assertEquals(SESSIONS, store.readSessionList(CONNECTION_ID).size)
         }
 
     @Test
     fun refreshed_transcripts_replaced_through_a_journey_never_double_count() =
         runBlocking<Unit> {
             for (index in 1..REFRESH_SESSIONS) {
-                store.writeSessionList(ENDPOINT, sessionPage(0))
+                store.writeSessionList(CONNECTION_ID, sessionPage(0))
                 store.write(transcriptKey(index), transcript(index))
                 store.write(transcriptKey(index), transcript(index))
             }
@@ -72,16 +72,16 @@ class HistoryCacheBoundsJourneyHarnessTest {
     fun journey_content_older_than_the_age_bound_is_not_served_and_a_new_journey_purges_it() =
         runBlocking<Unit> {
             for (index in 1..REFRESH_SESSIONS) {
-                store.writeSessionList(ENDPOINT, sessionPage(0))
+                store.writeSessionList(CONNECTION_ID, sessionPage(0))
                 store.write(transcriptKey(index), transcript(index))
             }
 
             clock.advance(Duration.ofDays(HISTORY_CACHE_MAX_AGE_DAYS.toLong()).plusSeconds(1))
 
             (1..REFRESH_SESSIONS).forEach { index -> assertTrue(store.read(transcriptKey(index)).isEmpty()) }
-            assertTrue(store.readSessionList(ENDPOINT).isEmpty())
+            assertTrue(store.readSessionList(CONNECTION_ID).isEmpty())
 
-            store.writeSessionList(ENDPOINT, sessionPage(0))
+            store.writeSessionList(CONNECTION_ID, sessionPage(0))
             store.write(transcriptKey(1), transcript(1))
 
             assertEquals(MESSAGES_PER_SESSION, persistedMessageCount())
@@ -96,7 +96,7 @@ class HistoryCacheBoundsJourneyHarnessTest {
 
     private fun persistedMessageCount(): Int = persistedRecords().count { it.message != null }
 
-    private fun transcriptKey(index: Int): HistoryCacheKey = HistoryCacheKey(ENDPOINT, SessionId("session-$index"))
+    private fun transcriptKey(index: Int): HistoryCacheKey = HistoryCacheKey(CONNECTION_ID, SessionId("session-$index"))
 
     private fun sessionPage(page: Int): List<Session> =
         (1..SESSIONS).map { index ->
@@ -121,6 +121,7 @@ class HistoryCacheBoundsJourneyHarnessTest {
         val SECRET_KEY: SecretKeySpec = SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
         val START: Instant = Instant.parse("2026-10-20T10:00:00Z")
         const val ENDPOINT = "https://gateway.example/journey"
+        val CONNECTION_ID: ConnectionId = ConnectionId.forConnection(ENDPOINT, "default")
         const val SESSIONS = 150
         const val MESSAGES_PER_SESSION = 40
         const val JOURNEY_MESSAGES = SESSIONS * MESSAGES_PER_SESSION

@@ -14,7 +14,12 @@ interface RunSubmissionUncertaintyStore : RunSubmissionUncertaintyReader {
 
     fun contains(key: PendingRunSubmissionKey): Boolean
 
-    suspend fun clearEndpoint(endpoint: String) = Unit
+    suspend fun clearForConnection(connectionId: ConnectionId) = Unit
+
+    suspend fun migrateLegacyEndpoint(
+        endpoint: String,
+        connectionId: ConnectionId,
+    ) = Unit
 
     suspend fun bindRun(
         key: PendingRunSubmissionKey,

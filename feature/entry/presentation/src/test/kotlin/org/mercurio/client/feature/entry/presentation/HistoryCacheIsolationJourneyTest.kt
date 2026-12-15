@@ -73,11 +73,11 @@ class HistoryCacheIsolationJourneyTest {
 
     private suspend fun poisonCache(cache: RecordingHistoryCacheStore) {
         cache.writeSessionList(
-            JOURNEY_ENDPOINT,
+            connectionScopeFor(JOURNEY_ENDPOINT),
             listOf(entrySession("ghost-session", "Ghost entry")),
         )
         cache.write(
-            HistoryCacheKey(JOURNEY_ENDPOINT, SessionId("ghost-session")),
+            HistoryCacheKey(connectionScopeFor(JOURNEY_ENDPOINT), SessionId("ghost-session")),
             listOf(GatewayHistoryMessage("message-ghost", "user", "Ghost transcript")),
         )
     }

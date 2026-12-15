@@ -1,7 +1,6 @@
 package org.mercurio.client.feature.entry.presentation
 
 import kotlinx.coroutines.CancellationException
-import org.mercurio.client.feature.entry.domain.PendingRunSubmissionKey
 import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunPresentationState
@@ -132,7 +131,7 @@ private fun EntryStateHolder.prepareReconciliationState(
     context: OpenedRunReconcileContext,
     recoveryEntriesLoadFailed: Boolean,
 ) {
-    val pendingKey = PendingRunSubmissionKey(mutableUiState.value.endpoint, context.sessionId)
+    val pendingKey = pendingRunSubmissionKey(context.sessionId)
     runSubmissionUncertaintyStore
         .boundRunId(pendingKey)
         ?.let { boundRunId ->
@@ -166,12 +165,12 @@ private suspend fun EntryStateHolder.rememberRecoveredRunIfAbsent(
 }
 
 internal fun EntryStateHolder.unreconciledRecoveryRunIds(sessionId: SessionId): Set<RunId> {
-    val endpoint = mutableUiState.value.endpoint
+    val connectionId = connectionScopeId()
     return recoveryClaims.keys
         .asSequence()
         .filter { key ->
             key.sessionId == sessionId &&
-                key.endpoint == endpoint &&
+                key.connectionId == connectionId &&
                 key.runId !in recoveryReconciledRunIds
         }.mapTo(mutableSetOf()) { key -> key.runId }
 }

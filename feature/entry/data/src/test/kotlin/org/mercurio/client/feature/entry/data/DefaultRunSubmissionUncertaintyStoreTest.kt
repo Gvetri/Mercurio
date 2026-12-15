@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.PendingRunSubmissionKey
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunSubmissionUncertaintySnapshot
@@ -17,7 +18,23 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 class DefaultRunSubmissionUncertaintyStoreTest {
-    private val key = PendingRunSubmissionKey("https://gateway.example/profile", SessionId("session-1"))
+    private val connectionId = ConnectionId.forConnection("https://gateway.example/profile", "default")
+    private val key = PendingRunSubmissionKey(connectionId, SessionId("session-1"))
+
+    @Test
+    fun the_legacy_endpoint_migration_and_connection_cleanup_reach_the_storage() =
+        runBlocking<Unit> {
+            val storage = InMemoryStorage()
+            val store = DefaultRunSubmissionUncertaintyStore(storage)
+
+            store.migrateLegacyEndpoint("https://gateway.example/profile", connectionId)
+            store.clearForConnection(connectionId)
+
+            assertEquals(
+                listOf("migrate:https://gateway.example/profile:${connectionId.value}", "clear:${connectionId.value}"),
+                storage.operations,
+            )
+        }
 
     @Test
     fun an_older_attempt_cannot_update_or_remove_a_newer_marker() =
@@ -219,6 +236,7 @@ class DefaultRunSubmissionUncertaintyStoreTest {
 
     private class InMemoryStorage : RunSubmissionUncertaintyStorage {
         private val records = mutableMapOf<PendingRunSubmissionKey, RunSubmissionUncertaintySnapshot>()
+        val operations = mutableListOf<String>()
         var failWrites = false
 
         override fun read(key: PendingRunSubmissionKey): RunSubmissionUncertaintySnapshot? = records[key]
@@ -233,6 +251,18 @@ class DefaultRunSubmissionUncertaintyStoreTest {
 
         override fun remove(key: PendingRunSubmissionKey) {
             records.remove(key)
+        }
+
+        override fun clearForConnection(connectionId: ConnectionId) {
+            operations += "clear:${connectionId.value}"
+            records.keys.removeAll { key -> key.connectionId == connectionId }
+        }
+
+        override fun migrateLegacyEndpoint(
+            endpoint: String,
+            connectionId: ConnectionId,
+        ) {
+            operations += "migrate:$endpoint:${connectionId.value}"
         }
     }
 }

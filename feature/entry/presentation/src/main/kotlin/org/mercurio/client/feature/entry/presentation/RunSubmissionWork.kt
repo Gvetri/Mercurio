@@ -1,5 +1,6 @@
 package org.mercurio.client.feature.entry.presentation
 
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.ModelSelection
 import org.mercurio.client.feature.entry.domain.RunGatewayPort
 import org.mercurio.client.feature.entry.domain.RunId
@@ -11,7 +12,7 @@ internal data class RunSubmissionWork(
     val rejectRunId: RunId?,
     val sessionId: SessionId,
     val requestConnectionGeneration: Long,
-    val requestEndpoint: String,
+    val connectionId: ConnectionId,
     val recoverySessionKey: RecoverySessionKey,
     val pendingCreate: PendingCreateState,
     val attemptId: String,

@@ -15,5 +15,10 @@ interface SessionDraftStore {
 
     fun remove(key: SessionDraftKey)
 
-    fun clearEndpoint(endpoint: String) = Unit
+    fun clearForConnection(connectionId: ConnectionId) = Unit
+
+    fun migrateLegacyEndpoint(
+        endpoint: String,
+        connectionId: ConnectionId,
+    ) = Unit
 }

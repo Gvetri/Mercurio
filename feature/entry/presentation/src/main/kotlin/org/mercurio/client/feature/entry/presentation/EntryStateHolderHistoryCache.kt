@@ -1,30 +1,33 @@
 package org.mercurio.client.feature.entry.presentation
 
 import org.mercurio.client.feature.entry.application.OpenedSession
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.HistoryCacheKey
 import org.mercurio.client.feature.entry.domain.Session
 import org.mercurio.client.feature.entry.domain.SessionHistory
 import org.mercurio.client.feature.entry.domain.SessionId
 
 /** The device-local history-cache seam of the Session state holder. */
-internal fun EntryStateHolder.historyCacheKey(sessionId: SessionId): HistoryCacheKey =
-    HistoryCacheKey(mutableUiState.value.endpoint, sessionId)
+internal fun EntryStateHolder.historyCacheKey(
+    sessionId: SessionId,
+    connectionId: ConnectionId = connectionScopeId(),
+): HistoryCacheKey = HistoryCacheKey(connectionId, sessionId)
 
 /** Write-through of an authoritative first Session-list page; replaces the cached list. */
 internal suspend fun EntryStateHolder.cacheAuthoritativeSessionList(sessions: List<Session>) {
-    runCatchingSuspend { historyCacheStore.writeSessionList(mutableUiState.value.endpoint, sessions) }
+    runCatchingSuspend { historyCacheStore.writeSessionList(connectionScopeId(), sessions) }
 }
 
 /** Write-through of a successful next page, merged into the cached authoritative pages. */
 internal suspend fun EntryStateHolder.cacheSessionListPage(sessions: List<Session>) {
     runCatchingSuspend {
-        val endpoint = mutableUiState.value.endpoint
+        val connectionId = connectionScopeId()
         val merged =
-            (historyCacheStore.readSessionList(endpoint) + sessions)
+            (historyCacheStore.readSessionList(connectionId) + sessions)
                 .associateBy(Session::id)
                 .values
                 .toList()
-        historyCacheStore.writeSessionList(endpoint, merged)
+        historyCacheStore.writeSessionList(connectionId, merged)
     }
 }
 
@@ -40,7 +43,7 @@ internal suspend fun EntryStateHolder.cacheOpenedSessionTranscript(openedSession
 
 /** The cached Session list presented through the existing list fields, newest view first. */
 internal fun EntryStateHolder.cachedSessionListItems(): List<SessionItemUiState> =
-    runCatching { historyCacheStore.readSessionList(mutableUiState.value.endpoint) }
+    runCatching { historyCacheStore.readSessionList(connectionScopeId()) }
         .getOrDefault(emptyList())
         .map(Session::toSessionItemUiState)
         .orderedSessions()

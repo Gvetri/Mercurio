@@ -1,6 +1,7 @@
 package org.mercurio.client.feature.entry.data
 
 import kotlinx.coroutines.sync.Mutex
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.RunRecoveryEntry
 
 interface RunRecoveryStorage {
@@ -11,6 +12,11 @@ interface RunRecoveryStorage {
     fun clear() {
         save(emptySet())
     }
+
+    fun migrateLegacyEndpoint(
+        endpoint: String,
+        connectionId: ConnectionId,
+    ) = Unit
 }
 
 internal object RunRecoveryStorageTransactions {

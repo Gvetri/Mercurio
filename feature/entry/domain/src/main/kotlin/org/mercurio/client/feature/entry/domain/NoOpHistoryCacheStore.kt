@@ -9,14 +9,14 @@ object NoOpHistoryCacheStore : HistoryCacheStore {
         messages: List<GatewayHistoryMessage>,
     ) = Unit
 
-    override fun readSessionList(endpoint: String): List<Session> = emptyList()
+    override fun readSessionList(connectionId: ConnectionId): List<Session> = emptyList()
 
     override suspend fun writeSessionList(
-        endpoint: String,
+        connectionId: ConnectionId,
         sessions: List<Session>,
     ) = Unit
 
-    override suspend fun clearEndpoint(endpoint: String) = Unit
+    override suspend fun clearForConnection(connectionId: ConnectionId) = Unit
 
     override suspend fun clear() = Unit
 }

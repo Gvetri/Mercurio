@@ -13,4 +13,9 @@ interface RunRecoveryRegistry {
     suspend fun save(entry: RunRecoveryEntry)
 
     suspend fun remove(entry: RunRecoveryEntry)
+
+    suspend fun migrateLegacyEndpoint(
+        endpoint: String,
+        connectionId: ConnectionId,
+    ) = Unit
 }

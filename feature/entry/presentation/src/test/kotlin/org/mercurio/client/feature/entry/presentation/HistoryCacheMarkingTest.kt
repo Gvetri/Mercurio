@@ -22,7 +22,7 @@ class HistoryCacheMarkingTest {
     fun an_offline_cached_list_is_marked_cached() =
         runTest {
             val cache = RecordingHistoryCacheStore()
-            cache.writeSessionList(endpoint, listOf(entrySession("session-one", "Cached title")))
+            cache.writeSessionList(connectionScopeFor(endpoint), listOf(entrySession("session-one", "Cached title")))
             val gateway = FakeSessionGateway()
             gateway.enqueueFailure(GatewayException(GatewayErrorCategory.GATEWAY_REQUEST_FAILED))
             val holder = connectedMarkingHolder(gateway, cache)
@@ -39,7 +39,7 @@ class HistoryCacheMarkingTest {
     fun an_authoritative_refresh_after_a_cached_list_unmarks_the_cache() =
         runTest {
             val cache = RecordingHistoryCacheStore()
-            cache.writeSessionList(endpoint, listOf(entrySession("session-cached", "Cached title")))
+            cache.writeSessionList(connectionScopeFor(endpoint), listOf(entrySession("session-cached", "Cached title")))
             val gateway = FakeSessionGateway()
             gateway.enqueueFailure(GatewayException(GatewayErrorCategory.GATEWAY_REQUEST_FAILED))
             gateway.enqueueList(SessionPage(listOf(entrySession("session-live", "Live title")), null))
@@ -64,9 +64,9 @@ class HistoryCacheMarkingTest {
         runTest {
             val sessionId = SessionId("session-one")
             val cache = RecordingHistoryCacheStore()
-            cache.writeSessionList(endpoint, listOf(entrySession(sessionId.value, "Cached title")))
+            cache.writeSessionList(connectionScopeFor(endpoint), listOf(entrySession(sessionId.value, "Cached title")))
             cache.write(
-                HistoryCacheKey(endpoint, sessionId),
+                HistoryCacheKey(connectionScopeFor(endpoint), sessionId),
                 listOf(GatewayHistoryMessage("message-cached", "user", "Cached transcript")),
             )
             val gateway = FakeSessionGateway()
@@ -102,7 +102,7 @@ class HistoryCacheMarkingTest {
             awaitState(holder, "open empty conversation") { it.sessionList?.openedSession != null }
 
             cache.write(
-                HistoryCacheKey(endpoint, sessionId),
+                HistoryCacheKey(connectionScopeFor(endpoint), sessionId),
                 listOf(GatewayHistoryMessage("message-cached", "user", "Cached transcript")),
             )
             gateway.openFailure = GatewayException(GatewayErrorCategory.GATEWAY_REQUEST_FAILED)
@@ -149,7 +149,7 @@ class HistoryCacheMarkingTest {
         runTest {
             val sessionId = SessionId("session-one")
             val cache = RecordingHistoryCacheStore()
-            cache.writeSessionList(endpoint, listOf(entrySession(sessionId.value, "Cached title")))
+            cache.writeSessionList(connectionScopeFor(endpoint), listOf(entrySession(sessionId.value, "Cached title")))
             val gateway = FakeSessionGateway()
             gateway.enqueueList(SessionPage(listOf(entrySession(sessionId.value, "Cached title")), null))
             gateway.openFailure = GatewayException(GatewayErrorCategory.GATEWAY_REQUEST_FAILED)
@@ -172,9 +172,9 @@ class HistoryCacheMarkingTest {
         runTest {
             val sessionId = SessionId("session-one")
             val cache = RecordingHistoryCacheStore()
-            cache.writeSessionList(endpoint, listOf(entrySession(sessionId.value, "Cached title")))
+            cache.writeSessionList(connectionScopeFor(endpoint), listOf(entrySession(sessionId.value, "Cached title")))
             cache.write(
-                HistoryCacheKey(endpoint, sessionId),
+                HistoryCacheKey(connectionScopeFor(endpoint), sessionId),
                 listOf(GatewayHistoryMessage("message-stale", "user", "Stale cached")),
             )
             val gateway = FakeSessionGateway()
@@ -211,7 +211,7 @@ class HistoryCacheMarkingTest {
     fun rows_served_from_a_cleared_store_keep_their_truthful_cache_mark() =
         runTest {
             val cache = RecordingHistoryCacheStore()
-            cache.writeSessionList(endpoint, listOf(entrySession("session-one", "Cached title")))
+            cache.writeSessionList(connectionScopeFor(endpoint), listOf(entrySession("session-one", "Cached title")))
             val gateway = FakeSessionGateway()
             gateway.enqueueFailure(GatewayException(GatewayErrorCategory.GATEWAY_REQUEST_FAILED))
             gateway.enqueueFailure(GatewayException(GatewayErrorCategory.GATEWAY_REQUEST_FAILED))

@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mercurio.client.feature.entry.data.InMemoryRunRecoveryRegistry
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayHistoryMessage
 import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunEvent
@@ -79,11 +80,11 @@ class RunObservationRecoveryTest {
                     enqueueRun(run)
                     blockCreate = true
                 }
-            val persisted = CopyOnWriteArrayList<Pair<String, RunRecoveryEntry>>()
+            val persisted = CopyOnWriteArrayList<Pair<ConnectionId, RunRecoveryEntry>>()
             val holder =
                 observationHolder(
                     gateway = gateway,
-                    persistRunRecoveryEntry = { endpoint, entry -> persisted += endpoint to entry },
+                    persistRunRecoveryEntry = { connectionId, entry -> persisted += connectionId to entry },
                 )
 
             try {
@@ -97,7 +98,9 @@ class RunObservationRecoveryTest {
 
                 awaitObservationCondition { persisted.isNotEmpty() }
                 assertEquals(
-                    listOf("https://gateway.example/profile" to RunRecoveryEntry(session.id, run.id)),
+                    listOf(
+                        connectionScopeFor("https://gateway.example/profile") to RunRecoveryEntry(session.id, run.id),
+                    ),
                     persisted.toList(),
                 )
                 assertTrue(gateway.cancelledRunIds.isEmpty())
@@ -118,11 +121,11 @@ class RunObservationRecoveryTest {
                     statusByRun[run.id] = run
                     blockCreate = true
                 }
-            val persisted = CopyOnWriteArrayList<Pair<String, RunRecoveryEntry>>()
+            val persisted = CopyOnWriteArrayList<Pair<ConnectionId, RunRecoveryEntry>>()
             val holder =
                 observationHolder(
                     gateway = gateway,
-                    persistRunRecoveryEntry = { endpoint, entry -> persisted += endpoint to entry },
+                    persistRunRecoveryEntry = { connectionId, entry -> persisted += connectionId to entry },
                 )
 
             try {
@@ -162,11 +165,11 @@ class RunObservationRecoveryTest {
                     statusByRun[run.id] = run
                     blockCreate = true
                 }
-            val persisted = CopyOnWriteArrayList<Pair<String, RunRecoveryEntry>>()
+            val persisted = CopyOnWriteArrayList<Pair<ConnectionId, RunRecoveryEntry>>()
             val holder =
                 observationHolder(
                     gateway = gateway,
-                    persistRunRecoveryEntry = { endpoint, entry -> persisted += endpoint to entry },
+                    persistRunRecoveryEntry = { connectionId, entry -> persisted += connectionId to entry },
                 )
 
             try {

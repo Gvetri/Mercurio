@@ -105,9 +105,12 @@ class HistoryCacheIsolationTest {
         }
 
     private suspend fun poisonCache(cache: RecordingHistoryCacheStore) {
-        cache.writeSessionList(RECONCILED_ENDPOINT, listOf(entrySession("ghost-session", "Ghost entry")))
+        cache.writeSessionList(
+            connectionScopeFor(RECONCILED_ENDPOINT),
+            listOf(entrySession("ghost-session", "Ghost entry")),
+        )
         cache.write(
-            HistoryCacheKey(RECONCILED_ENDPOINT, RECONCILED_SESSION_ID),
+            HistoryCacheKey(connectionScopeFor(RECONCILED_ENDPOINT), RECONCILED_SESSION_ID),
             listOf(GatewayHistoryMessage("message-ghost", "user", "Ghost transcript")),
         )
     }

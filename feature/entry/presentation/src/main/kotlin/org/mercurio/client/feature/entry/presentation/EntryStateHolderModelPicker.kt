@@ -4,7 +4,7 @@ import org.mercurio.client.feature.entry.domain.ModelSelection
 
 /**
  * Composer model-picker event handlers. Selection, effort, and favorites persist through
- * the per-endpoint [ModelSelectionStore]; recents are only recorded when a submission is
+ * the per-connection [ModelSelectionStore]; recents are only recorded when a submission is
  * admitted (the #277 wiring), so a selection re-reads the store instead of writing it.
  * An effort without a selected model is unrepresentable: [ModelSelection] only carries
  * effort with its model, and the handler drops the event when no model is selected.
@@ -28,25 +28,24 @@ private fun EntryStateHolder.openModelPicker() {
 private fun EntryStateHolder.closeModelPicker() = updateModelPicker { it.copy(isPickerOpen = false) }
 
 private fun EntryStateHolder.selectModel(modelId: String) {
-    val endpoint = mutableUiState.value.endpoint
-    val current = modelSelectionStore.read(endpoint)
+    val connectionId = connectionScopeId()
+    val current = modelSelectionStore.read(connectionId)
     val next = current?.takeIf { it.model == modelId } ?: ModelSelection(modelId)
-    modelSelectionStore.write(endpoint, next)
+    modelSelectionStore.write(connectionId, next)
     refreshModelPickerFromStore()
 }
 
 private fun EntryStateHolder.selectModelEffort(effort: String) {
-    val endpoint = mutableUiState.value.endpoint
-    val current = modelSelectionStore.read(endpoint)
+    val connectionId = connectionScopeId()
+    val current = modelSelectionStore.read(connectionId)
     if (current != null) {
-        modelSelectionStore.write(endpoint, current.copy(effort = effort))
+        modelSelectionStore.write(connectionId, current.copy(effort = effort))
         refreshModelPickerFromStore()
     }
 }
 
 private fun EntryStateHolder.clearModelSelection() {
-    val endpoint = mutableUiState.value.endpoint
-    modelSelectionStore.clear(endpoint)
+    modelSelectionStore.clear(connectionScopeId())
     refreshModelPickerFromStore()
 }
 
@@ -54,18 +53,17 @@ private fun EntryStateHolder.setModelFavorite(
     modelId: String,
     favorite: Boolean,
 ) {
-    val endpoint = mutableUiState.value.endpoint
-    modelSelectionStore.setFavorite(endpoint, modelId, favorite)
+    modelSelectionStore.setFavorite(connectionScopeId(), modelId, favorite)
     refreshModelPickerFromStore()
 }
 
 private fun EntryStateHolder.refreshModelPickerFromStore() {
-    val endpoint = mutableUiState.value.endpoint
+    val connectionId = connectionScopeId()
     updateModelPicker {
         it.copy(
-            selection = modelSelectionStore.read(endpoint),
-            favorites = modelSelectionStore.favorites(endpoint),
-            recents = modelSelectionStore.recents(endpoint),
+            selection = modelSelectionStore.read(connectionId),
+            favorites = modelSelectionStore.favorites(connectionId),
+            recents = modelSelectionStore.recents(connectionId),
         )
     }
 }

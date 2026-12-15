@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mercurio.client.feature.entry.data.DefaultRunSubmissionUncertaintyStore
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunEvent
 import org.mercurio.client.feature.entry.domain.RunEventType
@@ -30,8 +31,8 @@ internal class InMemorySessionDraftStore : SessionDraftStore {
         drafts.remove(key)
     }
 
-    override fun clearEndpoint(endpoint: String) {
-        drafts.keys.filter { it.endpoint == endpoint }.toList().forEach(drafts::remove)
+    override fun clearForConnection(connectionId: ConnectionId) {
+        drafts.keys.filter { it.connectionId == connectionId }.toList().forEach(drafts::remove)
     }
 }
 

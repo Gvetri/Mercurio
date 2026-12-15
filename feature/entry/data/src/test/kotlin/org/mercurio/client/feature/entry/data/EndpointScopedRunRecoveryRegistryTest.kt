@@ -3,8 +3,10 @@ package org.mercurio.client.feature.entry.data
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunRecoveryEntry
 import org.mercurio.client.feature.entry.domain.SessionId
@@ -15,14 +17,14 @@ import java.util.concurrent.atomic.AtomicInteger
 
 class EndpointScopedRunRecoveryRegistryTest {
     @Test
-    fun current_and_explicit_endpoint_access_share_cached_registries() =
+    fun current_and_explicit_connection_access_share_cached_registries() =
         runBlocking<Unit> {
-            var endpoint: String? = "https://gateway-a.example"
-            val storages = mutableMapOf<String?, MemoryRunRecoveryStorage>()
+            var connection: ConnectionId? = CONNECTION_A_DEFAULT
+            val storages = mutableMapOf<ConnectionId?, MemoryRunRecoveryStorage>()
             val registry =
-                EndpointScopedRunRecoveryRegistry(
-                    endpointProvider = { endpoint },
-                    storageForEndpoint = { value ->
+                ConnectionScopedRunRecoveryRegistry(
+                    connectionProvider = { connection },
+                    storageForConnection = { value ->
                         MemoryRunRecoveryStorage().also { storages[value] = it }
                     },
                 )
@@ -30,27 +32,87 @@ class EndpointScopedRunRecoveryRegistryTest {
             val second = RunRecoveryEntry(SessionId("session-b"), RunId("run-b"))
 
             registry.save(first)
-            registry.registryForEndpoint("https://gateway-b.example").save(second)
-            endpoint = "https://gateway-b.example"
+            registry.registryForConnection(CONNECTION_B_DEFAULT).save(second)
+            connection = CONNECTION_B_DEFAULT
 
-            assertEquals(listOf(first), registry.registryForEndpoint("https://gateway-a.example").load())
+            assertEquals(listOf(first), registry.registryForConnection(CONNECTION_A_DEFAULT).load())
             assertEquals(listOf(second), registry.load())
             assertEquals(2, storages.size)
             assertSame(
-                registry.registryForEndpoint("https://gateway-a.example"),
-                registry.registryForEndpoint("https://gateway-a.example"),
+                registry.registryForConnection(CONNECTION_A_DEFAULT),
+                registry.registryForConnection(CONNECTION_A_DEFAULT),
             )
         }
 
     @Test
-    fun a_failed_save_is_available_to_a_recreated_endpoint_registry_until_it_is_durable() =
+    fun two_profiles_on_one_host_keep_separate_recovery_records() =
+        runBlocking<Unit> {
+            val storages = mutableMapOf<ConnectionId?, MemoryRunRecoveryStorage>()
+            val registry =
+                ConnectionScopedRunRecoveryRegistry(
+                    connectionProvider = { CONNECTION_A_DEFAULT },
+                    storageForConnection = { value -> MemoryRunRecoveryStorage().also { storages[value] = it } },
+                )
+            val defaultEntry = RunRecoveryEntry(SessionId("session-1"), RunId("run-1"))
+            val betaEntry = RunRecoveryEntry(SessionId("session-1"), RunId("run-beta"))
+
+            registry.saveForConnection(CONNECTION_A_DEFAULT, defaultEntry)
+            registry.saveForConnection(CONNECTION_A_BETA, betaEntry)
+
+            assertEquals(listOf(defaultEntry), registry.registryForConnection(CONNECTION_A_DEFAULT).load())
+            assertEquals(listOf(betaEntry), registry.registryForConnection(CONNECTION_A_BETA).load())
+            assertEquals(listOf(defaultEntry), registry.load())
+            assertEquals(2, storages.size)
+        }
+
+    @Test
+    fun clearing_one_connection_keeps_another_profile_on_the_same_host_intact() =
+        runBlocking<Unit> {
+            val storages = mutableMapOf<ConnectionId?, MemoryRunRecoveryStorage>()
+            val registry =
+                ConnectionScopedRunRecoveryRegistry(
+                    connectionProvider = { CONNECTION_A_DEFAULT },
+                    storageForConnection = { value -> MemoryRunRecoveryStorage().also { storages[value] = it } },
+                )
+            val defaultEntry = RunRecoveryEntry(SessionId("session-1"), RunId("run-1"))
+            val betaEntry = RunRecoveryEntry(SessionId("session-1"), RunId("run-beta"))
+            registry.saveForConnection(CONNECTION_A_DEFAULT, defaultEntry)
+            registry.saveForConnection(CONNECTION_A_BETA, betaEntry)
+
+            registry.clearForConnection(CONNECTION_A_DEFAULT)
+
+            assertTrue(registry.registryForConnection(CONNECTION_A_DEFAULT).load().isEmpty())
+            assertEquals(listOf(betaEntry), registry.registryForConnection(CONNECTION_A_BETA).load())
+        }
+
+    @Test
+    fun the_legacy_endpoint_migration_reaches_the_connection_scope_storage() =
+        runBlocking<Unit> {
+            val storages = mutableMapOf<ConnectionId?, MemoryRunRecoveryStorage>()
+            val registry =
+                ConnectionScopedRunRecoveryRegistry(
+                    connectionProvider = { CONNECTION_A_DEFAULT },
+                    storageForConnection = { value -> MemoryRunRecoveryStorage().also { storages[value] = it } },
+                )
+
+            registry.migrateLegacyEndpoint("https://gateway.example/a", CONNECTION_A_DEFAULT)
+
+            assertEquals(
+                listOf("migrate:https://gateway.example/a:${CONNECTION_A_DEFAULT.value}"),
+                storages.getValue(CONNECTION_A_DEFAULT).operations,
+            )
+            assertTrue(storages[CONNECTION_A_BETA] == null)
+        }
+
+    @Test
+    fun a_failed_save_is_available_to_a_recreated_connection_registry_until_it_is_durable() =
         runBlocking<Unit> {
             val storage = FailingRunRecoveryStorage()
             val entry = RunRecoveryEntry(SessionId("session"), RunId("run"))
             val firstRegistry =
-                EndpointScopedRunRecoveryRegistry(
-                    endpointProvider = { "https://gateway.example" },
-                    storageForEndpoint = { storage },
+                ConnectionScopedRunRecoveryRegistry(
+                    connectionProvider = { CONNECTION_A_DEFAULT },
+                    storageForConnection = { storage },
                 )
 
             try {
@@ -60,9 +122,9 @@ class EndpointScopedRunRecoveryRegistryTest {
             }
 
             val recreatedRegistry =
-                EndpointScopedRunRecoveryRegistry(
-                    endpointProvider = { "https://gateway.example" },
-                    storageForEndpoint = { storage },
+                ConnectionScopedRunRecoveryRegistry(
+                    connectionProvider = { CONNECTION_A_DEFAULT },
+                    storageForConnection = { storage },
                 )
             assertEquals(listOf(entry), recreatedRegistry.load())
 
@@ -74,18 +136,18 @@ class EndpointScopedRunRecoveryRegistryTest {
         }
 
     @Test
-    fun separate_endpoint_registries_serialize_shared_storage_transactions() =
+    fun separate_connection_registries_serialize_shared_storage_transactions() =
         runBlocking<Unit> {
             val storage = ConcurrentRunRecoveryStorage()
             val firstRegistry =
-                EndpointScopedRunRecoveryRegistry(
-                    endpointProvider = { "https://gateway.example" },
-                    storageForEndpoint = { storage },
+                ConnectionScopedRunRecoveryRegistry(
+                    connectionProvider = { CONNECTION_A_DEFAULT },
+                    storageForConnection = { storage },
                 )
             val secondRegistry =
-                EndpointScopedRunRecoveryRegistry(
-                    endpointProvider = { "https://gateway.example" },
-                    storageForEndpoint = { storage },
+                ConnectionScopedRunRecoveryRegistry(
+                    connectionProvider = { CONNECTION_A_DEFAULT },
+                    storageForConnection = { storage },
                 )
             val first = RunRecoveryEntry(SessionId("session-a"), RunId("run-a"))
             val second = RunRecoveryEntry(SessionId("session-b"), RunId("run-b"))
@@ -115,11 +177,19 @@ class EndpointScopedRunRecoveryRegistryTest {
 
     private class MemoryRunRecoveryStorage : RunRecoveryStorage {
         private var entries = emptySet<RunRecoveryEntry>()
+        val operations = mutableListOf<String>()
 
         override fun load(): Set<RunRecoveryEntry> = entries
 
         override fun save(entries: Set<RunRecoveryEntry>) {
             this.entries = entries
+        }
+
+        override fun migrateLegacyEndpoint(
+            endpoint: String,
+            connectionId: ConnectionId,
+        ) {
+            operations += "migrate:$endpoint:${connectionId.value}"
         }
     }
 
@@ -138,19 +208,32 @@ class EndpointScopedRunRecoveryRegistryTest {
     private class ConcurrentRunRecoveryStorage : RunRecoveryStorage {
         private var entries = emptySet<RunRecoveryEntry>()
         private val activeLoads = AtomicInteger()
+        private val loadWindow = CountDownLatch(2)
         val maximumConcurrentLoads = AtomicInteger()
 
-        @Suppress("ForbiddenMethodCall")
         override fun load(): Set<RunRecoveryEntry> {
-            val active = activeLoads.incrementAndGet()
-            maximumConcurrentLoads.updateAndGet { current -> maxOf(current, active) }
-            Thread.sleep(25)
-            activeLoads.decrementAndGet()
-            return entries
+            val concurrent = activeLoads.incrementAndGet()
+            maximumConcurrentLoads.accumulateAndGet(concurrent, ::maxOf)
+            try {
+                loadWindow.countDown()
+                loadWindow.await(LOAD_WINDOW_MILLIS, TimeUnit.MILLISECONDS)
+                return entries
+            } finally {
+                activeLoads.decrementAndGet()
+            }
         }
 
         override fun save(entries: Set<RunRecoveryEntry>) {
             this.entries = entries
         }
+    }
+
+    private companion object {
+        const val ENDPOINT_A = "https://gateway.example/a"
+        const val ENDPOINT_B = "https://gateway.example/b"
+        const val LOAD_WINDOW_MILLIS = 50L
+        val CONNECTION_A_DEFAULT: ConnectionId = ConnectionId.forConnection(ENDPOINT_A, "default")
+        val CONNECTION_A_BETA: ConnectionId = ConnectionId.forConnection(ENDPOINT_A, "beta")
+        val CONNECTION_B_DEFAULT: ConnectionId = ConnectionId.forConnection(ENDPOINT_B, "default")
     }
 }

@@ -9,6 +9,7 @@ import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
 import org.mercurio.client.feature.entry.application.VerifyGatewayConnection
 import org.mercurio.client.feature.entry.data.DefaultGatewayConnectionRepository
 import org.mercurio.client.feature.entry.data.InMemoryGatewayConnectionDataSource
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayCapabilities
 import org.mercurio.client.feature.entry.domain.GatewayConnectionRepository
 import org.mercurio.client.feature.entry.domain.PublicBetaGatewayCapabilityManifest
@@ -150,13 +151,14 @@ internal class FakeNotificationPermission(
 }
 
 internal class FakeRunStatusNotifier : RunStatusNotifier {
-    val posted = CopyOnWriteArrayList<Pair<RunId, RunPresentationState>>()
+    val posted = CopyOnWriteArrayList<Triple<RunId, RunPresentationState, ConnectionId>>()
 
     override fun postTerminal(
         run: Run,
         state: RunPresentationState,
+        connectionId: ConnectionId,
     ) {
-        posted += run.id to state
+        posted += Triple(run.id, state, connectionId)
     }
 }
 

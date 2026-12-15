@@ -13,7 +13,9 @@ import org.mercurio.client.feature.entry.data.BoundedHistoryCacheStore
 import org.mercurio.client.feature.entry.domain.GatewayHistoryMessage
 import org.mercurio.client.feature.entry.domain.HistoryCacheKey
 import org.mercurio.client.feature.entry.domain.HistoryCacheStore
+import org.mercurio.client.feature.entry.domain.Session
 import org.mercurio.client.feature.entry.domain.SessionId
+import org.mercurio.client.feature.entry.domain.connectionStorageNamespace
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -25,6 +27,9 @@ import javax.crypto.spec.SecretKeySpec
 @Config(sdk = [35])
 class AndroidKeyStoreHistoryCacheStoreTest {
     private val cipherKey = SecretKeySpec(ByteArray(32) { it.toByte() }, "AES")
+    private val defaultConnection = connectionScopeFor("https://gateway.example/a", "default")
+    private val betaConnection = connectionScopeFor("https://gateway.example/a", "beta")
+    private val otherConnection = connectionScopeFor("https://gateway.example/b", "default")
 
     private fun newStore(): BoundedHistoryCacheStore = storeFor(RuntimeEnvironment.getApplication())
 
@@ -33,7 +38,7 @@ class AndroidKeyStoreHistoryCacheStoreTest {
         runBlocking<Unit> {
             val context = RuntimeEnvironment.getApplication()
             val store = storeFor(context)
-            val cacheKey = HistoryCacheKey("https://gateway.example/a", SessionId("session-1"))
+            val cacheKey = HistoryCacheKey(defaultConnection, SessionId("session-1"))
 
             store.write(cacheKey, listOf(message("m1", "plaintext transcript marker")))
 
@@ -47,37 +52,45 @@ class AndroidKeyStoreHistoryCacheStoreTest {
         }
 
     @Test
-    fun equivalent_spellings_of_one_endpoint_share_the_cache_and_other_endpoints_do_not() =
+    fun two_profiles_on_one_host_keep_separate_cache_content() =
         runBlocking<Unit> {
             val store = newStore()
-            val written = HistoryCacheKey("https://gateway.example/a", SessionId("session-1"))
-            val alias = HistoryCacheKey("https://GATEWAY.example:443/a/", SessionId("session-1"))
-            val other = HistoryCacheKey("https://gateway.example/b", SessionId("session-1"))
-            val messages = listOf(message("m1", "shared namespace content"), message("m2", "second line"))
+            val defaultKey = HistoryCacheKey(defaultConnection, SessionId("session-1"))
+            val betaKey = HistoryCacheKey(betaConnection, SessionId("session-1"))
+            val otherKey = HistoryCacheKey(otherConnection, SessionId("session-1"))
+            val messages = listOf(message("m1", "default profile content"))
 
-            store.write(written, messages)
+            store.write(defaultKey, messages)
+            store.writeSessionList(defaultConnection, listOf(session("default-session")))
 
-            assertEquals(messages, store.read(alias))
-            assertTrue(store.read(other).isEmpty())
+            assertEquals(messages, store.read(defaultKey))
+            assertTrue(store.read(betaKey).isEmpty())
+            assertTrue(store.read(otherKey).isEmpty())
+            assertTrue(store.readSessionList(betaConnection).isEmpty())
+            assertTrue(store.readSessionList(otherConnection).isEmpty())
         }
 
     @Test
-    fun clearing_one_endpoint_purges_only_that_endpoints_namespace() =
+    fun clearing_one_connection_purges_only_that_connections_namespace() =
         runBlocking<Unit> {
             val store = newStore()
-            val endpoint = "https://gateway.example/a"
-            val purgedKey = HistoryCacheKey(endpoint, SessionId("session-1"))
-            val aliasKey = HistoryCacheKey("https://GATEWAY.example:443/a/", SessionId("session-1"))
-            val keptKey = HistoryCacheKey("https://gateway.example/b", SessionId("session-1"))
+            val purgedKey = HistoryCacheKey(defaultConnection, SessionId("session-1"))
+            val profileKey = HistoryCacheKey(betaConnection, SessionId("session-1"))
+            val keptKey = HistoryCacheKey(otherConnection, SessionId("session-1"))
 
-            store.write(purgedKey, listOf(message("m1", "purged endpoint content")))
-            store.write(keptKey, listOf(message("m2", "kept endpoint content")))
+            store.write(purgedKey, listOf(message("m1", "purged connection content")))
+            store.write(profileKey, listOf(message("m2", "kept profile content")))
+            store.write(keptKey, listOf(message("m3", "kept endpoint content")))
+            store.writeSessionList(defaultConnection, listOf(session("purged")))
+            store.writeSessionList(betaConnection, listOf(session("kept")))
 
-            store.clearEndpoint(endpoint)
+            store.clearForConnection(defaultConnection)
 
             assertTrue(store.read(purgedKey).isEmpty())
-            assertTrue(store.read(aliasKey).isEmpty())
-            assertEquals(listOf(message("m2", "kept endpoint content")), store.read(keptKey))
+            assertTrue(store.readSessionList(defaultConnection).isEmpty())
+            assertEquals(listOf(message("m2", "kept profile content")), store.read(profileKey))
+            assertEquals(listOf(session("kept")), store.readSessionList(betaConnection))
+            assertEquals(listOf(message("m3", "kept endpoint content")), store.read(keptKey))
         }
 
     @Test
@@ -85,19 +98,27 @@ class AndroidKeyStoreHistoryCacheStoreTest {
         runBlocking<Unit> {
             val store: HistoryCacheStore = buildHistoryCacheStore(RuntimeEnvironment.getApplication())
 
-            assertTrue(store.read(HistoryCacheKey("https://gateway.example/a", SessionId("session-1"))).isEmpty())
+            assertTrue(store.read(HistoryCacheKey(defaultConnection, SessionId("session-1"))).isEmpty())
         }
 
     @Test
-    fun the_namespace_is_the_sha256_of_the_normalized_endpoint_with_a_trim_fallback() =
+    fun the_namespaces_are_the_sha256_of_the_connection_id_and_the_normalized_legacy_endpoint() =
         runBlocking<Unit> {
             assertEquals(
                 "192a7aef3684b4a4ca681d15e7d3ee103f0e89b93441790907174b9035e8bafd",
-                historyCacheEndpointNamespace("https://GATEWAY.example:443/a/"),
+                legacyEndpointScopeNamespace("https://GATEWAY.example:443/a/"),
             )
             assertEquals(
                 "1f5982e38e2b8ea34c7ca9d580481292421314f4f33ce24309224df7186621e9",
-                historyCacheEndpointNamespace("  gateway invalid  "),
+                legacyEndpointScopeNamespace("  gateway invalid  "),
+            )
+            assertNotEquals(
+                legacyEndpointScopeNamespace("https://gateway.example/a"),
+                connectionStorageNamespace(defaultConnection),
+            )
+            assertNotEquals(
+                connectionStorageNamespace(defaultConnection),
+                connectionStorageNamespace(betaConnection),
             )
         }
 
@@ -114,8 +135,11 @@ class AndroidKeyStoreHistoryCacheStoreTest {
         BoundedHistoryCacheStore(
             storage = AndroidKeyStoreHistoryCacheStorage(context),
             cipher = AesGcmHistoryCacheCipher { cipherKey },
-            endpointNamespace = ::historyCacheEndpointNamespace,
+            connectionNamespace = ::connectionStorageNamespace,
+            legacyEndpointNamespace = ::legacyEndpointScopeNamespace,
         )
+
+    private fun session(id: String): Session = Session(SessionId(id), "Session $id", "Preview", false)
 
     private fun message(
         id: String,

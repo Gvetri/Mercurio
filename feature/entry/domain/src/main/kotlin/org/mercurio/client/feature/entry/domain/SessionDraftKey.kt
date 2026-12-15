@@ -1,7 +1,7 @@
 package org.mercurio.client.feature.entry.domain
 
-/** The Gateway endpoint and Session a persisted composer draft belongs to. */
+/** The connection and Session a persisted composer draft belongs to. */
 data class SessionDraftKey(
-    val endpoint: String,
+    val connectionId: ConnectionId,
     val sessionId: SessionId,
 )

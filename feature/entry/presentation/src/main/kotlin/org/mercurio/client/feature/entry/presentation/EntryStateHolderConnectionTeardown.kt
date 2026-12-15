@@ -1,6 +1,7 @@
 package org.mercurio.client.feature.entry.presentation
 
 import kotlinx.coroutines.Job
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.RunRecoveryEntry
 
 internal fun EntryStateHolder.clearRecoveryState() {
@@ -26,10 +27,10 @@ internal fun EntryStateHolder.clearSessionDraftAndRunState() {
     authoritativeSessionRuns.clear()
 }
 
-internal suspend fun EntryStateHolder.clearEndpointStores(endpoint: String) {
-    sessionDraftStore.clearEndpoint(endpoint)
-    modelSelectionStore.clearEndpoint(endpoint)
-    historyCacheStore.clearEndpoint(endpoint)
+internal suspend fun EntryStateHolder.clearConnectionStores(connectionId: ConnectionId) {
+    sessionDraftStore.clearForConnection(connectionId)
+    modelSelectionStore.clearForConnection(connectionId)
+    historyCacheStore.clearForConnection(connectionId)
 }
 
 internal fun EntryStateHolder.collectAndClearRequestJobs(): List<Job> =

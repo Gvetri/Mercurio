@@ -17,6 +17,11 @@ sealed interface EntryUiEvent {
         val rawUri: String?,
     ) : Intake
 
+    data class NotificationRoute(
+        val connectionIdValue: String?,
+        val sessionIdValue: String?,
+    ) : Intake
+
     data class SharedText(
         val mimeType: String?,
         val text: String?,

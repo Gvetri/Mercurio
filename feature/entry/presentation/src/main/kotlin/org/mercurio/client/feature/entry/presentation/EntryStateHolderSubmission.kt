@@ -141,8 +141,8 @@ internal fun EntryStateHolder.prepareRunSubmission(
         if (recordDraft) {
             recordSubmissionDraft(sessionId, input)
         }
-        val requestEndpoint = mutableUiState.value.endpoint
-        val recoverySessionKey = RecoverySessionKey(requestEndpoint, sessionId)
+        val connectionId = connectionScopeId(mutableUiState.value.endpoint)
+        val recoverySessionKey = RecoverySessionKey(connectionId, sessionId)
         val knownRunIds = knownRuns.mapTo(mutableSetOf()) { it.id }
         val attemptId = retryAttemptId ?: UUID.randomUUID().toString()
         val pendingCreate = PendingCreateState(knownRunIds, attemptId)
@@ -154,7 +154,7 @@ internal fun EntryStateHolder.prepareRunSubmission(
                 rejectRunId = rejectRunId,
                 sessionId = sessionId,
                 requestConnectionGeneration = requestConnectionGeneration,
-                requestEndpoint = requestEndpoint,
+                connectionId = connectionId,
                 recoverySessionKey = recoverySessionKey,
                 pendingCreate = pendingCreate,
                 attemptId = attemptId,

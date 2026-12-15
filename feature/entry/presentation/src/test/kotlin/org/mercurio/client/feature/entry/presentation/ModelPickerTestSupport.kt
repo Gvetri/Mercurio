@@ -8,6 +8,7 @@ import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
 import org.mercurio.client.feature.entry.application.VerifyGatewayConnection
 import org.mercurio.client.feature.entry.data.DefaultGatewayConnectionRepository
 import org.mercurio.client.feature.entry.data.InMemoryGatewayConnectionDataSource
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayCapabilities
 import org.mercurio.client.feature.entry.domain.GatewayEndpoint
 import org.mercurio.client.feature.entry.domain.GatewayErrorCategory
@@ -98,44 +99,44 @@ internal class FakePickerSelectionStore(
     private var favorites: Set<String> = emptySet(),
     private var recents: List<String> = emptyList(),
 ) : ModelSelectionStore {
-    val writes = mutableListOf<Pair<String, ModelSelection>>()
-    val clears = mutableListOf<String>()
-    val favoriteCalls = mutableListOf<Triple<String, String, Boolean>>()
-    val useLog = mutableListOf<Pair<String, String>>()
+    val writes = mutableListOf<Pair<ConnectionId, ModelSelection>>()
+    val clears = mutableListOf<ConnectionId>()
+    val favoriteCalls = mutableListOf<Triple<ConnectionId, String, Boolean>>()
+    val useLog = mutableListOf<Pair<ConnectionId, String>>()
 
-    override fun read(endpoint: String): ModelSelection? = selection
+    override fun read(connectionId: ConnectionId): ModelSelection? = selection
 
     override fun write(
-        endpoint: String,
+        connectionId: ConnectionId,
         selection: ModelSelection,
     ) {
-        writes += endpoint to selection
+        writes += connectionId to selection
         this.selection = selection
     }
 
-    override fun clear(endpoint: String) {
-        clears += endpoint
+    override fun clear(connectionId: ConnectionId) {
+        clears += connectionId
         selection = null
     }
 
-    override fun favorites(endpoint: String): Set<String> = favorites
+    override fun favorites(connectionId: ConnectionId): Set<String> = favorites
 
     override fun setFavorite(
-        endpoint: String,
+        connectionId: ConnectionId,
         modelId: String,
         favorite: Boolean,
     ) {
-        favoriteCalls += Triple(endpoint, modelId, favorite)
+        favoriteCalls += Triple(connectionId, modelId, favorite)
         favorites = if (favorite) favorites + modelId else favorites - modelId
     }
 
-    override fun recents(endpoint: String): List<String> = recents
+    override fun recents(connectionId: ConnectionId): List<String> = recents
 
     override fun recordUse(
-        endpoint: String,
+        connectionId: ConnectionId,
         modelId: String,
     ) {
-        useLog += endpoint to modelId
+        useLog += connectionId to modelId
         recents = (listOf(modelId) + recents.filterNot { it == modelId }).take(5)
     }
 }

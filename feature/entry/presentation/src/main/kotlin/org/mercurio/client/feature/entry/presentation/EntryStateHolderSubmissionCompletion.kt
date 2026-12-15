@@ -49,13 +49,13 @@ internal fun EntryStateHolder.abortUnclaimedRun(work: RunSubmissionWork) {
 internal suspend fun EntryStateHolder.prepareClaimedSubmission(work: RunSubmissionWork): RunSubmissionWork? {
     if (work.recordDraft) {
         runCatchingSuspend {
-            sessionDraftStore.write(sessionDraftKey(work.sessionId, work.requestEndpoint), work.input)
+            sessionDraftStore.write(sessionDraftKey(work.sessionId, work.connectionId), work.input)
         }
     }
     val claimed =
         runCatchingSuspend {
             runSubmissionUncertaintyStore.add(
-                PendingRunSubmissionKey(work.requestEndpoint, work.sessionId),
+                PendingRunSubmissionKey(work.connectionId, work.sessionId),
                 work.knownRunIds,
                 work.attemptId,
             )
@@ -64,7 +64,7 @@ internal suspend fun EntryStateHolder.prepareClaimedSubmission(work: RunSubmissi
         abortUnclaimedRun(work)
         return null
     }
-    val selection = runCatching { modelSelectionStore.read(work.requestEndpoint) }.getOrNull()
+    val selection = runCatching { modelSelectionStore.read(work.connectionId) }.getOrNull()
     return work.copy(selection = selection)
 }
 
@@ -143,7 +143,7 @@ internal suspend fun EntryStateHolder.completeSuccessfulSubmission(
         submittedRunInputs[run.id] = work.input
         work.selection?.let { selection ->
             submittedRunModelSelections[run.id] = selection
-            modelSelectionStore.recordUse(work.requestEndpoint, selection.model)
+            modelSelectionStore.recordUse(work.connectionId, selection.model)
         }
     }
 
@@ -152,7 +152,7 @@ internal suspend fun EntryStateHolder.completeSuccessfulSubmission(
             sessionId = work.sessionId,
             run = run,
             requestConnectionGeneration = work.requestConnectionGeneration,
-            requestEndpoint = work.requestEndpoint,
+            connectionId = work.connectionId,
             attemptId = work.attemptId,
         )
     forgetPendingCreate(work.recoverySessionKey, work.pendingCreate)
@@ -167,7 +167,7 @@ internal suspend fun EntryStateHolder.reportUncertainRunSubmission(
     recordDiagnostic(LocalDiagnosticEventType.RUN_SUBMISSION, LocalDiagnosticStatus.UNCERTAIN)
     runCatchingSuspend {
         runSubmissionUncertaintyStore.markSettled(
-            PendingRunSubmissionKey(work.requestEndpoint, work.sessionId),
+            PendingRunSubmissionKey(work.connectionId, work.sessionId),
             work.attemptId,
         )
     }
@@ -233,7 +233,7 @@ private suspend fun EntryStateHolder.markSubmissionAmbiguous(submission: RunSubm
     withContext(NonCancellable) {
         runCatchingSuspend {
             runSubmissionUncertaintyStore.markAmbiguous(
-                PendingRunSubmissionKey(submission.requestEndpoint, submission.sessionId),
+                PendingRunSubmissionKey(submission.connectionId, submission.sessionId),
                 submission.attemptId,
             )
         }

@@ -135,7 +135,7 @@ class EntryStateHolderSharedTextTest {
             assertNull(pickerState.sessionList?.openedSession)
             assertTrue(gateway.operations.isEmpty())
             assertNull(
-                draftStore.read(SessionDraftKey(holder.uiState.value.endpoint, sessionId)),
+                draftStore.read(SessionDraftKey(connectionScopeFor(holder.uiState.value.endpoint), sessionId)),
             )
 
             holder.onEvent(EntryUiEvent.SessionClicked(sessionId))
@@ -146,7 +146,7 @@ class EntryStateHolderSharedTextTest {
             assertFalse(opened.isSending)
             assertEquals(
                 "Shared words",
-                draftStore.read(SessionDraftKey(holder.uiState.value.endpoint, sessionId)),
+                draftStore.read(SessionDraftKey(connectionScopeFor(holder.uiState.value.endpoint), sessionId)),
             )
             holder.close()
         }
@@ -211,7 +211,7 @@ class EntryStateHolderSharedTextTest {
             assertEquals("Typed but unsent\n\nShared words", opened.composerText)
             assertEquals(
                 "Typed but unsent\n\nShared words",
-                draftStore.read(SessionDraftKey(holder.uiState.value.endpoint, sessionId)),
+                draftStore.read(SessionDraftKey(connectionScopeFor(holder.uiState.value.endpoint), sessionId)),
             )
             holder.close()
         }
