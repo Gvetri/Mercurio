@@ -133,6 +133,24 @@ class GatewayModelCatalogOperationsTest {
     }
 
     @Test
+    fun named_profile_catalog_requests_use_the_profile_route() {
+        val transport = RecordingTransport(responses = listOf(response("models/success.json")))
+        val profileClient =
+            DefaultGatewayClient(
+                endpoint = "https://gateway.example",
+                bearerToken = "profile-token",
+                transport = transport,
+                profileName = "records-dev",
+            )
+
+        profileClient.fetchModelCatalog(ModelCatalogSurface.RUN_MODELS)
+
+        val request = transport.requests.single()
+        assertEquals("/p/records-dev/api/models", URI(request.url).path)
+        assertEquals("Bearer profile-token", request.headers["Authorization"])
+    }
+
+    @Test
     fun the_deployed_options_surface_calls_its_advertised_row_and_maps_the_captured_inventory() {
         val transport = RecordingTransport(responses = listOf(response("models/options-success.json")))
 

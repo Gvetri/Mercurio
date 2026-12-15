@@ -206,6 +206,140 @@ class DefaultGatewayClientTest {
         }
 
     @Test
+    fun named_profile_targets_the_profile_route() =
+        runBlocking {
+            val transport = RecordingTransport(responses = listOf(response("capabilities/success.json")))
+            val client =
+                DefaultGatewayClient(
+                    endpoint = "https://gateway.example",
+                    bearerToken = "test-token",
+                    transport = transport,
+                    profileName = "records-dev",
+                )
+
+            client.discoverCapabilities()
+
+            assertEquals(
+                "https://gateway.example/p/records-dev/v1/capabilities",
+                transport.requests.single().url,
+            )
+        }
+
+    @Test
+    fun named_profile_prefixes_every_api_request_with_the_profile_credential() =
+        runBlocking {
+            val transport =
+                RecordingTransport(
+                    responses =
+                        listOf(
+                            response("capabilities/success.json"),
+                            response("sessions/list-response-page-1.json"),
+                            response("sessions/create-response.json"),
+                            response("sessions/open-response.json"),
+                            response("sessions/history-response-populated.json"),
+                            response("sessions/rename-response.json"),
+                            response("sessions/delete-response.json"),
+                            response("sessions/pin-response.json"),
+                            response("sessions/unpin-response.json"),
+                            response("runs/create-response.json"),
+                            response("runs/status-response.json"),
+                        ),
+                    eventStream = GatewayEventStream(statusCode = 200, lines = sseLines("runs/observation.sse")),
+                )
+            val client =
+                DefaultGatewayClient(
+                    endpoint = "https://gateway.example",
+                    bearerToken = "profile-token",
+                    transport = transport,
+                    profileName = "records-dev",
+                )
+            val sessionId = SessionId(SESSION_ID)
+
+            client.discoverCapabilities()
+            client.listSessions()
+            client.createSession(null)
+            client.openSession(sessionId)
+            client.loadSessionHistory(sessionId)
+            client.renameSession(sessionId, "Renamed session")
+            client.deleteSession(sessionId)
+            client.pinSession(sessionId)
+            client.unpinSession(sessionId)
+            client.createRun(sessionId, "")
+            client.getRunStatus(RunId(RUN_ID))
+            client.observeRun(RunId(RUN_ID)).collectEvents()
+
+            val expectedPaths =
+                listOf(
+                    "/p/records-dev/v1/capabilities",
+                    "/p/records-dev/api/sessions",
+                    "/p/records-dev/api/sessions",
+                    "/p/records-dev/api/sessions/$SESSION_ID",
+                    "/p/records-dev/api/sessions/$SESSION_ID/messages",
+                    "/p/records-dev/api/sessions/$SESSION_ID",
+                    "/p/records-dev/api/sessions/$SESSION_ID",
+                    "/p/records-dev/api/sessions/$SESSION_ID",
+                    "/p/records-dev/api/sessions/$SESSION_ID",
+                    "/p/records-dev/v1/runs",
+                    "/p/records-dev/v1/runs/$RUN_ID",
+                    "/p/records-dev/v1/runs/$RUN_ID/events",
+                )
+            assertEquals(expectedPaths, transport.requests.map { request -> URI(request.url).path })
+            assertTrue(transport.requests.all { request -> request.headers["Authorization"] == "Bearer profile-token" })
+        }
+
+    @Test
+    fun capability_status_401_and_404_map_to_distinct_profiles_and_kept_session_errors() =
+        runBlocking {
+            val unauthorized =
+                captureFailure {
+                    DefaultGatewayClient(
+                        endpoint = "https://gateway.example",
+                        bearerToken = "test-token",
+                        transport = RecordingTransport(responses = listOf(GatewayHttpResponse(401, "{}"))),
+                    ).discoverCapabilities()
+                }
+            val missingProfile =
+                captureFailure {
+                    DefaultGatewayClient(
+                        endpoint = "https://gateway.example",
+                        bearerToken = "test-token",
+                        transport = RecordingTransport(responses = listOf(GatewayHttpResponse(404, "{}"))),
+                        profileName = "unknown",
+                    ).discoverCapabilities()
+                }
+            val missingSession =
+                captureFailure {
+                    DefaultGatewayClient(
+                        endpoint = "https://gateway.example",
+                        bearerToken = "test-token",
+                        transport = RecordingTransport(responses = listOf(GatewayHttpResponse(404, "{}"))),
+                        profileName = "records-dev",
+                    ).openSession(SessionId(SESSION_ID))
+                }
+
+            assertEquals(GatewayErrorCategory.AUTHENTICATION_FAILED, unauthorized.category)
+            assertEquals(GatewayErrorCategory.PROFILE_NOT_SERVED, missingProfile.category)
+            assertNotEquals(unauthorized.message, missingProfile.message)
+            assertEquals(GatewayErrorCategory.GATEWAY_REQUEST_FAILED, missingSession.category)
+        }
+
+    @Test
+    fun invalid_profile_names_are_rejected_before_any_transport_request() {
+        val transport = RecordingTransport()
+        listOf("../admin", "bad/name", "Bad Name", "bad%name", "-leading", "_leading", "a".repeat(65)).forEach { name ->
+            assertFailure(GatewayErrorCategory.INVALID_PROFILE_NAME) {
+                DefaultGatewayClient(
+                    endpoint = "https://gateway.example",
+                    bearerToken = "test-token",
+                    transport = transport,
+                    profileName = name,
+                )
+            }
+        }
+        assertTrue(transport.requests.isEmpty())
+    }
+
+    @Test
     fun session_list_forwards_and_encodes_the_server_limit_and_offset_parameters() =
         runBlocking {
             val transport = RecordingTransport(responses = listOf(response("sessions/list-response-page-1.json")))

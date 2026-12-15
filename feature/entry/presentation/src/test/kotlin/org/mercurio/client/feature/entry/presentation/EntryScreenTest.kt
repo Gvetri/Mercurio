@@ -306,7 +306,9 @@ class EntryScreenTest {
         val expectedCopy =
             mapOf(
                 EntryErrorCategory.INVALID_ADDRESS to null,
+                EntryErrorCategory.INVALID_PROFILE_NAME to copy(R.string.error_invalid_profile_name),
                 EntryErrorCategory.AUTHENTICATION_FAILED to copy(R.string.gateway_error_credential),
+                EntryErrorCategory.PROFILE_NOT_SERVED to copy(R.string.error_profile_not_served),
                 EntryErrorCategory.REQUIRED_FEATURE_UNAVAILABLE to copy(R.string.gateway_error_capability),
                 EntryErrorCategory.SECURE_CONNECTION_FAILED to copy(R.string.gateway_error_certificate),
                 EntryErrorCategory.GATEWAY_REQUEST_FAILED to copy(R.string.gateway_error_network),
@@ -333,6 +335,8 @@ class EntryScreenTest {
                 EntryErrorCategory.AUTHENTICATION_FAILED,
                 EntryErrorCategory.REQUIRED_FEATURE_UNAVAILABLE,
                 -> Unit
+                EntryErrorCategory.INVALID_PROFILE_NAME,
+                EntryErrorCategory.PROFILE_NOT_SERVED,
                 EntryErrorCategory.SECURE_CONNECTION_FAILED,
                 EntryErrorCategory.GATEWAY_REQUEST_FAILED,
                 EntryErrorCategory.CREDENTIAL_STORAGE_FAILED,

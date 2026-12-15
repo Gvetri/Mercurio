@@ -40,6 +40,7 @@ class EntryStateHolder(
 ) {
     internal val initialState = initialState
     internal val loadEntryState = dependencies.loadEntryState
+    internal val savedConnectionReverifier = dependencies.savedConnectionReverifier
     internal val errorReportingFactory = dependencies.errorReportingFactory
     internal val runRecoveryRegistry = dependencies.runRecoveryRegistry
     internal val updateRunRecoveryEndpoint = dependencies.updateRunRecoveryEndpoint
@@ -91,6 +92,7 @@ class EntryStateHolder(
 
     internal val persistenceScope: CoroutineScope = CoroutineScope(scope.coroutineContext + SupervisorJob())
     internal var verificationJob: Job? = null
+    internal var reverificationJob: Job? = null
     internal var updateCheckJob: Job? = null
     internal var updateDownloadJob: Job? = null
     internal var updateDownloadOffer: NightlyUpdateOffer? = null
@@ -138,6 +140,7 @@ class EntryStateHolder(
     internal var nextComposerFocusRequestId = 0L
     internal var inboundLinkListRequestInterrupted = false
     internal var isForeground = false
+    internal var hasEnteredForeground = false
     internal var isUnlockPromptPending = false
     internal val recoveryClaims = ConcurrentHashMap<RecoveryEntryKey, RecoveryClaim>()
     internal val recoveryReconciledRunIds: MutableSet<RunId> = ConcurrentHashMap.newKeySet()

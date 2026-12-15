@@ -235,8 +235,9 @@ internal fun EntryStateHolder.releaseGatewayConnectionState(): ReleasedConnectio
         rememberUnresolvedSessionMutations(mutableUiState.value.endpoint)
         sessionRequestGeneration += 1
         connectionGeneration += 1
-        val supersededJobs = listOfNotNull(verificationJob, sessionJob, recoveryJob)
+        val supersededJobs = listOfNotNull(verificationJob, reverificationJob, sessionJob, recoveryJob)
         verificationJob = null
+        reverificationJob = null
         sessionJob = null
         recoveryJob = null
         val pendingCreates = pendingCreateSnapshot()

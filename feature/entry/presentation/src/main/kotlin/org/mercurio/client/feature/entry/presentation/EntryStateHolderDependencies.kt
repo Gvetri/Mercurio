@@ -8,6 +8,7 @@ import org.mercurio.client.feature.entry.application.ErrorReporting
 import org.mercurio.client.feature.entry.application.InstallNightlyUpdate
 import org.mercurio.client.feature.entry.application.RecoverNightlyUpdate
 import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
+import org.mercurio.client.feature.entry.application.SingleFlightConnectionReverifier
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsent
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsentStore
 import org.mercurio.client.feature.entry.domain.HistoryCacheStore
@@ -27,6 +28,7 @@ import org.mercurio.client.feature.entry.domain.TextSettingsStore
 
 data class EntryStateHolderDependencies(
     val loadEntryState: (suspend () -> EntryState)? = null,
+    val savedConnectionReverifier: SingleFlightConnectionReverifier? = null,
     val errorReportingFactory: ((ErrorReportingConsent) -> ErrorReporting)? = null,
     val runRecoveryRegistry: RunRecoveryRegistry? = null,
     val updateRunRecoveryEndpoint: ((String?) -> Unit)? = null,

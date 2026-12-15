@@ -13,8 +13,10 @@
     <string name="action_back_to_sessions">Back to Sessions</string>
 
     <string name="error_invalid_address">Invalid Gateway address. Enter one HTTPS Gateway endpoint.</string>
+    <string name="error_invalid_profile_name">Invalid profile name. Use lowercase letters, digits, hyphens, or underscores.</string>
     <string name="error_secure_connection_failed">Secure connection failed. Check the Gateway certificate and hostname.</string>
     <string name="error_authentication_failed">Authentication failed. Check the Gateway credential.</string>
+    <string name="error_profile_not_served">This profile is not served on this gateway.</string>
     <string name="error_required_feature_unavailable">Required feature unavailable. This Gateway does not support the client contract.</string>
     <string name="error_gateway_request_failed">Gateway request failed. Try again.</string>
     <string name="error_credential_storage_failed">Could not save the Gateway credential securely. Try again.</string>
