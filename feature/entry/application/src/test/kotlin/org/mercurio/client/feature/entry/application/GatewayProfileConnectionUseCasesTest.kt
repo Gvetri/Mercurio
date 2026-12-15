@@ -103,6 +103,75 @@ class GatewayProfileConnectionUseCasesTest {
     }
 
     @Test
+    fun adding_with_a_discovered_install_id_and_dashboard_origin_stores_the_instance_identity() {
+        val repository = RecordingSavedConnectionRepository()
+        val useCase = addUseCase(repository) { _, _ -> manifestCapabilities() }
+
+        val result =
+            useCase.execute(
+                AddSavedGatewayConnectionRequest(
+                    endpoint = "https://gateway.example",
+                    profileName = "beta",
+                    machineLabel = "",
+                    bearerCredential = "beta-token",
+                    installId = "  synthetic-install-1  ",
+                    dashboardOrigin = "https://Gateway.Example/",
+                ),
+            )
+
+        val added = result.connection
+        assertEquals(
+            InstanceIdentity(installId = "synthetic-install-1", origin = "https://gateway.example"),
+            added.instance,
+        )
+        assertEquals("https://gateway.example", added.dashboardOrigin)
+        assertEquals(ConnectionId.forConnection("https://gateway.example", "beta"), added.id)
+        val saved = repository.connections().single()
+        assertEquals(added.instance, saved.instance)
+        assertEquals("https://gateway.example", saved.dashboardOrigin)
+    }
+
+    @Test
+    fun adding_treats_a_blank_install_id_and_blank_dashboard_origin_as_absent() {
+        val repository = RecordingSavedConnectionRepository()
+        val useCase = addUseCase(repository) { _, _ -> manifestCapabilities() }
+
+        val result =
+            useCase.execute(
+                AddSavedGatewayConnectionRequest(
+                    endpoint = "https://gateway.example",
+                    profileName = "beta",
+                    machineLabel = "",
+                    bearerCredential = "beta-token",
+                    installId = "   ",
+                    dashboardOrigin = "   ",
+                ),
+            )
+
+        assertEquals(InstanceIdentity(origin = "https://gateway.example"), result.connection.instance)
+        assertNull(result.connection.dashboardOrigin)
+    }
+
+    @Test
+    fun adding_without_a_discovered_identity_keeps_the_origin_fallback() {
+        val repository = RecordingSavedConnectionRepository()
+        val useCase = addUseCase(repository) { _, _ -> manifestCapabilities() }
+
+        val result =
+            useCase.execute(
+                AddSavedGatewayConnectionRequest(
+                    endpoint = "https://gateway.example",
+                    profileName = "beta",
+                    machineLabel = "",
+                    bearerCredential = "beta-token",
+                ),
+            )
+
+        assertEquals(InstanceIdentity(origin = "https://gateway.example"), result.connection.instance)
+        assertNull(result.connection.dashboardOrigin)
+    }
+
+    @Test
     fun a_wrong_key_leaves_the_existing_saved_connections_and_active_choice_untouched() {
         val existing = savedConnection(profileName = "default", credential = "default-token")
         val repository = RecordingSavedConnectionRepository(existing)

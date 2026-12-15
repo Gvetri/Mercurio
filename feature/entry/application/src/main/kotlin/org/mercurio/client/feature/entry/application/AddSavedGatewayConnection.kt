@@ -14,6 +14,8 @@ data class AddSavedGatewayConnectionRequest(
     val profileName: String = SavedGatewayConnection.DEFAULT_PROFILE_NAME,
     val machineLabel: String = "",
     val bearerCredential: String,
+    val installId: String? = null,
+    val dashboardOrigin: String? = null,
 )
 
 data class SavedGatewayConnectionVerification(
@@ -39,8 +41,9 @@ class AddSavedGatewayConnection(
                 id = ConnectionId.forConnection(normalizedOrigin, profileName),
                 machineLabel =
                     request.machineLabel.trim().ifBlank { SavedGatewayConnection.machineLabelFor(normalizedOrigin) },
-                instance = InstanceIdentity(origin = normalizedOrigin),
+                instance = discoveredInstance(request, normalizedOrigin),
                 apiOrigin = normalizedOrigin,
+                dashboardOrigin = discoveredDashboardOrigin(request),
                 profileName = profileName,
                 credential = request.bearerCredential,
             )
@@ -49,3 +52,15 @@ class AddSavedGatewayConnection(
         return SavedGatewayConnectionVerification(candidate, capabilities)
     }
 }
+
+private fun discoveredInstance(
+    request: AddSavedGatewayConnectionRequest,
+    normalizedOrigin: String,
+): InstanceIdentity =
+    InstanceIdentity(
+        installId = request.installId?.trim()?.takeIf(String::isNotBlank),
+        origin = normalizedOrigin,
+    )
+
+private fun discoveredDashboardOrigin(request: AddSavedGatewayConnectionRequest): String? =
+    request.dashboardOrigin?.trim()?.takeIf(String::isNotEmpty)?.let(::normalizeGatewayEndpoint)

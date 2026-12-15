@@ -4,6 +4,11 @@ import org.robolectric.RuntimeEnvironment
 
 internal fun copy(resId: Int): String = RuntimeEnvironment.getApplication().getString(resId)
 
+internal fun copy(
+    resId: Int,
+    vararg args: Any,
+): String = RuntimeEnvironment.getApplication().getString(resId, *args)
+
 internal fun pluralCopy(
     resId: Int,
     count: Int,

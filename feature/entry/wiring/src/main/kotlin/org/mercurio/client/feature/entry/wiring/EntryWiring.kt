@@ -13,6 +13,7 @@ import org.mercurio.client.feature.entry.application.ErrorReporting
 import org.mercurio.client.feature.entry.application.LoadEntryState
 import org.mercurio.client.feature.entry.application.MigrateLegacyScopedData
 import org.mercurio.client.feature.entry.application.NoOpErrorReporter
+import org.mercurio.client.feature.entry.application.ProbeDashboardStatus
 import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
 import org.mercurio.client.feature.entry.application.RemoveSavedGatewayConnection
 import org.mercurio.client.feature.entry.application.SingleFlightConnectionReverifier
@@ -24,6 +25,7 @@ import org.mercurio.client.feature.entry.data.ConnectionScopedRunRecoveryRegistr
 import org.mercurio.client.feature.entry.data.DefaultGatewayClient
 import org.mercurio.client.feature.entry.data.HttpLinkPreviewPort
 import org.mercurio.client.feature.entry.data.HttpMessageImagePort
+import org.mercurio.client.feature.entry.data.OkHttpGatewayTransport
 import org.mercurio.client.feature.entry.data.RollingLocalDiagnosticsBuffer
 import org.mercurio.client.feature.entry.data.StoredGatewayConnectionRepository
 import org.mercurio.client.feature.entry.data.defaultLinkPreviewHttpTransport
@@ -69,7 +71,8 @@ object EntryWiring {
                 repository = repository,
                 verifySavedConnection = savedConnectionVerifier,
             )
-        val gatewayClientFactory = profileAwareGatewayClientFactory(repository)
+        val gatewayTransport = OkHttpGatewayTransport()
+        val gatewayClientFactory = profileAwareGatewayClientFactory(repository, gatewayTransport)
         val runSubmissionUncertaintyStore = SharedPreferencesRunSubmissionUncertaintyStore(context)
         val sessionDraftStore = SharedPreferencesSessionDraftStore(context)
         val modelSelectionStore = SharedPreferencesModelSelectionStore(context)
@@ -103,7 +106,16 @@ object EntryWiring {
                     savedConnectionRepository = repository,
                     savedConnectionVerifier = savedConnectionVerifier,
                     addSavedGatewayConnection = AddSavedGatewayConnection(repository, savedConnectionVerifier),
-                    updateSavedGatewayConnection = UpdateSavedGatewayConnection(repository, savedConnectionVerifier),
+                    probeDashboardStatus =
+                        ProbeDashboardStatus(
+                            repository,
+                            buildDashboardStatusProbe(gatewayTransport),
+                        ),
+                    updateSavedGatewayConnection =
+                        UpdateSavedGatewayConnection(
+                            repository,
+                            savedConnectionVerifier,
+                        ),
                     switchGatewayConnection = SwitchGatewayConnection(repository),
                     removeSavedGatewayConnection =
                         buildSavedConnectionRemovalUseCase(

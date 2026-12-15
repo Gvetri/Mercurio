@@ -7,6 +7,7 @@ internal fun EntryStateHolder.dispatchGatewayUiEvent(event: GatewayUiEvent) {
         is GatewayUiEvent.Navigation -> dispatchGatewayNavigationEvent(event)
         is GatewayUiEvent.AddForm -> dispatchGatewayAddFormEvent(event)
         is GatewayUiEvent.Detail -> dispatchGatewayDetailEvent(event)
+        is GatewayUiEvent.Discovery -> dispatchGatewayDiscoveryEvent(event)
     }
 }
 
@@ -87,8 +88,9 @@ internal fun EntryStateHolder.closeGatewayDetail() {
 internal fun EntryStateHolder.showAddGateway() {
     val state = mutableUiState.value
     if (!state.isSettingsOpen || state.isVerifying || state.isSaving) return
+    clearGatewayDiscovery()
     mutableUiState.value =
-        state.copy(
+        mutableUiState.value.copy(
             gatewayRoute = GatewayRoute.Add,
             gatewayDetail = null,
             connectionSetupRequested = true,
@@ -105,14 +107,16 @@ internal fun EntryStateHolder.showAddGateway() {
 internal fun EntryStateHolder.closeGatewayAdd() {
     val state = mutableUiState.value
     if (state.isVerifying || state.isSaving) return
+    clearGatewayDiscovery()
     val active = savedConnectionRepository?.activeConnection()
+    val current = mutableUiState.value
     mutableUiState.value =
-        state.copy(
+        current.copy(
             gatewayRoute = GatewayRoute.List,
             gatewayDetail = null,
             connectionSetupRequested = false,
-            endpoint = if (state.isConnected) active?.apiOrigin.orEmpty() else "",
-            bearerCredential = if (state.isConnected) active?.credential.orEmpty() else "",
+            endpoint = if (current.isConnected) active?.apiOrigin.orEmpty() else "",
+            bearerCredential = if (current.isConnected) active?.credential.orEmpty() else "",
             profileName = "",
             machineLabel = "",
             errorCategory = null,

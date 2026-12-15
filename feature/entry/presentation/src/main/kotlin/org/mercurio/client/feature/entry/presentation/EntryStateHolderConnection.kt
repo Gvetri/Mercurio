@@ -16,11 +16,13 @@ internal fun EntryStateHolder.releaseConnectionState(): ReleasedConnectionState 
         runControl = RunControlAvailability.NONE
         runsIdempotencyEnabled = false
         promptStates.clear()
-        val supersededJobs = listOfNotNull(verificationJob, reverificationJob, sessionJob, recoveryJob)
+        val supersededJobs = listOfNotNull(verificationJob, reverificationJob, sessionJob, recoveryJob, discoveryJob)
         verificationJob = null
         reverificationJob = null
         sessionJob = null
         recoveryJob = null
+        discoveryJob = null
+        discoveryGeneration += 1
         val requestJobs =
             listOf(
                 mutationJobs.values,
@@ -86,6 +88,7 @@ internal fun EntryStateHolder.clearSessionStateForClose() {
 
 internal fun EntryStateHolder.showConnectionSetup() {
     if (mutableUiState.value.isConnected) return
+    clearGatewayDiscovery()
     mutableUiState.value = mutableUiState.value.connectionSetupState()
 }
 
@@ -127,8 +130,10 @@ internal fun EntryStateHolder.cancelCredentialRotation() {
 }
 
 internal fun EntryStateHolder.closeGatewayConnectionSetup() {
+    val current = mutableUiState.value
+    if (current.isVerifying || current.isSaving || current.isChangingCredential) return
+    clearGatewayDiscovery()
     val state = mutableUiState.value
-    if (state.isVerifying || state.isSaving || state.isChangingCredential) return
     mutableUiState.value =
         state.copy(
             connectionSetupRequested = false,
@@ -144,6 +149,7 @@ internal fun EntryStateHolder.updateEndpoint(value: String) {
     if (state.isVerifying || state.isSaving) return
     if (state.isConnected && !addingNewGateway) return
     mutableUiState.value = state.copy(endpoint = value, errorCategory = null)
+    refreshGatewayDiscovery()
 }
 
 internal fun EntryStateHolder.updateBearerCredential(value: String) {

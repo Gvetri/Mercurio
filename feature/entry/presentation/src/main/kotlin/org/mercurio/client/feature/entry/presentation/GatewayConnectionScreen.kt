@@ -287,6 +287,7 @@ private fun GatewayFormContent(
     }
     GatewayCredentialField(state = state, change = change, onEvent = onEvent)
     if (!change) {
+        GatewayDiscoverySection(state = state, onEvent = onEvent)
         GatewayProfileField(state = state, onEvent = onEvent)
         GatewayMachineLabelField(state = state, onEvent = onEvent)
     }

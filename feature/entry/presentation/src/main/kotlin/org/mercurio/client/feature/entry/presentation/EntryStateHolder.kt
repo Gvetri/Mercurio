@@ -82,6 +82,7 @@ class EntryStateHolder(
     internal val updateSavedGatewayConnection = dependencies.updateSavedGatewayConnection
     internal val switchGatewayConnection = dependencies.switchGatewayConnection
     internal val removeSavedGatewayConnection = dependencies.removeSavedGatewayConnection
+    internal val probeDashboardStatus = dependencies.probeDashboardStatus
 
     internal val startupApplied = CompletableDeferred<Unit>()
 
@@ -102,6 +103,8 @@ class EntryStateHolder(
     internal val persistenceScope: CoroutineScope = CoroutineScope(scope.coroutineContext + SupervisorJob())
     internal var verificationJob: Job? = null
     internal var reverificationJob: Job? = null
+    internal var discoveryJob: Job? = null
+    internal var discoveryGeneration = 0L
     internal var updateCheckJob: Job? = null
     internal var updateDownloadJob: Job? = null
     internal var updateDownloadOffer: NightlyUpdateOffer? = null
