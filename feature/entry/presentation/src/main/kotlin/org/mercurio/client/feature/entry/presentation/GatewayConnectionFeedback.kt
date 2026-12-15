@@ -176,42 +176,25 @@ private fun EntryUiState.gatewayBanner(
 ): GatewayBanner? {
     val tryAgainLabel = stringResource(R.string.gateway_bracket_try_again)
     val tryAgainDescription = stringResource(R.string.action_try_again)
+    val tryAgain: () -> Unit = { onEvent(EntryUiEvent.TryAgainClicked) }
     return when (val category = errorCategory) {
         null, EntryErrorCategory.AUTHENTICATION_FAILED, EntryErrorCategory.INVALID_ADDRESS -> null
-        EntryErrorCategory.INVALID_PROFILE_NAME, EntryErrorCategory.PROFILE_NOT_SERVED ->
-            GatewayBanner(
-                messageRes = category.messageRes,
-                actionLabel = tryAgainLabel,
-                actionDescription = tryAgainDescription,
-                action = { onEvent(EntryUiEvent.TryAgainClicked) },
-            )
+        EntryErrorCategory.PROFILE_NOT_SERVED ->
+            if (saved) GatewayBanner(category.messageRes, tryAgainLabel, tryAgainDescription, tryAgain) else null
+        EntryErrorCategory.INVALID_PROFILE_NAME ->
+            GatewayBanner(category.messageRes, tryAgainLabel, tryAgainDescription, tryAgain)
         EntryErrorCategory.SECURE_CONNECTION_FAILED ->
-            GatewayBanner(
-                messageRes = R.string.gateway_error_certificate,
-                actionLabel = tryAgainLabel,
-                actionDescription = tryAgainDescription,
-                action = { onEvent(EntryUiEvent.TryAgainClicked) },
-            )
+            GatewayBanner(R.string.gateway_error_certificate, tryAgainLabel, tryAgainDescription, tryAgain)
         EntryErrorCategory.REQUIRED_FEATURE_UNAVAILABLE ->
-            capabilityBanner(
-                tryAgainLabel = tryAgainLabel,
-                tryAgainDescription = tryAgainDescription,
-                onChangeAddress = onChangeAddress,
-                onEvent = onEvent,
-            )
+            capabilityBanner(tryAgainLabel, tryAgainDescription, onChangeAddress, onEvent)
         EntryErrorCategory.CREDENTIAL_STORAGE_FAILED ->
-            GatewayBanner(
-                messageRes = R.string.gateway_error_storage,
-                actionLabel = tryAgainLabel,
-                actionDescription = tryAgainDescription,
-                action = { onEvent(EntryUiEvent.TryAgainClicked) },
-            )
+            GatewayBanner(R.string.gateway_error_storage, tryAgainLabel, tryAgainDescription, tryAgain)
         EntryErrorCategory.GATEWAY_REQUEST_FAILED ->
             GatewayBanner(
-                messageRes = if (saved) R.string.gateway_error_reconnect_saved else R.string.gateway_error_network,
-                actionLabel = tryAgainLabel,
-                actionDescription = tryAgainDescription,
-                action = { onEvent(EntryUiEvent.TryAgainClicked) },
+                if (saved) R.string.gateway_error_reconnect_saved else R.string.gateway_error_network,
+                tryAgainLabel,
+                tryAgainDescription,
+                tryAgain,
             )
     }
 }

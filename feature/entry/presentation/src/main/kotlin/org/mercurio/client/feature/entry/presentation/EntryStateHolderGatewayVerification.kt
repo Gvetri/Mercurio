@@ -75,12 +75,15 @@ private fun EntryStateHolder.verifyProfileAwareTarget(
         val updated = reconnectTarget.copy(credential = state.bearerCredential)
         SavedGatewayConnectionVerification(updated, verifier.execute(updated))
     } else {
+        val discovery = state.gatewayDiscovery as? GatewayDiscoveryUiState.Available
         addUseCase.execute(
             AddSavedGatewayConnectionRequest(
                 endpoint = state.endpoint,
                 profileName = state.profileName,
                 machineLabel = state.machineLabel,
                 bearerCredential = state.bearerCredential,
+                installId = discovery?.installId,
+                dashboardOrigin = discovery?.dashboardOrigin,
             ),
         )
     }
@@ -105,6 +108,9 @@ private suspend fun EntryStateHolder.connectProfileAwareGateway(
     val gateway = connectVerifiedGateway(endpointState, connection.apiOrigin, generation, result.capabilities) ?: return
     applyStateChange {
         if (connectionGeneration == generation) {
+            discoveryJob?.cancel()
+            discoveryJob = null
+            discoveryGeneration += 1
             val current = mutableUiState.value
             mutableUiState.value =
                 current.copy(
@@ -115,6 +121,7 @@ private suspend fun EntryStateHolder.connectProfileAwareGateway(
                     isSettingsOpen = if (addingFromList) false else current.isSettingsOpen,
                     profileName = "",
                     machineLabel = "",
+                    gatewayDiscovery = GatewayDiscoveryUiState.Idle,
                     savedGateways = savedGatewayUiStates(),
                 )
         }

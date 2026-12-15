@@ -5,11 +5,17 @@ import org.mercurio.client.feature.entry.application.VerifySavedGatewayConnectio
 import org.mercurio.client.feature.entry.application.normalizeGatewayEndpoint
 import org.mercurio.client.feature.entry.data.DefaultGatewayClient
 import org.mercurio.client.feature.entry.data.GatewayTransport
+import org.mercurio.client.feature.entry.data.HttpDashboardStatusProbe
 import org.mercurio.client.feature.entry.data.OkHttpGatewayTransport
+import org.mercurio.client.feature.entry.domain.DashboardStatusProbePort
 import org.mercurio.client.feature.entry.domain.GatewayCapabilityManifest
 import org.mercurio.client.feature.entry.domain.PublicBetaGatewayCapabilityManifest
 import org.mercurio.client.feature.entry.domain.SavedGatewayConnection
 import org.mercurio.client.feature.entry.domain.SavedGatewayConnectionRepository
+
+internal fun buildDashboardStatusProbe(
+    transport: GatewayTransport = OkHttpGatewayTransport(),
+): DashboardStatusProbePort = HttpDashboardStatusProbe(transport)
 
 internal fun buildSavedConnectionVerifier(
     repository: SavedGatewayConnectionRepository,

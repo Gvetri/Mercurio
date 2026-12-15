@@ -54,4 +54,14 @@ sealed interface GatewayUiEvent : EntryUiEvent {
 
         data object CancelRemoveGatewayClicked : Detail
     }
+
+    sealed interface Discovery : GatewayUiEvent {
+        data object RetryProfileDiscoveryClicked : Discovery
+
+        data class DiscoveredProfileSelected(
+            val profileName: String,
+        ) : Discovery
+
+        data object ChooseAnotherProfileClicked : Discovery
+    }
 }

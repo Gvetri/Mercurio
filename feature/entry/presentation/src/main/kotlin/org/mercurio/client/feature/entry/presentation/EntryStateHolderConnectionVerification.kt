@@ -158,6 +158,7 @@ private fun EntryStateHolder.applyConnectedGatewayState(
                 ),
             errorCategory = null,
             inboundLinkNotice = null,
+            gatewayDiscovery = GatewayDiscoveryUiState.Idle,
             sessionList =
                 gateway?.let {
                     SessionListUiState(
@@ -243,11 +244,13 @@ internal fun EntryStateHolder.releaseGatewayConnectionState(
         rememberUnresolvedSessionMutations(connectionId ?: connectionScopeId())
         sessionRequestGeneration += 1
         connectionGeneration += 1
-        val supersededJobs = listOfNotNull(verificationJob, reverificationJob, sessionJob, recoveryJob)
+        val supersededJobs = listOfNotNull(verificationJob, reverificationJob, sessionJob, recoveryJob, discoveryJob)
         verificationJob = null
         reverificationJob = null
         sessionJob = null
         recoveryJob = null
+        discoveryJob = null
+        discoveryGeneration += 1
         val pendingCreates = pendingCreateSnapshot()
         pendingCreateStarted.clear()
         pendingCreateSessions.clear()

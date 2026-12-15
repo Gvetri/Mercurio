@@ -59,6 +59,7 @@ object QualityPolicy {
         BoundaryDoubleRequirement("MessageImagePort", "repository"),
         BoundaryDoubleRequirement("GatewayConnectionRepository", "repository"),
         BoundaryDoubleRequirement("SavedGatewayConnectionRepository", "repository"),
+        BoundaryDoubleRequirement("DashboardStatusProbePort", "datasource"),
         BoundaryDoubleRequirement("SavedConnectionStorage", "datasource"),
         BoundaryDoubleRequirement("SessionGatewayPort", "repository"),
         BoundaryDoubleRequirement("RunGatewayPort", "repository"),

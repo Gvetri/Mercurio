@@ -55,10 +55,13 @@ private fun GatewayDetailMachineLabelField(
 ) {
     val tokens = LocalHermesDesignTokens.current
     val pending = detail.isVerifying || detail.isSaving
+    val machineLabel = rememberEchoSafeTextFieldBuffer(detail.machineLabel, detail.connectionId)
     OutlinedTextField(
-        value = detail.machineLabel,
-        onValueChange = { value ->
-            onEvent(GatewayUiEvent.Detail.GatewayDetailMachineLabelChanged(value))
+        value = machineLabel.value,
+        onValueChange = { change ->
+            if (machineLabel.onUserChange(change)) {
+                onEvent(GatewayUiEvent.Detail.GatewayDetailMachineLabelChanged(change.text))
+            }
         },
         modifier = Modifier.fillMaxWidth(),
         enabled = !pending,
@@ -95,10 +98,13 @@ private fun GatewayDetailCredentialEditField(
     val pending = detail.isVerifying || detail.isSaving
     val rejected = detail.errorCategory == EntryErrorCategory.AUTHENTICATION_FAILED
     var credentialVisible by remember(detail.connectionId) { mutableStateOf(false) }
+    val credential = rememberEchoSafeTextFieldBuffer(detail.credential, detail.connectionId)
     OutlinedTextField(
-        value = detail.credential,
-        onValueChange = { value ->
-            onEvent(GatewayUiEvent.Detail.GatewayDetailCredentialChanged(value))
+        value = credential.value,
+        onValueChange = { change ->
+            if (credential.onUserChange(change)) {
+                onEvent(GatewayUiEvent.Detail.GatewayDetailCredentialChanged(change.text))
+            }
         },
         modifier =
             Modifier

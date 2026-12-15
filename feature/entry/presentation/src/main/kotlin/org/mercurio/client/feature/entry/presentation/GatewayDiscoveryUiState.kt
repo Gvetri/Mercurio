@@ -1,0 +1,21 @@
+package org.mercurio.client.feature.entry.presentation
+
+import org.mercurio.client.feature.entry.domain.DashboardGatewayMode
+
+sealed interface GatewayDiscoveryUiState {
+    data object Idle : GatewayDiscoveryUiState
+
+    data object Loading : GatewayDiscoveryUiState
+
+    data class Available(
+        val dashboardOrigin: String,
+        val installId: String?,
+        val version: String,
+        val gatewayMode: DashboardGatewayMode,
+        val profiles: List<String>,
+    ) : GatewayDiscoveryUiState
+
+    data object UngatedRefused : GatewayDiscoveryUiState
+
+    data object Unavailable : GatewayDiscoveryUiState
+}

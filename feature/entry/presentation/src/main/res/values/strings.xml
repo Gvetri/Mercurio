@@ -210,6 +210,26 @@
     <string name="gateway_profile_label">Profile</string>
     <string name="gateway_profile_placeholder">default</string>
     <string name="gateway_profile_support">Leave blank to use the default profile.</string>
+    <string name="gateway_discovery_loading_title">Loading profiles</string>
+    <string name="gateway_discovery_loading_progress">in progress</string>
+    <string name="gateway_discovery_loading_body">Reading the status probe on the dashboard origin…</string>
+    <string name="gateway_discovery_unavailable">No answer from this instance. The profile list needs it.</string>
+    <string name="gateway_discovery_retry">[ retry ]</string>
+    <string name="gateway_discovery_retry_description">Retry profile discovery</string>
+    <string name="gateway_discovery_empty_title">No profiles</string>
+    <string name="gateway_discovery_empty_body">This instance serves no profiles. Type a profile name and its key, or check the address.</string>
+    <string name="gateway_discovery_profiles_header">PROFILES %1$d</string>
+    <string name="gateway_discovery_metadata">Version %1$s · gateway mode %2$s</string>
+    <string name="gateway_discovery_profile_selected">%1$s selected</string>
+    <string name="gateway_discovery_ungated">This dashboard has no sign-in. Mercurio refuses an ungated dashboard. Type a profile name and its key, or check the address.</string>
+    <string name="gateway_discovery_profile_not_served">This instance does not serve the profile %1$s.</string>
+    <string name="gateway_discovery_choose_another">[ choose another ]</string>
+    <string name="gateway_discovery_choose_another_description">Choose another profile</string>
+    <string name="gateway_mode_multiplex">multiplex</string>
+    <string name="gateway_mode_single">single</string>
+    <string name="gateway_mode_multiple">multiple</string>
+    <string name="gateway_mode_none">none</string>
+    <string name="gateway_mode_unknown">unknown</string>
     <string name="gateway_machine_label_label">Machine label</string>
     <string name="gateway_machine_label_support">Leave blank to use the address.</string>
 

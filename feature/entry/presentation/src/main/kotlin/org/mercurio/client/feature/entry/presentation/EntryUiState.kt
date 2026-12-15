@@ -14,6 +14,7 @@ data class EntryUiState(
     val bearerCredential: String = "",
     val profileName: String = "",
     val machineLabel: String = "",
+    val gatewayDiscovery: GatewayDiscoveryUiState = GatewayDiscoveryUiState.Idle,
     val gatewayRoute: GatewayRoute? = null,
     val savedGateways: List<SavedGatewayUiState> = emptyList(),
     val gatewayDetail: GatewayDetailUiState? = null,
