@@ -6,9 +6,12 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.DeviceConfigurationOverride
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.WindowInsets
@@ -17,12 +20,14 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
@@ -33,6 +38,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mercurio.client.feature.entry.application.EntryState
+import org.mercurio.client.feature.entry.domain.ConnectionId
+import org.mercurio.client.feature.entry.domain.DashboardGatewayMode
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -199,6 +206,210 @@ class GatewayConnectionInputTest {
         composeTestRule.onNodeWithText("Machine label").assertIsFocused()
         assertTrue(events.isEmpty())
     }
+
+    @Test
+    fun rapid_profile_typing_survives_stale_echoes_without_reordering() {
+        var state by mutableStateOf(addFormState(availableDiscovery()))
+        val forwarded = mutableListOf<String>()
+        composeTestRule.setContent {
+            HermesTheme {
+                EntryScreen(
+                    state = state,
+                    onEvent = { event ->
+                        if (event is GatewayUiEvent.AddForm.GatewayProfileChanged) {
+                            forwarded += event.value
+                        }
+                    },
+                )
+            }
+        }
+        val profile = composeTestRule.onAllNodes(hasSetTextAction())[2]
+        profile.performTextInput("b")
+        profile.performTextInput("e")
+        composeTestRule.runOnIdle { state = state.copy(profileName = "b") }
+        composeTestRule.waitForIdle()
+        profile.performTextInput("t")
+        composeTestRule.runOnIdle { state = state.copy(profileName = "be") }
+        composeTestRule.waitForIdle()
+        profile.performTextInput("a")
+        composeTestRule.runOnIdle { state = state.copy(profileName = forwarded.last()) }
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf("b", "be", "bet", "beta"), forwarded)
+        assertEquals("beta", fieldText(2))
+        assertEquals("beta", state.profileName)
+    }
+
+    @Test
+    fun discovered_profile_selection_and_choose_another_adopt_into_the_profile_field() {
+        var state by mutableStateOf(addFormState(availableDiscovery()))
+        val events = mutableListOf<EntryUiEvent>()
+        composeTestRule.setContent {
+            HermesTheme {
+                EntryScreen(
+                    state = state,
+                    onEvent = { event ->
+                        events += event
+                        state = state.reduceGatewayEvent(event)
+                    },
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("records-dev").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(GatewayUiEvent.Discovery.DiscoveredProfileSelected("records-dev"), events.last())
+        assertEquals("records-dev", fieldText(2))
+
+        composeTestRule.runOnIdle { state = state.copy(errorCategory = EntryErrorCategory.PROFILE_NOT_SERVED) }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithContentDescription("Choose another profile").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(GatewayUiEvent.Discovery.ChooseAnotherProfileClicked, events.last())
+        assertEquals("", fieldText(2))
+    }
+
+    @Test
+    fun rapid_machine_label_typing_survives_stale_echoes_without_reordering() {
+        var state by mutableStateOf(addFormState(availableDiscovery()))
+        val forwarded = mutableListOf<String>()
+        composeTestRule.setContent {
+            HermesTheme {
+                EntryScreen(
+                    state = state,
+                    onEvent = { event ->
+                        if (event is GatewayUiEvent.AddForm.GatewayMachineLabelChanged) {
+                            forwarded += event.value
+                        }
+                    },
+                )
+            }
+        }
+        val label = composeTestRule.onAllNodes(hasSetTextAction())[3]
+        label.performTextInput("m")
+        label.performTextInput("a")
+        composeTestRule.runOnIdle { state = state.copy(machineLabel = "m") }
+        composeTestRule.waitForIdle()
+        label.performTextInput("c")
+        composeTestRule.runOnIdle { state = state.copy(machineLabel = forwarded.last()) }
+        composeTestRule.waitForIdle()
+
+        assertEquals(listOf("m", "ma", "mac"), forwarded)
+        assertEquals("mac", fieldText(3))
+        assertEquals("mac", state.machineLabel)
+    }
+
+    @Test
+    fun rapid_detail_form_typing_survives_stale_echoes_without_reordering() {
+        var state by mutableStateOf(detailFormState())
+        val labelForwarded = mutableListOf<String>()
+        val credentialForwarded = mutableListOf<String>()
+        composeTestRule.setContent {
+            HermesTheme {
+                EntryScreen(
+                    state = state,
+                    onEvent = { event ->
+                        if (event is GatewayUiEvent.Detail.GatewayDetailMachineLabelChanged) {
+                            labelForwarded += event.value
+                        } else if (event is GatewayUiEvent.Detail.GatewayDetailCredentialChanged) {
+                            credentialForwarded += event.value
+                        }
+                    },
+                )
+            }
+        }
+        val label = composeTestRule.onAllNodes(hasSetTextAction())[0]
+        label.performTextInput("m")
+        label.performTextInput("a")
+        composeTestRule.runOnIdle { state = state.withDetail(machineLabel = "m") }
+        composeTestRule.waitForIdle()
+        label.performTextInput("c")
+        composeTestRule.runOnIdle { state = state.withDetail(machineLabel = labelForwarded.last()) }
+        composeTestRule.waitForIdle()
+        assertEquals(listOf("m", "ma", "mac"), labelForwarded)
+        assertEquals("mac", fieldText(0))
+
+        val credential = composeTestRule.onAllNodes(hasSetTextAction())[1]
+        credential.performTextInput("k")
+        credential.performTextInput("e")
+        composeTestRule.runOnIdle { state = state.withDetail(credential = "k") }
+        composeTestRule.waitForIdle()
+        credential.performTextInput("y")
+        composeTestRule.runOnIdle { state = state.withDetail(credential = credentialForwarded.last()) }
+        composeTestRule.waitForIdle()
+        assertEquals(listOf("k", "ke", "key"), credentialForwarded)
+        assertEquals("•".repeat(3), fieldText(1))
+    }
+
+    private fun EntryUiState.reduceGatewayEvent(event: EntryUiEvent): EntryUiState =
+        when {
+            event is GatewayUiEvent.Discovery.DiscoveredProfileSelected -> copy(profileName = event.profileName)
+            event == GatewayUiEvent.Discovery.ChooseAnotherProfileClicked ->
+                copy(profileName = "", errorCategory = null)
+            else -> this
+        }
+
+    private fun EntryUiState.withDetail(
+        machineLabel: String? = null,
+        credential: String? = null,
+    ): EntryUiState {
+        val detail = gatewayDetail ?: return this
+        return copy(
+            gatewayDetail =
+                detail.copy(
+                    machineLabel = machineLabel ?: detail.machineLabel,
+                    credential = credential ?: detail.credential,
+                ),
+        )
+    }
+
+    private fun fieldText(index: Int): String {
+        val node = composeTestRule.onAllNodes(hasSetTextAction())[index].fetchSemanticsNode()
+        return node.config.getOrNull(SemanticsProperties.EditableText)?.text ?: "<none>"
+    }
+
+    private fun addFormState(discovery: GatewayDiscoveryUiState): EntryUiState =
+        EntryUiState(
+            title = UiText.Resource(R.string.entry_title_verify_new),
+            supportingText = UiText.Resource(R.string.entry_supporting_enter_credentials),
+            actionLabel = UiText.Resource(R.string.entry_action_verify),
+            isSettingsOpen = true,
+            gatewayRoute = GatewayRoute.Add,
+            connectionSetupRequested = true,
+            endpoint = "https://gateway.example",
+            bearerCredential = "synthetic-token",
+            gatewayDiscovery = discovery,
+        )
+
+    private fun detailFormState(): EntryUiState {
+        val connectionId = ConnectionId.forConnection("https://gateway.example", "beta")
+        return EntryUiState(
+            title = UiText.Resource(R.string.entry_title_connected),
+            supportingText = UiText.Value(""),
+            actionLabel = UiText.Value(""),
+            isConnected = true,
+            isSettingsOpen = true,
+            gatewayRoute = GatewayRoute.Detail(connectionId),
+            gatewayDetail =
+                GatewayDetailUiState(
+                    connectionId = connectionId,
+                    profileName = "beta",
+                    apiOrigin = "https://gateway.example",
+                    machineLabel = "",
+                    credential = "",
+                    isEditing = true,
+                ),
+        )
+    }
+
+    private fun availableDiscovery(): GatewayDiscoveryUiState.Available =
+        GatewayDiscoveryUiState.Available(
+            dashboardOrigin = "https://gateway.example",
+            installId = "synthetic-install-1",
+            version = "1.2.3",
+            gatewayMode = DashboardGatewayMode.MULTIPLEX,
+            profiles = listOf("default", "records-dev"),
+        )
 
     private fun currentEditorInfo(): EditorInfo {
         val info = EditorInfo()

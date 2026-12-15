@@ -105,10 +105,13 @@ internal fun GatewayProfileField(
 ) {
     val tokens = LocalHermesDesignTokens.current
     val pending = state.isVerifying || state.isSaving
+    val profile = rememberEchoSafeTextFieldBuffer(state.profileName)
     OutlinedTextField(
-        value = state.profileName,
-        onValueChange = { value ->
-            onEvent(GatewayUiEvent.AddForm.GatewayProfileChanged(value))
+        value = profile.value,
+        onValueChange = { change ->
+            if (profile.onUserChange(change)) {
+                onEvent(GatewayUiEvent.AddForm.GatewayProfileChanged(change.text))
+            }
         },
         modifier = Modifier.fillMaxWidth(),
         enabled = !pending,
@@ -150,10 +153,13 @@ internal fun GatewayMachineLabelField(
 ) {
     val tokens = LocalHermesDesignTokens.current
     val pending = state.isVerifying || state.isSaving
+    val machineLabel = rememberEchoSafeTextFieldBuffer(state.machineLabel)
     OutlinedTextField(
-        value = state.machineLabel,
-        onValueChange = { value ->
-            onEvent(GatewayUiEvent.AddForm.GatewayMachineLabelChanged(value))
+        value = machineLabel.value,
+        onValueChange = { change ->
+            if (machineLabel.onUserChange(change)) {
+                onEvent(GatewayUiEvent.AddForm.GatewayMachineLabelChanged(change.text))
+            }
         },
         modifier = Modifier.fillMaxWidth(),
         enabled = !pending,
