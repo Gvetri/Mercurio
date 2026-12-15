@@ -5,6 +5,7 @@ import org.mercurio.client.feature.entry.domain.ErrorReportingConsent
 import org.mercurio.client.feature.entry.wiring.AndroidKeyStoreGatewayCredentialStore
 import org.mercurio.client.feature.entry.wiring.SharedPreferencesErrorReportingConsentStore
 import org.mercurio.client.feature.entry.wiring.SharedPreferencesGatewayConnectionDataSource
+import org.mercurio.client.feature.entry.wiring.SharedPreferencesSavedConnectionStorage
 
 /**
  * Device tests must not depend on state that an earlier run left on the same device: the app
@@ -16,6 +17,7 @@ import org.mercurio.client.feature.entry.wiring.SharedPreferencesGatewayConnecti
 internal fun prepareFirstUseInstall() {
     val context = InstrumentationRegistry.getInstrumentation().targetContext
     SharedPreferencesGatewayConnectionDataSource(context).clearEndpoint()
+    SharedPreferencesSavedConnectionStorage(context).clear()
     AndroidKeyStoreGatewayCredentialStore(context).clear()
     SharedPreferencesErrorReportingConsentStore(context).write(ErrorReportingConsent.Declined)
 }

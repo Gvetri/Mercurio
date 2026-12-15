@@ -12,9 +12,20 @@ _Avoid_: native client
 An existing service that provides the supported Hermes client capabilities.
 _Avoid_: local runtime, desktop app
 
-**Gateway connection**:
-The client's configured access to a Gateway.
-_Avoid_: account, profile
+**Connection**:
+One saved access to a Gateway instance for one profile, with its machine label, instance identity,
+profile name, API origin, and its own API key.
+_Avoid_: account, workspace
+
+**Profile**:
+A named agent configuration inside a Gateway instance. Only a profile that exposes an API endpoint
+is a Connection target.
+_Avoid_: persona
+
+**Active connection**:
+The one saved Connection the client uses at a time for new Sessions, Runs, drafts, and cached
+messages. The client keeps exactly one active Connection while any Connection is saved.
+_Avoid_: current server, selected Gateway
 
 **Session**:
 A Gateway-managed conversation with an ordered history of messages.
