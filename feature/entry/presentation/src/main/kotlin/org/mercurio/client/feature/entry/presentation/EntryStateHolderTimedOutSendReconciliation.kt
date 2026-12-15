@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import org.mercurio.client.feature.entry.application.ReconcileRun
 import org.mercurio.client.feature.entry.application.ReconcileSession
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayException
 import org.mercurio.client.feature.entry.domain.PendingRunSubmissionKey
 import org.mercurio.client.feature.entry.domain.Run
@@ -16,13 +17,13 @@ import org.mercurio.client.feature.entry.domain.SessionReconciliation
 import org.mercurio.client.feature.entry.domain.isActive
 
 internal suspend fun EntryStateHolder.reconcileTimedOutSend(request: TimedOutSendReconciliationRequest): Boolean {
-    var requestEndpoint = ""
+    var requestConnection: ConnectionId? = null
     val connectionIsCurrent =
         applyStateChange {
             if (connectionGeneration != request.connectionGeneration) {
                 false
             } else {
-                requestEndpoint = mutableUiState.value.endpoint
+                requestConnection = connectionScopeId()
                 pendingTimedOutSends[request.sessionId] =
                     TimedOutSendRecovery(
                         knownRunIds = request.knownRunIds,
@@ -51,7 +52,7 @@ internal suspend fun EntryStateHolder.reconcileTimedOutSend(request: TimedOutSen
             request = ReconciliationRequest(request.connectionGeneration, generation),
             knownRunIds = request.knownRunIds,
             resolveWhenNoNewRun = request.resolveWhenNoNewRun,
-            requestEndpoint = requestEndpoint,
+            connectionId = requestConnection ?: connectionScopeId(),
         )
     } ?: true
 }
@@ -61,7 +62,7 @@ internal suspend fun EntryStateHolder.reconcileTimedOutSendNow(
     request: ReconciliationRequest,
     knownRunIds: Set<RunId>,
     resolveWhenNoNewRun: Boolean = false,
-    requestEndpoint: String = mutableUiState.value.endpoint,
+    connectionId: ConnectionId = connectionScopeId(),
 ): Boolean {
     if (!awaitReconciliationClaim(sessionId, request.connectionGeneration, request.sessionGeneration)) return false
     return try {
@@ -75,7 +76,7 @@ internal suspend fun EntryStateHolder.reconcileTimedOutSendNow(
                     sessionId = sessionId,
                     gateways = gateways,
                     knownRunIds = knownRunIds,
-                    requestEndpoint = requestEndpoint,
+                    connectionId = connectionId,
                     request = request,
                     resolveWhenNoNewRun = resolveWhenNoNewRun,
                 ),
@@ -148,7 +149,7 @@ internal suspend fun EntryStateHolder.runTimedOutSendReconciliation(attempt: Tim
             .execute(attempt.sessionId, attempt.knownRunIds)
     val boundRunId =
         runSubmissionUncertaintyStore.boundRunId(
-            PendingRunSubmissionKey(attempt.requestEndpoint, attempt.sessionId),
+            PendingRunSubmissionKey(attempt.connectionId, attempt.sessionId),
         )
     val boundRunReconciliation =
         boundRunId
@@ -176,10 +177,10 @@ internal suspend fun EntryStateHolder.runTimedOutSendReconciliation(attempt: Tim
         )
     if (outcome.applied) {
         outcome.runToPersist?.let { entry ->
-            persistOrQueueRecoveryEntry(attempt.requestEndpoint, entry)
+            persistOrQueueRecoveryEntry(attempt.connectionId, entry)
         }
         outcome.runToRemove?.let { entry ->
-            removeRecoveryEntry(attempt.requestEndpoint, entry)
+            removeRecoveryEntry(attempt.connectionId, entry)
         }
         outcome.runToObserve?.let { run ->
             startRunObservation(

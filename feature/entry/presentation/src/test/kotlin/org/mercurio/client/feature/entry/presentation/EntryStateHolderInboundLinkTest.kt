@@ -56,7 +56,7 @@ class EntryStateHolderInboundLinkTest {
                 gateway = gateway,
             )
 
-        holder.applyInboundLink(EntryLink.Compose)
+        holder.applyInboundLink(EntryLink.Compose())
 
         assertEquals(
             InboundLinkNoticeCategory.COMPOSE_LINK_NEEDS_CONNECTION,
@@ -163,9 +163,9 @@ class EntryStateHolderInboundLinkTest {
             val before = requireNotNull(holder.uiState.value.sessionList?.openedSession).composerFocusRequestId
             gateway.operations.clear()
 
-            holder.applyInboundLink(EntryLink.Compose)
+            holder.applyInboundLink(EntryLink.Compose())
             val firstRequest = requireNotNull(holder.uiState.value.sessionList?.openedSession).composerFocusRequestId
-            holder.applyInboundLink(EntryLink.Compose)
+            holder.applyInboundLink(EntryLink.Compose())
 
             val opened = requireNotNull(holder.uiState.value.sessionList?.openedSession)
             assertTrue(firstRequest > before)
@@ -190,7 +190,7 @@ class EntryStateHolderInboundLinkTest {
             awaitSessions(holder, "session-one")
             gateway.operations.clear()
 
-            holder.applyInboundLink(EntryLink.Compose)
+            holder.applyInboundLink(EntryLink.Compose())
 
             assertEquals(
                 InboundLinkNoticeCategory.COMPOSE_LINK_NEEDS_SESSION,
@@ -216,7 +216,7 @@ class EntryStateHolderInboundLinkTest {
             holder.onEvent(EntryUiEvent.OpenSettingsClicked)
             assertTrue(holder.uiState.value.isSettingsOpen)
 
-            holder.applyInboundLink(EntryLink.Compose)
+            holder.applyInboundLink(EntryLink.Compose())
 
             assertTrue(!holder.uiState.value.isSettingsOpen)
             holder.close()
@@ -238,7 +238,7 @@ class EntryStateHolderInboundLinkTest {
             holder.onEvent(EntryUiEvent.ChangeGatewayCredentialClicked)
             assertTrue(holder.uiState.value.isChangingCredential)
 
-            holder.applyInboundLink(EntryLink.Compose)
+            holder.applyInboundLink(EntryLink.Compose())
 
             assertTrue(!holder.uiState.value.isChangingCredential)
             holder.close()

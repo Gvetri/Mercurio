@@ -13,6 +13,7 @@ import org.mercurio.client.feature.entry.data.DefaultRunSubmissionUncertaintySto
 import org.mercurio.client.feature.entry.data.InMemoryGatewayConnectionDataSource
 import org.mercurio.client.feature.entry.data.InMemoryRunRecoveryRegistry
 import org.mercurio.client.feature.entry.data.RunSubmissionUncertaintyStorage
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayCapabilities
 import org.mercurio.client.feature.entry.domain.GatewayException
 import org.mercurio.client.feature.entry.domain.GatewayHistoryMessage
@@ -44,8 +45,8 @@ internal class RetryHolderSettings(
     val onRunSubmissionSettled: (suspend () -> Unit)? = null,
     val recoveryRegistry: RunRecoveryRegistry? = null,
     val uncertaintyStore: RunSubmissionUncertaintyStore = NoOpRunSubmissionUncertaintyStore,
-    val persistRunRecoveryEntry: (suspend (String, RunRecoveryEntry) -> Unit)? = null,
-    val removeRunRecoveryEntry: (suspend (String, RunRecoveryEntry) -> Unit)? = null,
+    val persistRunRecoveryEntry: (suspend (ConnectionId, RunRecoveryEntry) -> Unit)? = null,
+    val removeRunRecoveryEntry: (suspend (ConnectionId, RunRecoveryEntry) -> Unit)? = null,
 )
 
 internal fun retryHolder(

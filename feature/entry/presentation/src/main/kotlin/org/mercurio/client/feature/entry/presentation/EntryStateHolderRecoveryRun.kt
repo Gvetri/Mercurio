@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.mercurio.client.feature.entry.application.ReconcileRun
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.PendingRunSubmissionKey
 import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunEventStateTransition
@@ -44,7 +45,7 @@ internal suspend fun EntryStateHolder.rememberRecoveredRun(
     run: Run,
     updateVisibleState: Boolean = true,
 ) {
-    val pendingKey = PendingRunSubmissionKey(mutableUiState.value.endpoint, entry.sessionId)
+    val pendingKey = pendingRunSubmissionKey(entry.sessionId)
     val uncertaintySnapshot = runSubmissionUncertaintyStore.snapshot(pendingKey)
     if (uncertaintySnapshot != null && entry.runId !in uncertaintySnapshot.knownRunIds) {
         reconcileRecoveredSubmission(entry, pendingKey, uncertaintySnapshot)
@@ -94,49 +95,49 @@ private suspend fun EntryStateHolder.reconcileRecoveredSubmission(
 }
 
 internal suspend fun EntryStateHolder.persistDisconnectedRecoveryEntry(
-    endpoint: String,
+    connectionId: ConnectionId,
     entry: RunRecoveryEntry,
 ): Boolean {
-    val persisted = persistOrQueueRecoveryEntry(endpoint, entry)
+    val persisted = persistOrQueueRecoveryEntry(connectionId, entry)
     if (persisted) {
         val reconcileNow =
             run {
                 mutableUiState.value.isConnected &&
-                    mutableUiState.value.endpoint == endpoint &&
+                    connectionScopeOrNull() == connectionId &&
                     sessionGateway != null &&
                     runGateway != null
             }
         if (!reconcileNow) {
             pendingDisconnectedRecoveryEntries
-                .computeIfAbsent(endpoint) { ConcurrentHashMap.newKeySet() }
+                .computeIfAbsent(connectionId) { ConcurrentHashMap.newKeySet() }
                 .add(entry)
         }
-        reconcilePersistedRecoveryEntryIfConnected(endpoint, entry)
+        reconcilePersistedRecoveryEntryIfConnected(connectionId, entry)
     }
     return persisted
 }
 
 internal suspend fun EntryStateHolder.reconcilePersistedRecoveryEntryIfConnected(
-    endpoint: String,
+    connectionId: ConnectionId,
     entry: RunRecoveryEntry,
 ) {
-    val (recoveryContext, claim) = claimPersistedRecoveryRun(endpoint, entry) ?: return
-    val job = beginRecoveryJob(endpoint, entry, recoveryContext, claim) ?: return
+    val (recoveryContext, claim) = claimPersistedRecoveryRun(connectionId, entry) ?: return
+    val job = beginRecoveryJob(connectionId, entry, recoveryContext, claim) ?: return
     job.start()
 }
 
 internal fun EntryStateHolder.claimPersistedRecoveryRun(
-    endpoint: String,
+    connectionId: ConnectionId,
     entry: RunRecoveryEntry,
 ): Pair<RecoveryRunContext, RecoveryClaim>? =
-    recoveryRunContextFor(endpoint, entry)?.let { recoveryContext ->
-        claimRecoveryEntryForRun(endpoint, entry, recoveryContext.connectionGeneration)?.let { claim ->
+    recoveryRunContextFor(connectionId, entry)?.let { recoveryContext ->
+        claimRecoveryEntryForRun(connectionId, entry, recoveryContext.connectionGeneration)?.let { claim ->
             recoveryContext to claim
         }
     }
 
 internal fun EntryStateHolder.recoveryRunContextFor(
-    endpoint: String,
+    connectionId: ConnectionId,
     entry: RunRecoveryEntry,
 ): RecoveryRunContext? =
     run {
@@ -144,7 +145,7 @@ internal fun EntryStateHolder.recoveryRunContextFor(
         val currentRunGateway = runGateway
         if (
             !mutableUiState.value.isConnected ||
-            mutableUiState.value.endpoint != endpoint
+            connectionScopeOrNull() != connectionId
         ) {
             null
         } else if (currentSessionGateway == null || currentRunGateway == null) {
@@ -164,23 +165,23 @@ internal fun EntryStateHolder.recoveryRunContextFor(
     }
 
 internal fun EntryStateHolder.claimRecoveryEntryForRun(
-    endpoint: String,
+    connectionId: ConnectionId,
     entry: RunRecoveryEntry,
     requestConnectionGeneration: Long,
 ): RecoveryClaim? =
     run {
         if (
             connectionGeneration != requestConnectionGeneration ||
-            mutableUiState.value.endpoint != endpoint
+            connectionScopeOrNull() != connectionId
         ) {
             null
         } else {
-            claimRecoveryEntry(endpoint, entry, requestConnectionGeneration)
+            claimRecoveryEntry(connectionId, entry, requestConnectionGeneration)
         }
     }
 
 internal suspend fun EntryStateHolder.beginRecoveryJob(
-    endpoint: String,
+    connectionId: ConnectionId,
     entry: RunRecoveryEntry,
     recoveryContext: RecoveryRunContext,
     claim: RecoveryClaim,
@@ -188,7 +189,7 @@ internal suspend fun EntryStateHolder.beginRecoveryJob(
     run {
         if (
             connectionGeneration != recoveryContext.connectionGeneration ||
-            mutableUiState.value.endpoint != endpoint ||
+            connectionScopeOrNull() != connectionId ||
             recoveryClaims[claim.key] != claim
         ) {
             return@run null

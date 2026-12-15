@@ -5,6 +5,7 @@ internal const val SHARED_TEXT_MIME_TYPE = "text/plain"
 internal fun EntryStateHolder.dispatchIntakeEvent(event: EntryUiEvent.Intake) {
     when (event) {
         is EntryUiEvent.InboundUri -> handleInboundUri(event.rawUri)
+        is EntryUiEvent.NotificationRoute -> routeNotification(event.connectionIdValue, event.sessionIdValue)
         is EntryUiEvent.SharedText -> handleSharedText(event)
         is EntryUiEvent.SharedTextDismissed -> discardSharedText()
     }

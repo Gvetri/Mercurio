@@ -209,12 +209,12 @@ class ModelPickerStateHolderTest {
                 holder.connectAndOpenPickerSession(delegate)
                 awaitPickerState(holder) { it.catalog != null }
 
-                store.recordUse(PICKER_ENDPOINT, "gamma")
+                store.recordUse(connectionScopeFor(PICKER_ENDPOINT), "gamma")
                 val seededUses = store.useLog.size
                 holder.onEvent(EntryUiEvent.ModelRowClicked("beta"))
                 val picker = pickerState(holder)
                 assertEquals(ModelSelection("beta"), picker.selection)
-                assertEquals(listOf(PICKER_ENDPOINT to ModelSelection("beta")), store.writes)
+                assertEquals(listOf(connectionScopeFor(PICKER_ENDPOINT) to ModelSelection("beta")), store.writes)
                 assertEquals(listOf("gamma"), picker.recents)
                 assertEquals(seededUses, store.useLog.size)
             } finally {
@@ -263,7 +263,7 @@ class ModelPickerStateHolderTest {
 
                 holder.onEvent(EntryUiEvent.ServerDefaultModelClicked)
                 assertEquals(null, pickerState(holder).selection)
-                assertEquals(listOf(PICKER_ENDPOINT), store.clears)
+                assertEquals(listOf(connectionScopeFor(PICKER_ENDPOINT)), store.clears)
                 assertEquals(UiText.Resource(R.string.model_server_default), pickerState(holder).controlLabel)
             } finally {
                 holder.close()
@@ -309,7 +309,7 @@ class ModelPickerStateHolderTest {
                 holder.connectAndOpenPickerSession(delegate)
                 awaitPickerState(holder) { it.catalog != null }
 
-                store.recordUse(PICKER_ENDPOINT, "beta")
+                store.recordUse(connectionScopeFor(PICKER_ENDPOINT), "beta")
                 val seededUses = store.useLog.size
                 holder.onEvent(EntryUiEvent.ModelPickerClicked)
 
@@ -343,7 +343,10 @@ class ModelPickerStateHolderTest {
 
                 holder.onEvent(EntryUiEvent.ModelFavoriteClicked("beta", true))
                 assertEquals(setOf("beta"), pickerState(holder).favorites)
-                assertEquals(listOf(Triple(PICKER_ENDPOINT, "beta", true)), store.favoriteCalls)
+                assertEquals(
+                    listOf(Triple(connectionScopeFor(PICKER_ENDPOINT), "beta", true)),
+                    store.favoriteCalls,
+                )
             } finally {
                 holder.close()
             }

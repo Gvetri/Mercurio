@@ -15,6 +15,7 @@ import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.application.ErrorReporting
 import org.mercurio.client.feature.entry.domain.AppLockEnrolment
 import org.mercurio.client.feature.entry.domain.AppLockSettingsStore
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsent
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsentStore
 import org.mercurio.client.feature.entry.domain.ImageLoadingSettingsStore
@@ -44,7 +45,7 @@ class EntryStateHolderStartupTest {
     fun the_startup_lane_applies_the_connection_and_every_storage_backed_value() =
         runTest {
             val reads = mutableListOf<String>()
-            var recoveredEndpoint: String? = null
+            var recoveredConnection: ConnectionId? = null
             var boundConsent: ErrorReportingConsent? = null
             val holder =
                 startupHolder(
@@ -63,7 +64,7 @@ class EntryStateHolderStartupTest {
                         boundConsent = consent
                         ErrorReporting()
                     },
-                    updateRunRecoveryEndpoint = { endpoint -> recoveredEndpoint = endpoint },
+                    updateRunRecoveryConnection = { connectionId -> recoveredConnection = connectionId },
                 )
             try {
                 assertFalse(
@@ -84,7 +85,7 @@ class EntryStateHolderStartupTest {
                 assertFalse(restored.autoLoadImages)
                 assertTrue(restored.appLock.isEnabled)
                 assertTrue(restored.appLock.isLocked)
-                assertEquals(STARTUP_ENDPOINT, recoveredEndpoint)
+                assertEquals(connectionScopeFor(STARTUP_ENDPOINT), recoveredConnection)
                 assertEquals(ErrorReportingConsent.Granted, boundConsent)
                 assertEquals("every startup storage port must be read: $reads", STARTUP_PORTS, reads.toSet())
             } finally {
@@ -108,7 +109,7 @@ class EntryStateHolderStartupTest {
                         reads += "errorReporting"
                         ErrorReporting()
                     },
-                    updateRunRecoveryEndpoint = {},
+                    updateRunRecoveryConnection = {},
                 )
             try {
                 advanceUntilIdle()
@@ -132,7 +133,7 @@ class EntryStateHolderStartupTest {
         reads: MutableList<String>,
         load: suspend () -> EntryState,
         bindErrorReporting: (ErrorReportingConsent) -> ErrorReporting,
-        updateRunRecoveryEndpoint: (String?) -> Unit,
+        updateRunRecoveryConnection: (ConnectionId?) -> Unit,
     ): EntryStateHolder {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val notificationStore =
@@ -191,7 +192,7 @@ class EntryStateHolderStartupTest {
                 EntryStateHolderDependencies(
                     loadEntryState = load,
                     errorReportingFactory = bindErrorReporting,
-                    updateRunRecoveryEndpoint = updateRunRecoveryEndpoint,
+                    updateRunRecoveryConnection = updateRunRecoveryConnection,
                     runStatusNotificationSettingsStore = notificationStore,
                     imageLoadingSettingsStore = imageStore,
                     errorReportingConsentStore = consentStore,

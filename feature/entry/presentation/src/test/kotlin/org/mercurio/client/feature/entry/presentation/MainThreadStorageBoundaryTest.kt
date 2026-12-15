@@ -13,6 +13,7 @@ import org.junit.Test
 import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
 import org.mercurio.client.feature.entry.application.VerifyGatewayConnection
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayConnection
 import org.mercurio.client.feature.entry.domain.GatewayConnectionRepository
 import org.mercurio.client.feature.entry.domain.ModelSelection
@@ -85,11 +86,10 @@ internal class MainThreadStorageBoundaryTest {
 
                 recorder.assertOperationsRanOffThread(
                     eventThread,
-                    "repository.load",
                     "repository.clear",
-                    "uncertainty.clearEndpoint",
-                    "draft.clearEndpoint",
-                    "selection.clearEndpoint",
+                    "uncertainty.clearForConnection",
+                    "draft.clearForConnection",
+                    "selection.clearForConnection",
                 )
                 recorder.assertOperationsNeverRan("notificationSettings.load", "notificationSettings.save")
             } finally {
@@ -142,7 +142,7 @@ internal class MainThreadStorageBoundaryTest {
                 holder.onEvent(EntryUiEvent.ConfirmRemoveGatewayConnectionClicked)
                 withTimeout(ASYNC_TEST_TIMEOUT_MILLIS) { selectionStore.cleared.await() }
 
-                recorder.assertRanInOrder("uncertainty.add", "repository.clear", "uncertainty.clearEndpoint")
+                recorder.assertRanInOrder("uncertainty.add", "repository.clear", "uncertainty.clearForConnection")
             } finally {
                 blockedGateway.releaseRun.complete(Unit)
                 holder.close()
@@ -179,10 +179,15 @@ internal class MainThreadStorageBoundaryTest {
             dependencies =
                 EntryStateHolderDependencies(
                     removeGatewayConnectionUseCase =
-                        RemoveGatewayConnection(repository) { endpoint ->
-                            endpoint?.let { value -> uncertaintyStore.clearEndpoint(value) }
-                            endpoint?.let(draftStore::clearEndpoint)
-                            endpoint?.let(selectionStore::clearEndpoint)
+                        RemoveGatewayConnection(
+                            repository,
+                            removedConnectionId = { connectionScopeFor("https://gateway.example/profile") },
+                        ) { connectionId ->
+                            if (connectionId != null) {
+                                uncertaintyStore.clearForConnection(connectionId)
+                                draftStore.clearForConnection(connectionId)
+                                selectionStore.clearForConnection(connectionId)
+                            }
                         },
                     runSubmissionUncertaintyStore = uncertaintyStore,
                     sessionDraftStore = draftStore,
@@ -271,9 +276,9 @@ private class RecordingDraftStore(
         drafts.remove(key)
     }
 
-    override fun clearEndpoint(endpoint: String) {
-        recorder.record("draft.clearEndpoint")
-        drafts.keys.removeAll { key -> key.endpoint == endpoint }
+    override fun clearForConnection(connectionId: ConnectionId) {
+        recorder.record("draft.clearForConnection")
+        drafts.keys.removeAll { key -> key.connectionId == connectionId }
     }
 }
 
@@ -283,51 +288,51 @@ private class RecordingModelSelectionStore(
     private var selection: ModelSelection? = null
     val cleared = CompletableDeferred<Unit>()
 
-    override fun read(endpoint: String): ModelSelection? {
+    override fun read(connectionId: ConnectionId): ModelSelection? {
         recorder.record("selection.read")
         return selection
     }
 
     override fun write(
-        endpoint: String,
+        connectionId: ConnectionId,
         selection: ModelSelection,
     ) {
         recorder.record("selection.write")
         this.selection = selection
     }
 
-    override fun clear(endpoint: String) {
+    override fun clear(connectionId: ConnectionId) {
         recorder.record("selection.clear")
         selection = null
     }
 
-    override fun favorites(endpoint: String): Set<String> {
+    override fun favorites(connectionId: ConnectionId): Set<String> {
         recorder.record("selection.favorites")
         return emptySet()
     }
 
     override fun setFavorite(
-        endpoint: String,
+        connectionId: ConnectionId,
         modelId: String,
         favorite: Boolean,
     ) {
         recorder.record("selection.setFavorite")
     }
 
-    override fun recents(endpoint: String): List<String> {
+    override fun recents(connectionId: ConnectionId): List<String> {
         recorder.record("selection.recents")
         return emptyList()
     }
 
     override fun recordUse(
-        endpoint: String,
+        connectionId: ConnectionId,
         modelId: String,
     ) {
         recorder.record("selection.recordUse")
     }
 
-    override fun clearEndpoint(endpoint: String) {
-        recorder.record("selection.clearEndpoint")
+    override fun clearForConnection(connectionId: ConnectionId) {
+        recorder.record("selection.clearForConnection")
         selection = null
         cleared.complete(Unit)
     }
@@ -367,9 +372,9 @@ private class RecordingUncertaintyStore(
         return key in keys
     }
 
-    override suspend fun clearEndpoint(endpoint: String) {
-        recorder.record("uncertainty.clearEndpoint")
-        keys.removeAll { key -> key.endpoint == endpoint }
+    override suspend fun clearForConnection(connectionId: ConnectionId) {
+        recorder.record("uncertainty.clearForConnection")
+        keys.removeAll { key -> key.connectionId == connectionId }
     }
 
     override fun snapshot(key: PendingRunSubmissionKey): RunSubmissionUncertaintySnapshot? = null

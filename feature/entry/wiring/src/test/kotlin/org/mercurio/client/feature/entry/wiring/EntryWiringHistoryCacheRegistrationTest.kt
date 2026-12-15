@@ -11,6 +11,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mercurio.client.feature.entry.data.BoundedHistoryCacheStore
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayCapabilities
 import org.mercurio.client.feature.entry.domain.GatewayCredentialStore
 import org.mercurio.client.feature.entry.domain.GatewayHistoryMessage
@@ -107,18 +108,18 @@ class EntryWiringHistoryCacheRegistrationTest {
                 awaitState(holder) { state ->
                     state.sessionList?.sessions?.singleOrNull()?.id == RegistrationGateway.SESSION_ID
                 }
-                awaitWrittenListEndpoint(cache)
-                assertTrue(cache.writtenListEndpoints.isNotEmpty())
+                awaitWrittenListConnection(cache)
+                assertTrue(cache.writtenListConnections.isNotEmpty())
                 cache.writeSessionList(
-                    "https://gateway.example/other",
+                    connectionScopeFor("https://gateway.example/other"),
                     listOf(Session(SessionId("other-session"), "Other", null, false)),
                 )
 
                 holder.onEvent(EntryUiEvent.RemoveGatewayConnectionClicked)
                 holder.onEvent(EntryUiEvent.ConfirmRemoveGatewayConnectionClicked)
-                awaitClearedEndpoint(cache, cache.writtenListEndpoints.first())
+                awaitClearedConnection(cache, cache.writtenListConnections.first())
 
-                assertEquals(setOf(cache.writtenListEndpoints.first()), cache.clearedEndpoints.toSet())
+                assertEquals(setOf(cache.writtenListConnections.first()), cache.clearedConnections.toSet())
                 assertTrue(cache.cachedSessionList(ENDPOINT).isEmpty())
                 assertEquals(1, cache.cachedSessionList("https://gateway.example/other").size)
             } finally {
@@ -134,11 +135,23 @@ class EntryWiringHistoryCacheRegistrationTest {
                 System.getProperty("fixture.repositoryRoot"),
                 "feature/entry/wiring/src/main/kotlin/org/mercurio/client/feature/entry/wiring/EntryWiring.kt",
             ).readText()
-        val removalLambda = wiring.substringAfter(") { endpoint ->").substringBefore("},")
+        val removalLambda = wiring.substringAfter(") { connectionId ->").substringBefore("},")
 
         assertTrue(
             "the history cache purge must be registered in the removal lambda, found: $removalLambda",
-            "historyCacheStore.clearEndpoint" in removalLambda,
+            "historyCacheStore.clearForConnection" in removalLambda,
+        )
+        assertTrue(
+            "the draft purge must be registered in the removal lambda, found: $removalLambda",
+            "sessionDraftStore::clearForConnection" in removalLambda,
+        )
+        assertTrue(
+            "the model selection purge must be registered in the removal lambda, found: $removalLambda",
+            "modelSelectionStore::clearForConnection" in removalLambda,
+        )
+        assertTrue(
+            "the uncertainty purge must be registered in the removal lambda, found: $removalLambda",
+            "runSubmissionUncertaintyStore.clearForConnection" in removalLambda,
         )
     }
 
@@ -204,24 +217,24 @@ class EntryWiringHistoryCacheRegistrationTest {
         }
     }
 
-    private suspend fun awaitClearedEndpoint(
+    private suspend fun awaitClearedConnection(
         cache: WiringRecordingCacheStore,
-        endpoint: String,
+        connectionId: ConnectionId,
     ) {
         while (true) {
             val cleared = cache.clearedSignal.receive()
-            if (cleared == endpoint) return
+            if (cleared == connectionId) return
         }
     }
 
-    private suspend fun awaitWrittenListEndpoint(cache: WiringRecordingCacheStore) {
+    private suspend fun awaitWrittenListConnection(cache: WiringRecordingCacheStore) {
         cache.writtenListSignal.receive()
     }
 
     private class WiringRecordingCacheStore : HistoryCacheStore {
-        val clearedEndpoints = mutableListOf<String>()
-        val writtenListEndpoints = mutableListOf<String>()
-        private val lists = mutableMapOf<String, List<Session>>()
+        val clearedConnections = mutableListOf<ConnectionId>()
+        val writtenListConnections = mutableListOf<ConnectionId>()
+        private val lists = mutableMapOf<ConnectionId, List<Session>>()
 
         override fun read(key: HistoryCacheKey): List<GatewayHistoryMessage> = emptyList()
 
@@ -230,31 +243,31 @@ class EntryWiringHistoryCacheRegistrationTest {
             messages: List<GatewayHistoryMessage>,
         ) = Unit
 
-        override fun readSessionList(endpoint: String): List<Session> = lists[endpoint].orEmpty()
+        override fun readSessionList(connectionId: ConnectionId): List<Session> = lists[connectionId].orEmpty()
 
-        val writtenListSignal = Channel<String>(Channel.UNLIMITED)
-        val clearedSignal = Channel<String>(Channel.UNLIMITED)
+        val writtenListSignal = Channel<ConnectionId>(Channel.UNLIMITED)
+        val clearedSignal = Channel<ConnectionId>(Channel.UNLIMITED)
 
         override suspend fun writeSessionList(
-            endpoint: String,
+            connectionId: ConnectionId,
             sessions: List<Session>,
         ) {
-            writtenListEndpoints += endpoint
-            lists[endpoint] = sessions
-            writtenListSignal.trySend(endpoint)
+            writtenListConnections += connectionId
+            lists[connectionId] = sessions
+            writtenListSignal.trySend(connectionId)
         }
 
-        override suspend fun clearEndpoint(endpoint: String) {
-            clearedEndpoints += endpoint
-            lists.remove(endpoint)
-            clearedSignal.trySend(endpoint)
+        override suspend fun clearForConnection(connectionId: ConnectionId) {
+            clearedConnections += connectionId
+            lists.remove(connectionId)
+            clearedSignal.trySend(connectionId)
         }
 
         override suspend fun clear() {
             lists.clear()
         }
 
-        fun cachedSessionList(endpoint: String): List<Session> = lists[endpoint].orEmpty()
+        fun cachedSessionList(endpoint: String): List<Session> = lists[connectionScopeFor(endpoint)].orEmpty()
     }
 
     private class RegistrationGateway :

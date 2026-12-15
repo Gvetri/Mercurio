@@ -22,7 +22,7 @@ class HistoryCacheOfflineReadTest {
     fun an_offline_session_list_read_presents_the_cached_session_list() =
         runTest {
             val cache = RecordingHistoryCacheStore()
-            cache.writeSessionList(endpoint, listOf(entrySession("session-one", "Cached title")))
+            cache.writeSessionList(connectionScopeFor(endpoint), listOf(entrySession("session-one", "Cached title")))
             val gateway = FakeSessionGateway()
             gateway.enqueueFailure(GatewayException(GatewayErrorCategory.GATEWAY_REQUEST_FAILED))
             val holder = connectedCacheHolder(gateway, cache)
@@ -43,7 +43,7 @@ class HistoryCacheOfflineReadTest {
     fun an_online_list_success_replaces_presented_cache_and_reads_nothing() =
         runTest {
             val cache = RecordingHistoryCacheStore()
-            cache.writeSessionList(endpoint, listOf(entrySession("stale-session", "Stale")))
+            cache.writeSessionList(connectionScopeFor(endpoint), listOf(entrySession("stale-session", "Stale")))
             val gateway = FakeSessionGateway()
             gateway.enqueueList(SessionPage(listOf(entrySession("live-session", "Live")), null))
             val holder = connectedCacheHolder(gateway, cache)
@@ -63,9 +63,9 @@ class HistoryCacheOfflineReadTest {
         runTest {
             val sessionId = SessionId("session-one")
             val cache = RecordingHistoryCacheStore()
-            cache.writeSessionList(endpoint, listOf(entrySession(sessionId.value, "Cached title")))
+            cache.writeSessionList(connectionScopeFor(endpoint), listOf(entrySession(sessionId.value, "Cached title")))
             cache.write(
-                HistoryCacheKey(endpoint, sessionId),
+                HistoryCacheKey(connectionScopeFor(endpoint), sessionId),
                 listOf(GatewayHistoryMessage("message-cached", "user", "Cached transcript")),
             )
             val gateway = FakeSessionGateway()
@@ -91,7 +91,7 @@ class HistoryCacheOfflineReadTest {
         runTest {
             val sessionId = SessionId("session-one")
             val cache = RecordingHistoryCacheStore()
-            cache.writeSessionList(endpoint, listOf(entrySession(sessionId.value, "Cached title")))
+            cache.writeSessionList(connectionScopeFor(endpoint), listOf(entrySession(sessionId.value, "Cached title")))
             val structuredAssistant =
                 GatewayHistoryMessage(
                     id = "message-assistant",
@@ -106,7 +106,7 @@ class HistoryCacheOfflineReadTest {
                         ),
                 )
             cache.write(
-                HistoryCacheKey(endpoint, sessionId),
+                HistoryCacheKey(connectionScopeFor(endpoint), sessionId),
                 listOf(
                     GatewayHistoryMessage("message-user", "user", "Cached question"),
                     GatewayHistoryMessage(
@@ -173,7 +173,7 @@ class HistoryCacheOfflineReadTest {
             val sessionId = SessionId("session-one")
             val cache = RecordingHistoryCacheStore()
             cache.write(
-                HistoryCacheKey(endpoint, sessionId),
+                HistoryCacheKey(connectionScopeFor(endpoint), sessionId),
                 listOf(GatewayHistoryMessage("message-stale", "user", "Stale cached")),
             )
             val gateway = FakeSessionGateway()
@@ -213,7 +213,7 @@ class HistoryCacheOfflineReadTest {
             awaitState(holder, "open conversation") { it.sessionList?.openedSession != null }
 
             cache.write(
-                HistoryCacheKey(endpoint, sessionId),
+                HistoryCacheKey(connectionScopeFor(endpoint), sessionId),
                 listOf(GatewayHistoryMessage("message-poison", "user", "Poisoned cache")),
             )
             gateway.openFailure = GatewayException(GatewayErrorCategory.GATEWAY_REQUEST_FAILED)
@@ -244,7 +244,7 @@ class HistoryCacheOfflineReadTest {
             awaitState(holder, "open empty conversation") { it.sessionList?.openedSession != null }
 
             cache.write(
-                HistoryCacheKey(endpoint, sessionId),
+                HistoryCacheKey(connectionScopeFor(endpoint), sessionId),
                 listOf(GatewayHistoryMessage("message-cached", "user", "Cached transcript")),
             )
             gateway.openFailure = GatewayException(GatewayErrorCategory.GATEWAY_REQUEST_FAILED)

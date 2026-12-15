@@ -15,8 +15,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayHistoryMessage
 import org.mercurio.client.feature.entry.domain.HistoryCacheKey
+import org.mercurio.client.feature.entry.domain.SavedGatewayConnection
 import org.mercurio.client.feature.entry.domain.SessionId
 import org.mercurio.client.feature.entry.wiring.AndroidKeyStoreHistoryCacheStorage
 import org.mercurio.client.feature.entry.wiring.buildHistoryCacheStore
@@ -31,7 +33,11 @@ class SecureHistoryCacheStorageTest {
     private val context: Context
         get() = InstrumentationRegistry.getInstrumentation().targetContext
 
-    private val cacheKey = HistoryCacheKey("https://gateway.example", SessionId("secure-session"))
+    private val cacheKey =
+        HistoryCacheKey(
+            ConnectionId.forConnection("https://gateway.example", SavedGatewayConnection.DEFAULT_PROFILE_NAME),
+            SessionId("secure-session"),
+        )
 
     @Before
     fun clearBeforeTest() {

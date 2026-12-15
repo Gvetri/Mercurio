@@ -63,15 +63,16 @@ internal suspend fun EntryStateHolder.applyModelCatalogResult(
     applyStateChange {
         val state = mutableUiState.value
         if (connectionGeneration == request.connectionGeneration && state.endpoint == request.endpoint) {
+            val connectionId = connectionScopeId()
             updateModelPicker {
                 ModelPickerUiState(
                     capabilityKnown = true,
                     catalogSurface = request.surface,
                     catalog = catalog,
                     catalogFetchFailed = catalog == null,
-                    selection = modelSelectionStore.read(request.endpoint),
-                    favorites = modelSelectionStore.favorites(request.endpoint),
-                    recents = modelSelectionStore.recents(request.endpoint),
+                    selection = modelSelectionStore.read(connectionId),
+                    favorites = modelSelectionStore.favorites(connectionId),
+                    recents = modelSelectionStore.recents(connectionId),
                 )
             }
         }

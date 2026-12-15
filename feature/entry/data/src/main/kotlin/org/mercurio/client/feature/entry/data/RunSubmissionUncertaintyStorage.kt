@@ -1,5 +1,6 @@
 package org.mercurio.client.feature.entry.data
 
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.PendingRunSubmissionKey
 import org.mercurio.client.feature.entry.domain.RunSubmissionUncertaintySnapshot
 
@@ -13,5 +14,10 @@ interface RunSubmissionUncertaintyStorage {
 
     fun remove(key: PendingRunSubmissionKey)
 
-    fun clearEndpoint(endpoint: String) = Unit
+    fun clearForConnection(connectionId: ConnectionId) = Unit
+
+    fun migrateLegacyEndpoint(
+        endpoint: String,
+        connectionId: ConnectionId,
+    ) = Unit
 }

@@ -16,14 +16,16 @@ class HistoryCacheStoreTest {
 
     @Test
     fun the_in_memory_default_holds_no_messages_and_stays_inert() {
-        val key = HistoryCacheKey("https://gateway.example", SessionId("session-1"))
+        val connectionId = ConnectionId.forConnection("https://gateway.example", "default")
+        val key = HistoryCacheKey(connectionId, SessionId("session-1"))
 
         assertTrue(NoOpHistoryCacheStore is HistoryCacheStore)
         assertTrue(NoOpHistoryCacheStore.read(key).isEmpty())
 
         runSuspend {
             NoOpHistoryCacheStore.write(key, listOf(GatewayHistoryMessage(id = "m1", role = "user", content = "hello")))
-            NoOpHistoryCacheStore.clearEndpoint("https://gateway.example")
+            NoOpHistoryCacheStore.clearForConnection(connectionId)
+            NoOpHistoryCacheStore.migrateLegacyEndpoint("https://gateway.example", connectionId)
             NoOpHistoryCacheStore.clear()
         }
 

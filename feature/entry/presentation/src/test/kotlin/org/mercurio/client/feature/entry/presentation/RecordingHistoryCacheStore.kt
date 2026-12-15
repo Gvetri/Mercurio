@@ -1,16 +1,21 @@
 package org.mercurio.client.feature.entry.presentation
 
 import kotlinx.coroutines.delay
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayHistoryMessage
 import org.mercurio.client.feature.entry.domain.HistoryCacheKey
 import org.mercurio.client.feature.entry.domain.HistoryCacheStore
+import org.mercurio.client.feature.entry.domain.SavedGatewayConnection
 import org.mercurio.client.feature.entry.domain.Session
 import org.mercurio.client.feature.entry.domain.SessionId
+
+internal fun connectionScopeFor(endpoint: String): ConnectionId =
+    ConnectionId.forConnection(endpoint, SavedGatewayConnection.DEFAULT_PROFILE_NAME)
 
 internal class RecordingHistoryCacheStore : HistoryCacheStore {
     val operations = mutableListOf<String>()
     private val transcripts = mutableMapOf<HistoryCacheKey, List<GatewayHistoryMessage>>()
-    private val lists = mutableMapOf<String, List<Session>>()
+    private val lists = mutableMapOf<ConnectionId, List<Session>>()
 
     override fun read(key: HistoryCacheKey): List<GatewayHistoryMessage> {
         operations += "read:${key.sessionId.value}"
@@ -25,23 +30,23 @@ internal class RecordingHistoryCacheStore : HistoryCacheStore {
         transcripts[key] = messages
     }
 
-    override fun readSessionList(endpoint: String): List<Session> {
+    override fun readSessionList(connectionId: ConnectionId): List<Session> {
         operations += "readList"
-        return lists[endpoint].orEmpty()
+        return lists[connectionId].orEmpty()
     }
 
     override suspend fun writeSessionList(
-        endpoint: String,
+        connectionId: ConnectionId,
         sessions: List<Session>,
     ) {
         operations += "writeList:${sessions.joinToString(",") { it.id.value }}"
-        lists[endpoint] = sessions
+        lists[connectionId] = sessions
     }
 
-    override suspend fun clearEndpoint(endpoint: String) {
-        operations += "clearEndpoint"
-        lists.remove(endpoint)
-        transcripts.keys.filter { it.endpoint == endpoint }.forEach(transcripts::remove)
+    override suspend fun clearForConnection(connectionId: ConnectionId) {
+        operations += "clearForConnection"
+        lists.remove(connectionId)
+        transcripts.keys.filter { it.connectionId == connectionId }.forEach(transcripts::remove)
     }
 
     override suspend fun clear() {
@@ -50,12 +55,13 @@ internal class RecordingHistoryCacheStore : HistoryCacheStore {
         transcripts.clear()
     }
 
-    fun cachedSessionList(endpoint: String): List<Session> = lists[endpoint].orEmpty()
+    fun cachedSessionList(endpoint: String): List<Session> = lists[connectionScopeFor(endpoint)].orEmpty()
 
     fun cachedTranscript(
         endpoint: String,
         sessionId: String,
-    ): List<GatewayHistoryMessage> = transcripts[HistoryCacheKey(endpoint, SessionId(sessionId))].orEmpty()
+    ): List<GatewayHistoryMessage> =
+        transcripts[HistoryCacheKey(connectionScopeFor(endpoint), SessionId(sessionId))].orEmpty()
 
     fun writes(): List<String> = operations.filter { it.startsWith("write") }
 

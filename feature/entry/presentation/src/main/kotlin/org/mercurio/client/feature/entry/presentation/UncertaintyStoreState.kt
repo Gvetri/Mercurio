@@ -2,6 +2,7 @@ package org.mercurio.client.feature.entry.presentation
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.PendingRunSubmissionKey
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunSubmissionUncertaintySnapshot
@@ -56,9 +57,9 @@ internal sealed class UncertaintyStoreState : RunSubmissionUncertaintyStore {
 
     override fun contains(key: PendingRunSubmissionKey): Boolean = key in records.get()
 
-    override suspend fun clearEndpoint(endpoint: String) {
+    override suspend fun clearForConnection(connectionId: ConnectionId) {
         writeMutex.withLock {
-            records.set(records.get().filterKeys { key -> key.endpoint != endpoint })
+            records.set(records.get().filterKeys { key -> key.connectionId != connectionId })
         }
     }
 

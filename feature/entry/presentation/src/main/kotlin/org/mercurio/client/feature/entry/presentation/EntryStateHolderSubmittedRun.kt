@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.withContext
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.PendingRunSubmissionKey
 import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunEventStateTransition
@@ -25,12 +26,12 @@ internal suspend fun EntryStateHolder.applySubmittedRun(
     sessionId: SessionId,
     run: Run,
     requestConnectionGeneration: Long,
-    requestEndpoint: String,
+    connectionId: ConnectionId,
     attemptId: String,
 ): Boolean {
     val preparation =
         withContext(NonCancellable) {
-            prepareSubmittedRun(sessionId, run, requestConnectionGeneration, requestEndpoint, attemptId)
+            prepareSubmittedRun(sessionId, run, requestConnectionGeneration, connectionId, attemptId)
         }
     val result =
         try {
@@ -39,7 +40,7 @@ internal suspend fun EntryStateHolder.applySubmittedRun(
                     sessionId = sessionId,
                     run = run,
                     requestConnectionGeneration = requestConnectionGeneration,
-                    requestEndpoint = requestEndpoint,
+                    connectionId = connectionId,
                     attemptId = attemptId,
                     pendingKey = preparation.pendingKey,
                     submissionBindingSucceeded = preparation.submissionBindingSucceeded,
@@ -48,12 +49,12 @@ internal suspend fun EntryStateHolder.applySubmittedRun(
             )
         } catch (error: CancellationException) {
             withContext(NonCancellable) {
-                runNotAppliedObligations(preparation, sessionId, run, requestEndpoint, attemptId)
+                runNotAppliedObligations(preparation, sessionId, run, connectionId, attemptId)
             }
             throw error
         }
     if (!result.applied && result.persistAfterDisconnect && !preparation.persistBeforeApply) {
-        runNotAppliedObligations(preparation, sessionId, run, requestEndpoint, attemptId)
+        runNotAppliedObligations(preparation, sessionId, run, connectionId, attemptId)
     }
     result.observationToClose?.close()
     result.observationJobToCancel?.cancel()
@@ -72,18 +73,18 @@ private suspend fun EntryStateHolder.runNotAppliedObligations(
     preparation: SubmittedRunPreparation,
     sessionId: SessionId,
     run: Run,
-    requestEndpoint: String,
+    connectionId: ConnectionId,
     attemptId: String,
 ) {
     if (preparation.persistBeforeApply) return
     val entry = RunRecoveryEntry(sessionId = sessionId, runId = run.id)
     if (run.isActive()) {
-        val persisted = persistDisconnectedRecoveryEntry(endpoint = requestEndpoint, entry = entry)
+        val persisted = persistDisconnectedRecoveryEntry(connectionId = connectionId, entry = entry)
         if (persisted) {
             runCatchingSuspend { runSubmissionUncertaintyStore.remove(preparation.pendingKey, attemptId) }
         }
     } else {
-        reconcilePersistedRecoveryEntryIfConnected(requestEndpoint, entry)
+        reconcilePersistedRecoveryEntryIfConnected(connectionId, entry)
     }
 }
 
@@ -91,16 +92,16 @@ internal suspend fun EntryStateHolder.prepareSubmittedRun(
     sessionId: SessionId,
     run: Run,
     requestConnectionGeneration: Long,
-    requestEndpoint: String,
+    connectionId: ConnectionId,
     attemptId: String,
 ): SubmittedRunPreparation {
-    val pendingKey = PendingRunSubmissionKey(requestEndpoint, sessionId)
+    val pendingKey = PendingRunSubmissionKey(connectionId, sessionId)
     val submissionBindingSucceeded = bindSubmittedRun(pendingKey, run.id, attemptId)
     val persistBeforeApply = persistBeforeApply(run, requestConnectionGeneration)
     val recoveryEntryPersisted =
         persistBeforeApply &&
             persistOrQueueRecoveryEntry(
-                requestEndpoint,
+                connectionId,
                 RunRecoveryEntry(sessionId = sessionId, runId = run.id),
             )
     val recoveryPersistenceFailed =
@@ -140,7 +141,7 @@ internal suspend fun EntryStateHolder.applySubmitted(work: SubmittedRunApplicati
         if (connectionGeneration != work.requestConnectionGeneration) {
             if (work.run.isActive()) {
                 rememberUnresolvedLocalRun(
-                    work.requestEndpoint,
+                    work.connectionId,
                     work.sessionId,
                     work.run.id,
                     work.attemptId,
@@ -173,7 +174,7 @@ internal suspend fun EntryStateHolder.recordSubmittedRunState(application: Submi
     recordSubmissionBinding(application)
     sessionRuns[application.sessionId] =
         (sessionRuns[application.sessionId].orEmpty().filterNot { it.id == application.run.id } + application.run)
-    val recoveryKey = RecoverySessionKey(application.requestEndpoint, application.sessionId)
+    val recoveryKey = RecoverySessionKey(application.connectionId, application.sessionId)
     pendingCreateSessions[recoveryKey]
         ?.takeIf { it.attemptId == application.attemptId }
         ?.let { forgetPendingCreate(recoveryKey, it) }
@@ -182,7 +183,7 @@ internal suspend fun EntryStateHolder.recordSubmittedRunState(application: Submi
 private fun EntryStateHolder.recordSubmissionBinding(application: SubmittedRunApplication) {
     if (!application.submissionBindingSucceeded) {
         rememberUnresolvedLocalRun(
-            application.requestEndpoint,
+            application.connectionId,
             application.sessionId,
             application.run.id,
             application.attemptId,
@@ -198,17 +199,18 @@ private fun EntryStateHolder.recordSubmissionBinding(application: SubmittedRunAp
         submittedDraft?.let { uncertainSendDrafts[application.sessionId] = it }
         sessionSendErrors[application.sessionId] = MessageSendErrorCategory.UNCERTAIN
     } else {
-        clearSubmittedDraft(application.sessionId, submittedDraft)
+        clearSubmittedDraft(application.sessionId, submittedDraft, application.connectionId)
     }
 }
 
 private fun EntryStateHolder.clearSubmittedDraft(
     sessionId: SessionId,
     submittedDraft: PendingDraft?,
+    connectionId: ConnectionId,
 ) {
     if (submittedDraft != null && sessionDrafts[sessionId] == submittedDraft.text) {
         sessionDrafts.remove(sessionId)
-        sessionDraftStore.remove(sessionDraftKey(sessionId))
+        sessionDraftStore.remove(sessionDraftKey(sessionId, connectionId))
     }
     sessionSendErrors.remove(sessionId)
 }

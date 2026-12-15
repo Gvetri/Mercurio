@@ -1,5 +1,6 @@
 package org.mercurio.client.feature.entry.presentation
 
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunObservationState
@@ -43,28 +44,28 @@ internal fun EntryStateHolder.updateUnconfirmedRunSessionUi(
  */
 internal suspend fun EntryStateHolder.removeReconciledRecoveryEntry(
     recoveryEntryToRemove: RunRecoveryEntry?,
-    recoveryEndpointToRemove: String?,
+    recoveryConnectionToRemove: ConnectionId?,
     sessionId: SessionId,
     requestConnectionGeneration: Long,
     requestHistoryGeneration: Long?,
 ) {
     var shouldRemoveRecoveryEntry = false
     recoveryEntryToRemove?.let { entry ->
-        val endpoint = recoveryEndpointToRemove
+        val connection = recoveryConnectionToRemove
         val historyConfirmsTerminal = historyConfirmsTerminalRun(entry.sessionId, entry.runId)
-        val endpointMatches = endpoint == null || mutableUiState.value.endpoint == endpoint
+        val connectionMatches = connection == null || connectionScopeOrNull() == connection
         val historyMatches =
             requestHistoryGeneration == null ||
                 (authoritativeSessionHistoryGenerations[sessionId] ?: 0L) == requestHistoryGeneration ||
                 historyConfirmsTerminal
         shouldRemoveRecoveryEntry =
             connectionGeneration == requestConnectionGeneration &&
-            endpointMatches &&
+            connectionMatches &&
             historyMatches
     }
     if (shouldRemoveRecoveryEntry) {
         removeRecoveryEntry(
-            endpoint = recoveryEndpointToRemove,
+            connectionId = recoveryConnectionToRemove,
             entry = requireNotNull(recoveryEntryToRemove),
         )
     }

@@ -222,7 +222,7 @@ internal suspend fun EntryStateHolder.applyAuthoritativeRunReconciliation(
     application.observationJobToCancel?.cancel()
     removeReconciledRecoveryEntry(
         recoveryEntryToRemove = application.recoveryEntryToRemove,
-        recoveryEndpointToRemove = application.recoveryEndpointToRemove,
+        recoveryConnectionToRemove = application.recoveryConnectionToRemove,
         sessionId = request.sessionId,
         requestConnectionGeneration = request.connectionGeneration,
         requestHistoryGeneration = request.historyGeneration,

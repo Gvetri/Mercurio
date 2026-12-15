@@ -2,16 +2,15 @@ package org.mercurio.client.feature.entry.wiring
 
 import android.content.Context
 import android.util.Base64
-import org.mercurio.client.feature.entry.application.normalizeGatewayEndpoint
 import org.mercurio.client.feature.entry.data.DefaultRunSubmissionUncertaintyStore
 import org.mercurio.client.feature.entry.data.RunSubmissionUncertaintyStorage
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.PendingRunSubmissionKey
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunSubmissionUncertaintySnapshot
 import org.mercurio.client.feature.entry.domain.RunSubmissionUncertaintyStore
+import org.mercurio.client.feature.entry.domain.connectionStorageNamespace
 import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
-import java.util.Locale
 
 /** Persists response-loss markers without storing prompts, responses, or transcript data. */
 class SharedPreferencesRunSubmissionUncertaintyStore(
@@ -46,12 +45,36 @@ private class SharedPreferencesRunSubmissionUncertaintyStorage(
         }
     }
 
-    override fun clearEndpoint(endpoint: String) {
-        val prefix = "$RECORDS_KEY.${endpointNamespace(endpoint)}."
+    override fun clearForConnection(connectionId: ConnectionId) {
+        val prefix = "$RECORDS_KEY.${connectionStorageNamespace(connectionId)}."
         val editor = preferences.edit()
         preferences.all.keys.filter { it.startsWith(prefix) }.forEach(editor::remove)
         check(editor.commit()) {
             "Could not remove the Gateway Run submission uncertainty markers."
+        }
+    }
+
+    override fun migrateLegacyEndpoint(
+        endpoint: String,
+        connectionId: ConnectionId,
+    ) {
+        val legacyPrefix = "$RECORDS_KEY.${legacyEndpointScopeNamespace(endpoint)}."
+        val targetPrefix = "$RECORDS_KEY.${connectionStorageNamespace(connectionId)}."
+        val editor = preferences.edit()
+        var changed = false
+        preferences.all.forEach { (key, value) ->
+            if (!key.startsWith(legacyPrefix)) return@forEach
+            val targetKey = targetPrefix + key.removePrefix(legacyPrefix)
+            if (!preferences.contains(targetKey) && value is String) {
+                editor.putString(targetKey, value)
+            }
+            editor.remove(key)
+            changed = true
+        }
+        if (changed) {
+            check(editor.commit()) {
+                "Could not migrate the Gateway Run submission uncertainty markers."
+            }
         }
     }
 
@@ -78,18 +101,10 @@ private class SharedPreferencesRunSubmissionUncertaintyStorage(
     }
 
     private fun recordKey(key: PendingRunSubmissionKey): String =
-        "$RECORDS_KEY.${endpointNamespace(key.endpoint)}.${encodePart(key.sessionId.value)}"
+        "$RECORDS_KEY.${connectionStorageNamespace(key.connectionId)}.${encodePart(key.sessionId.value)}"
 
     private fun encodePart(value: String): String =
         Base64.encodeToString(value.toByteArray(StandardCharsets.UTF_8), Base64.NO_WRAP)
-
-    private fun endpointNamespace(endpoint: String): String {
-        val canonicalEndpoint = runCatching { normalizeGatewayEndpoint(endpoint) }.getOrDefault(endpoint.trim())
-        return MessageDigest
-            .getInstance("SHA-256")
-            .digest(canonicalEndpoint.toByteArray(StandardCharsets.UTF_8))
-            .joinToString(separator = "") { byte -> "%02x".format(Locale.ROOT, byte.toInt() and BYTE_MASK) }
-    }
 
     private companion object {
         const val PREFERENCES_NAME = "gateway_run_submission_uncertainty"
@@ -98,7 +113,6 @@ private class SharedPreferencesRunSubmissionUncertaintyStorage(
         const val LEGACY_FORMAT_VERSION = "1"
         private const val CURRENT_PART_COUNT = 6
         private const val LEGACY_PART_COUNT = 5
-        private const val BYTE_MASK = 0xFF
     }
 }
 

@@ -6,6 +6,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayConnection
 
 class EntryStateHolderRemovalConfirmationTest {
@@ -44,7 +45,8 @@ class EntryStateHolderRemovalConfirmationTest {
     @Test
     fun confirming_removal_clears_the_local_connection_once() {
         val repository = FakeGatewayConnectionRepository()
-        val clearedEndpoints = mutableListOf<String?>()
+        val connectionId = connectionScopeFor("https://gateway.example/profile")
+        val clearedConnections = mutableListOf<ConnectionId?>()
         val holder =
             holder(
                 repository = repository,
@@ -54,8 +56,11 @@ class EntryStateHolderRemovalConfirmationTest {
                 dependencies =
                     EntryStateHolderDependencies(
                         removeGatewayConnectionUseCase =
-                            RemoveGatewayConnection(repository) { endpoint ->
-                                clearedEndpoints.add(endpoint)
+                            RemoveGatewayConnection(
+                                repository,
+                                removedConnectionId = { connectionId },
+                            ) { removedConnection ->
+                                clearedConnections.add(removedConnection)
                             },
                     ),
             )
@@ -69,7 +74,7 @@ class EntryStateHolderRemovalConfirmationTest {
 
         assertEquals(1, repository.clearCount)
         assertNull(repository.load())
-        assertEquals(listOf("https://gateway.example/profile"), clearedEndpoints)
+        assertEquals(listOf(connectionId), clearedConnections)
         assertFalse(holder.uiState.value.isConnected)
         assertFalse(holder.uiState.value.isRemoveConfirmationOpen)
         assertFalse(holder.uiState.value.isGatewayConnectionConfigured)

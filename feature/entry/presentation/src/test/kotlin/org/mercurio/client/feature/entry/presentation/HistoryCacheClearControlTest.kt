@@ -6,6 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayErrorCategory
 import org.mercurio.client.feature.entry.domain.GatewayException
 import org.mercurio.client.feature.entry.domain.GatewayHistoryMessage
@@ -37,7 +38,7 @@ class HistoryCacheClearControlTest {
     fun confirming_the_clear_drops_cache_served_rows_and_shows_the_truthful_cleared_state() =
         runTest {
             val cache = RecordingHistoryCacheStore()
-            cache.writeSessionList(endpoint, listOf(entrySession("session-cached", "Cached title")))
+            cache.writeSessionList(connectionScopeFor(endpoint), listOf(entrySession("session-cached", "Cached title")))
             val gateway = FakeSessionGateway()
             gateway.enqueueFailure(GatewayException(GatewayErrorCategory.GATEWAY_REQUEST_FAILED))
             val holder =
@@ -91,9 +92,9 @@ class HistoryCacheClearControlTest {
         runTest {
             val sessionId = SessionId("session-closed")
             val cache = RecordingHistoryCacheStore()
-            cache.writeSessionList(endpoint, listOf(entrySession(sessionId.value, "Cached title")))
+            cache.writeSessionList(connectionScopeFor(endpoint), listOf(entrySession(sessionId.value, "Cached title")))
             cache.write(
-                HistoryCacheKey(endpoint, sessionId),
+                HistoryCacheKey(connectionScopeFor(endpoint), sessionId),
                 listOf(GatewayHistoryMessage("message-cached", "user", "Cached transcript")),
             )
             val gateway = FakeSessionGateway()
@@ -165,7 +166,7 @@ class HistoryCacheClearControlTest {
                 )
             verify(holder)
             awaitSessions(holder, "session-live")
-            val draftKey = SessionDraftKey(endpoint, SessionId("session-live"))
+            val draftKey = SessionDraftKey(connectionScopeFor(endpoint), SessionId("session-live"))
             drafts.write(draftKey, "typed text")
             uncertainty.operations.clear()
             recovery.operations.clear()
@@ -188,7 +189,7 @@ class HistoryCacheClearControlTest {
             val cache = RecordingHistoryCacheStore()
             val holder = settingsOpenHolder(cache)
             cache.write(
-                HistoryCacheKey(endpoint, SessionId("session-live")),
+                HistoryCacheKey(connectionScopeFor(endpoint), SessionId("session-live")),
                 listOf(GatewayHistoryMessage("message-cached", "user", "Cached transcript")),
             )
 
@@ -213,8 +214,11 @@ class HistoryCacheClearControlTest {
     fun confirming_the_clear_empties_the_whole_store_once_and_closes_the_dialog() =
         runTest {
             val cache = RecordingHistoryCacheStore()
-            cache.writeSessionList(endpoint, listOf(entrySession("session-one", "Cached title")))
-            cache.writeSessionList("https://gateway.example/other", listOf(entrySession("session-two", "Other")))
+            cache.writeSessionList(connectionScopeFor(endpoint), listOf(entrySession("session-one", "Cached title")))
+            cache.writeSessionList(
+                connectionScopeFor("https://gateway.example/other"),
+                listOf(entrySession("session-two", "Other")),
+            )
             val holder = settingsOpenHolder(cache)
 
             holder.onEvent(EntryUiEvent.ClearHistoryCacheClicked)
@@ -380,9 +384,9 @@ class HistoryCacheClearControlTest {
             drafts.remove(key)
         }
 
-        override fun clearEndpoint(endpoint: String) {
-            operations += "clearEndpoint"
-            drafts.keys.filter { it.endpoint == endpoint }.forEach(drafts::remove)
+        override fun clearForConnection(connectionId: ConnectionId) {
+            operations += "clearForConnection"
+            drafts.keys.filter { it.connectionId == connectionId }.forEach(drafts::remove)
         }
     }
 
@@ -408,8 +412,8 @@ class HistoryCacheClearControlTest {
 
         override fun contains(key: PendingRunSubmissionKey): Boolean = false
 
-        override suspend fun clearEndpoint(endpoint: String) {
-            operations += "clearEndpoint"
+        override suspend fun clearForConnection(connectionId: ConnectionId) {
+            operations += "clearForConnection"
         }
     }
 

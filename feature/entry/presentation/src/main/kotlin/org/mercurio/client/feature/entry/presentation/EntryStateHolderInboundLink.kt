@@ -1,6 +1,10 @@
 package org.mercurio.client.feature.entry.presentation
 
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.SessionId
+
+internal fun EntryStateHolder.connectionScopeMatches(connectionId: ConnectionId): Boolean =
+    connectionScopeOrNull() == connectionId
 
 internal fun EntryStateHolder.showInboundLinkNotice(notice: InboundLinkNoticeCategory) {
     mutableUiState.value = mutableUiState.value.copy(inboundLinkNotice = notice)
@@ -50,10 +54,17 @@ internal fun EntryStateHolder.openLinkedComposer() {
         )
 }
 
-internal fun EntryStateHolder.openLinkedSession(sessionId: String?) {
+internal fun EntryStateHolder.openLinkedSession(
+    sessionId: String?,
+    connectionId: ConnectionId? = null,
+) {
     val usableId = sessionId?.takeIf(String::isNotBlank)
     if (usableId == null) {
         showUnknownInboundLink()
+        return
+    }
+    if (connectionId != null && !connectionScopeMatches(connectionId)) {
+        showInboundLinkNotice(InboundLinkNoticeCategory.CONNECTION_LINK_OTHER_CONNECTION)
         return
     }
     if (startSessionOpen(SessionId(usableId), linked = true)) {
@@ -98,9 +109,14 @@ internal fun EntryStateHolder.applyInboundLink(link: EntryLink) {
         showInboundLinkNotice(link.connectionNotice())
         return
     }
+    val targetConnection = link.connectionId
+    if (targetConnection != null && !connectionScopeMatches(targetConnection)) {
+        showInboundLinkNotice(InboundLinkNoticeCategory.CONNECTION_LINK_OTHER_CONNECTION)
+        return
+    }
     when (link) {
-        is EntryLink.Session -> openLinkedSession(link.id)
-        EntryLink.Compose -> {
+        is EntryLink.Session -> openLinkedSession(link.id, targetConnection)
+        is EntryLink.Compose -> {
             dismissInboundLinkSurfaces()
             openLinkedComposer()
         }

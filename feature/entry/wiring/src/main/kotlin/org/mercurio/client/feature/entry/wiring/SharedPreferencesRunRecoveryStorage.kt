@@ -2,20 +2,20 @@ package org.mercurio.client.feature.entry.wiring
 
 import android.content.Context
 import android.util.Base64
-import org.mercurio.client.feature.entry.application.normalizeGatewayEndpoint
 import org.mercurio.client.feature.entry.data.RunRecoveryStorage
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunRecoveryEntry
 import org.mercurio.client.feature.entry.domain.SessionId
+import org.mercurio.client.feature.entry.domain.connectionStorageNamespace
 import org.mercurio.client.feature.entry.domain.isValid
+import org.mercurio.client.feature.entry.domain.legacyEndpointStorageNamespace
 import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
-import java.util.Locale
 
 /** Android-only persistence bridge; registry behavior remains in the JVM data module. */
 class SharedPreferencesRunRecoveryStorage(
     context: Context,
-    private val endpointProvider: () -> String?,
+    private val connectionProvider: () -> ConnectionId?,
 ) : RunRecoveryStorage {
     private val preferences =
         context.applicationContext.getSharedPreferences(
@@ -46,6 +46,23 @@ class SharedPreferencesRunRecoveryStorage(
         }
     }
 
+    override fun migrateLegacyEndpoint(
+        endpoint: String,
+        connectionId: ConnectionId,
+    ) {
+        val legacyKey = "$ENTRIES_KEY.${legacyEndpointScopeNamespace(endpoint)}"
+        val legacyEntries = preferences.getStringSet(legacyKey, null) ?: return
+        val targetKey = entriesKey(connectionId)
+        val existingEntries = preferences.getStringSet(targetKey, emptySet()).orEmpty()
+        check(
+            preferences
+                .edit()
+                .putStringSet(targetKey, existingEntries + legacyEntries)
+                .remove(legacyKey)
+                .commit(),
+        ) { "Could not migrate Gateway Run recovery metadata." }
+    }
+
     private fun encode(entry: RunRecoveryEntry): String =
         "${encode(entry.sessionId.value)}.${encode(entry.runId.value)}"
 
@@ -66,21 +83,17 @@ class SharedPreferencesRunRecoveryStorage(
     private fun decodePart(value: String): String =
         Base64.decode(value, Base64.NO_WRAP).toString(StandardCharsets.UTF_8)
 
-    private fun entriesKey(): String = "$ENTRIES_KEY.${endpointNamespace(endpointProvider())}"
+    private fun entriesKey(): String = entriesKey(connectionProvider())
 
-    private fun endpointNamespace(endpoint: String?): String {
-        val value = endpoint?.takeIf(String::isNotBlank) ?: UNBOUND_ENDPOINT
-        val canonicalValue = runCatching { normalizeGatewayEndpoint(value) }.getOrDefault(value.trim())
-        return MessageDigest
-            .getInstance("SHA-256")
-            .digest(canonicalValue.toByteArray(StandardCharsets.UTF_8))
-            .joinToString(separator = "") { byte -> "%02x".format(Locale.ROOT, byte.toInt() and BYTE_MASK) }
-    }
+    private fun entriesKey(connectionId: ConnectionId?): String = "$ENTRIES_KEY.${connectionIdsNamespace(connectionId)}"
+
+    private fun connectionIdsNamespace(connectionId: ConnectionId?): String =
+        connectionId?.let(::connectionStorageNamespace) ?: UNBOUND_NAMESPACE
 
     private companion object {
         const val PREFERENCES_NAME = "gateway_run_recovery"
-        private const val BYTE_MASK = 0xFF
         const val ENTRIES_KEY = "entries"
         const val UNBOUND_ENDPOINT = "unbound"
+        val UNBOUND_NAMESPACE: String = legacyEndpointStorageNamespace(UNBOUND_ENDPOINT)
     }
 }

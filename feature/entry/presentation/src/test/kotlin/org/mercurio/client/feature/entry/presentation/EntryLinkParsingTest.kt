@@ -13,13 +13,13 @@ class EntryLinkParsingTest {
     @Test
     fun the_two_canonical_actions_parse() {
         assertEquals(EntryLink.Session("abc-123"), parseEntryLink("mercurio://session/abc-123"))
-        assertEquals(EntryLink.Compose, parseEntryLink("mercurio://compose"))
+        assertEquals(EntryLink.Compose(), parseEntryLink("mercurio://compose"))
     }
 
     @Test
     fun scheme_and_host_are_case_insensitive_and_a_trailing_slash_is_allowed() {
         assertEquals(EntryLink.Session("abc"), parseEntryLink("MERCURIO://SESSION/abc/"))
-        assertEquals(EntryLink.Compose, parseEntryLink("mercurio://compose/"))
+        assertEquals(EntryLink.Compose(), parseEntryLink("mercurio://compose/"))
     }
 
     @Test
@@ -43,6 +43,6 @@ class EntryLinkParsingTest {
     @Test
     fun an_unknown_query_or_fragment_is_ignored() {
         assertEquals(EntryLink.Session("abc"), parseEntryLink("mercurio://session/abc?ref=chat"))
-        assertEquals(EntryLink.Compose, parseEntryLink("mercurio://compose#top"))
+        assertEquals(EntryLink.Compose(), parseEntryLink("mercurio://compose#top"))
     }
 }

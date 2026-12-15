@@ -1,6 +1,7 @@
 package org.mercurio.client.feature.entry.presentation
 
 import kotlinx.coroutines.CancellationException
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.RunRecoveryEntry
 import org.mercurio.client.feature.entry.domain.SessionGatewayPort
 import org.mercurio.client.feature.entry.domain.SessionId
@@ -49,34 +50,34 @@ internal fun EntryStateHolder.loadInitialSessions(gateway: SessionGatewayPort) {
     }.start()
 }
 
-internal suspend fun EntryStateHolder.flushPendingRecoveryEntries(endpoint: String) {
+internal suspend fun EntryStateHolder.flushPendingRecoveryEntries(connectionId: ConnectionId) {
     val entries =
-        pendingDisconnectedRecoveryEntries.remove(endpoint).orEmpty().toList()
+        pendingDisconnectedRecoveryEntries.remove(connectionId).orEmpty().toList()
     entries.forEach { entry ->
-        if (persistOrQueueRecoveryEntry(endpoint, entry)) {
-            reconcilePersistedRecoveryEntryIfConnected(endpoint, entry)
+        if (persistOrQueueRecoveryEntry(connectionId, entry)) {
+            reconcilePersistedRecoveryEntryIfConnected(connectionId, entry)
         }
     }
 }
 
 internal suspend fun EntryStateHolder.persistOrQueueRecoveryEntry(
-    endpoint: String,
+    connectionId: ConnectionId,
     entry: RunRecoveryEntry,
 ): Boolean {
     val persistence =
         persistRunRecoveryEntry to runRecoveryRegistry
     if (persistence.first == null && persistence.second == null) return true
     return try {
-        persistence.first?.invoke(endpoint, entry)
+        persistence.first?.invoke(connectionId, entry)
             ?: persistence.second?.save(entry)
-            ?: error("No endpoint-scoped recovery writer is configured.")
+            ?: error("No connection-scoped recovery writer is configured.")
 
         true
     } catch (error: CancellationException) {
         throw error
     } catch (_: Exception) {
         pendingDisconnectedRecoveryEntries
-            .computeIfAbsent(endpoint) { ConcurrentHashMap.newKeySet() }
+            .computeIfAbsent(connectionId) { ConcurrentHashMap.newKeySet() }
             .add(entry)
 
         false
@@ -84,17 +85,17 @@ internal suspend fun EntryStateHolder.persistOrQueueRecoveryEntry(
 }
 
 internal suspend fun EntryStateHolder.removeRecoveryEntry(
-    endpoint: String?,
+    connectionId: ConnectionId?,
     entry: RunRecoveryEntry,
 ): Boolean =
     try {
-        if (endpoint != null) {
-            removeRunRecoveryEntry?.invoke(endpoint, entry) ?: runRecoveryRegistry?.remove(entry)
+        if (connectionId != null) {
+            removeRunRecoveryEntry?.invoke(connectionId, entry) ?: runRecoveryRegistry?.remove(entry)
         } else {
             runRecoveryRegistry?.remove(entry)
         }
 
-        forgetPendingRecoveryEntry(endpoint, entry)
+        forgetPendingRecoveryEntry(connectionId, entry)
 
         true
     } catch (error: CancellationException) {

@@ -21,7 +21,7 @@ internal fun EntryStateHolder.persistPendingCreatesOffThread(pendingCreates: Lis
 
 internal suspend fun EntryStateHolder.writePendingCreateMarkers(pendingCreates: List<PendingCreatePersistence>) {
     pendingCreates.forEach { pending ->
-        val submissionKey = PendingRunSubmissionKey(pending.key.endpoint, pending.key.sessionId)
+        val submissionKey = PendingRunSubmissionKey(pending.key.connectionId, pending.key.sessionId)
         val persisted =
             runCatching {
                 runSubmissionUncertaintyStore.add(

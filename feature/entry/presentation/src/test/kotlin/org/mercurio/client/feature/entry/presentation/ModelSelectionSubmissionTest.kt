@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayErrorCategory
 import org.mercurio.client.feature.entry.domain.GatewayException
 import org.mercurio.client.feature.entry.domain.ModelSelection
@@ -32,7 +33,7 @@ class ModelSelectionSubmissionTest {
                 val request = gateway.runCreateRequests.single()
                 assertEquals("deepseek-v4-flash", request.model)
                 assertEquals("medium", request.effort)
-                assertEquals(listOf("deepseek-v4-flash"), store.recents(ENDPOINT))
+                assertEquals(listOf("deepseek-v4-flash"), store.recents(connectionScopeFor(ENDPOINT)))
             } finally {
                 holder.close()
             }
@@ -45,7 +46,7 @@ class ModelSelectionSubmissionTest {
             val gateway = RetryFakeGateway(sessions = listOf(session))
             gateway.enqueueRun(Run(RunId("run-cleared"), session.id, "running"))
             val store = FakeModelSelectionStore(selection = ModelSelection("deepseek-v4-flash", "medium"))
-            store.clear(ENDPOINT)
+            store.clear(connectionScopeFor(ENDPOINT))
             val holder = retryHolder(gateway, modelSelectionStore = store)
 
             try {
@@ -218,23 +219,23 @@ class ModelSelectionSubmissionTest {
         private val recentIds = mutableListOf<String>()
         private val favoriteIds = mutableSetOf<String>()
 
-        override fun read(endpoint: String): ModelSelection? = selection
+        override fun read(connectionId: ConnectionId): ModelSelection? = selection
 
         override fun write(
-            endpoint: String,
+            connectionId: ConnectionId,
             selection: ModelSelection,
         ) {
             this.selection = selection
         }
 
-        override fun clear(endpoint: String) {
+        override fun clear(connectionId: ConnectionId) {
             selection = null
         }
 
-        override fun favorites(endpoint: String): Set<String> = favoriteIds.toSet()
+        override fun favorites(connectionId: ConnectionId): Set<String> = favoriteIds.toSet()
 
         override fun setFavorite(
-            endpoint: String,
+            connectionId: ConnectionId,
             modelId: String,
             favorite: Boolean,
         ) {
@@ -245,10 +246,10 @@ class ModelSelectionSubmissionTest {
             }
         }
 
-        override fun recents(endpoint: String): List<String> = recentIds.toList()
+        override fun recents(connectionId: ConnectionId): List<String> = recentIds.toList()
 
         override fun recordUse(
-            endpoint: String,
+            connectionId: ConnectionId,
             modelId: String,
         ) {
             recentIds.remove(modelId)

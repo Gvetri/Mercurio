@@ -260,7 +260,7 @@ internal suspend fun invokePersistedRecoveryEntry(
     endpoint: String,
     entry: RunRecoveryEntry,
 ) {
-    holder.reconcilePersistedRecoveryEntryIfConnected(endpoint, entry)
+    holder.reconcilePersistedRecoveryEntryIfConnected(holder.connectionScopeId(endpoint), entry)
 }
 
 internal class ReconciliationFakeGateway(

@@ -440,7 +440,7 @@ class MessageSubmissionStateHolderTest {
             val session = session("session-late-attempt")
             val run = Run(RunId("run-late-attempt"), session.id, "starting")
             val store = ProcessRunSubmissionUncertaintyStore
-            val key = PendingRunSubmissionKey("https://gateway.example/profile", session.id)
+            val key = PendingRunSubmissionKey(connectionScopeFor("https://gateway.example/profile"), session.id)
             store.remove(key)
             lateinit var holder: EntryStateHolder
             val gateway =

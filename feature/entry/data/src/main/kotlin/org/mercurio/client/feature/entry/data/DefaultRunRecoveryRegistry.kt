@@ -2,6 +2,7 @@ package org.mercurio.client.feature.entry.data
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.RunRecoveryEntry
 import org.mercurio.client.feature.entry.domain.RunRecoveryRegistry
 import org.mercurio.client.feature.entry.domain.isValid
@@ -32,6 +33,15 @@ class DefaultRunRecoveryRegistry(
 
     override suspend fun remove(entry: RunRecoveryEntry) {
         updateEntries { it - entry }
+    }
+
+    override suspend fun migrateLegacyEndpoint(
+        endpoint: String,
+        connectionId: ConnectionId,
+    ) {
+        writeMutex.withLock {
+            storage.migrateLegacyEndpoint(endpoint, connectionId)
+        }
     }
 
     suspend fun clear() {

@@ -7,6 +7,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.Run
 import org.mercurio.client.feature.entry.domain.RunRecoveryEntry
 import org.mercurio.client.feature.entry.domain.RunRecoveryRegistry
@@ -14,11 +15,11 @@ import org.mercurio.client.feature.entry.domain.isActive
 import org.mercurio.client.feature.entry.domain.isValid
 
 internal fun EntryStateHolder.claimRecoveryEntry(
-    endpoint: String,
+    connectionId: ConnectionId,
     entry: RunRecoveryEntry,
     expectedConnectionGeneration: Long,
 ): RecoveryClaim? {
-    val key = RecoveryEntryKey(endpoint, entry.sessionId, entry.runId)
+    val key = RecoveryEntryKey(connectionId, entry.sessionId, entry.runId)
     val canClaim =
         connectionGeneration == expectedConnectionGeneration &&
             key !in recoveryHandledEntries &&
@@ -77,7 +78,7 @@ internal fun EntryStateHolder.recoveryGatewayContextFor(expectedConnectionGenera
                 null
             } else {
                 RecoveryGatewayContext(
-                    endpoint = mutableUiState.value.endpoint,
+                    connectionId = connectionScopeId(),
                     sessionGateway = sessionGateway,
                     runGateway = runGateway,
                 )
@@ -105,7 +106,7 @@ internal suspend fun EntryStateHolder.claimRecoveryWorkItems(
         } else {
             entries.mapNotNull { entry ->
                 val claim =
-                    claimRecoveryEntry(recoveryContext.endpoint, entry, expectedConnectionGeneration)
+                    claimRecoveryEntry(recoveryContext.connectionId, entry, expectedConnectionGeneration)
                         ?: return@mapNotNull null
                 rememberRecoveredRun(
                     entry = entry,
@@ -166,7 +167,7 @@ internal suspend fun EntryStateHolder.runRecoveryWorkItem(
         )
     if (connectionGeneration == expectedConnectionGeneration) {
         recoveryHandledEntries +=
-            RecoveryEntryKey(recoveryContext.endpoint, entry.sessionId, entry.runId)
+            RecoveryEntryKey(recoveryContext.connectionId, entry.sessionId, entry.runId)
     }
 
     if (recoveredRun == null) {

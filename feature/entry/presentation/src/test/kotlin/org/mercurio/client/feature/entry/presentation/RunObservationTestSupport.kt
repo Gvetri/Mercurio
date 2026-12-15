@@ -13,6 +13,7 @@ import org.mercurio.client.feature.entry.data.DefaultGatewayConnectionRepository
 import org.mercurio.client.feature.entry.data.InMemoryGatewayConnectionDataSource
 import org.mercurio.client.feature.entry.domain.ApprovalAnswerOutcome
 import org.mercurio.client.feature.entry.domain.ClarificationAnswerOutcome
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayCapabilities
 import org.mercurio.client.feature.entry.domain.GatewayConnectionRepository
 import org.mercurio.client.feature.entry.domain.PublicBetaGatewayCapabilityManifest
@@ -38,7 +39,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 internal fun TestScope.observationHolder(
     gateway: ObservationScriptedGateway,
     recoveryRegistry: RunRecoveryRegistry? = null,
-    persistRunRecoveryEntry: (suspend (String, RunRecoveryEntry) -> Unit)? = null,
+    persistRunRecoveryEntry: (suspend (ConnectionId, RunRecoveryEntry) -> Unit)? = null,
 ): EntryStateHolder {
     val repository: GatewayConnectionRepository =
         DefaultGatewayConnectionRepository(InMemoryGatewayConnectionDataSource())

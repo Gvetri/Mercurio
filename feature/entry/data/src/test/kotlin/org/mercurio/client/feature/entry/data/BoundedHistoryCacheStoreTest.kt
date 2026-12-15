@@ -5,12 +5,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayHistoryMessage
 import org.mercurio.client.feature.entry.domain.GatewayHistoryToolCall
 import org.mercurio.client.feature.entry.domain.HISTORY_CACHE_MAX_MESSAGES
 import org.mercurio.client.feature.entry.domain.HistoryCacheKey
 import org.mercurio.client.feature.entry.domain.RunId
+import org.mercurio.client.feature.entry.domain.Session
 import org.mercurio.client.feature.entry.domain.SessionId
+import org.mercurio.client.feature.entry.domain.connectionStorageNamespace
+import org.mercurio.client.feature.entry.domain.legacyEndpointStorageNamespace
 import java.nio.charset.StandardCharsets
 import java.time.Duration
 import java.time.Instant
@@ -98,27 +102,78 @@ class BoundedHistoryCacheStoreTest {
         }
 
     @Test
-    fun sessions_are_namespaced_per_endpoint_and_never_readable_as_another_endpoints() =
+    fun two_profiles_on_one_host_never_read_each_others_transcripts() =
         runBlocking<Unit> {
-            val otherEndpointKey = HistoryCacheKey("https://gateway.example/b", SessionId("session-1"))
-
             store.write(SessionKeyA, historyMessages("alpha", 2))
 
-            assertEquals(historyMessages("alpha", 2), store.read(EndpointAliasKey))
-            assertTrue(store.read(otherEndpointKey).isEmpty())
+            assertTrue(store.read(BetaOnSameHostKey).isEmpty())
+
+            store.write(BetaOnSameHostKey, historyMessages("beta", 1))
+
+            assertEquals(historyMessages("alpha", 2), store.read(SessionKeyA))
+            assertEquals(historyMessages("beta", 1), store.read(BetaOnSameHostKey))
+            assertTrue(store.read(OtherConnectionKey).isEmpty())
         }
 
     @Test
-    fun clearing_one_endpoint_purges_only_that_endpoints_records() =
+    fun clearing_one_connection_purges_only_that_connections_records() =
         runBlocking<Unit> {
             store.write(SessionKeyA, historyMessages("alpha", 2))
-            store.write(OtherEndpointKey, historyMessages("gamma", 2))
+            store.write(BetaOnSameHostKey, historyMessages("beta", 2))
+            store.write(OtherConnectionKey, historyMessages("gamma", 2))
 
-            store.clearEndpoint("https://gateway.example/a")
+            store.clearForConnection(DefaultConnectionA)
 
             assertTrue(store.read(SessionKeyA).isEmpty())
-            assertTrue(store.read(EndpointAliasKey).isEmpty())
-            assertEquals(historyMessages("gamma", 2), store.read(OtherEndpointKey))
+            assertEquals(historyMessages("beta", 2), store.read(BetaOnSameHostKey))
+            assertEquals(historyMessages("gamma", 2), store.read(OtherConnectionKey))
+        }
+
+    @Test
+    fun migrating_legacy_endpoint_records_attaches_them_to_the_default_connection_only() =
+        runBlocking<Unit> {
+            seedLegacyRecords()
+            store.write(BetaOnSameHostKey, historyMessages("beta", 1))
+
+            store.migrateLegacyEndpoint(ENDPOINT_A, DefaultConnectionA)
+
+            assertEquals(historyMessages("alpha", 2), store.read(SessionKeyA))
+            assertEquals(LegacySessionList, store.readSessionList(DefaultConnectionA))
+            assertTrue(store.read(BetaOnSameHostKey).size == 1)
+            assertEquals(historyMessages("beta", 1), store.read(BetaOnSameHostKey))
+            assertTrue(legacySeeder().read(LegacySessionKeyA).isEmpty())
+            assertTrue(legacySeeder().readSessionList(LegacyNamespaceConnection).isEmpty())
+        }
+
+    @Test
+    fun the_legacy_migration_is_idempotent_and_drops_nothing() =
+        runBlocking<Unit> {
+            seedLegacyRecords()
+            val before = persistedRecords()
+
+            store.migrateLegacyEndpoint(ENDPOINT_A, DefaultConnectionA)
+            val afterFirst = persistedRecords()
+            store.migrateLegacyEndpoint(ENDPOINT_A, DefaultConnectionA)
+            val afterSecond = persistedRecords()
+
+            assertEquals(before.size, afterFirst.size)
+            assertEquals(before.map { it.message ?: it.sessionList }, afterFirst.map { it.message ?: it.sessionList })
+            assertEquals(afterFirst, afterSecond)
+            assertEquals(historyMessages("alpha", 2), store.read(SessionKeyA))
+            assertEquals(LegacySessionList, store.readSessionList(DefaultConnectionA))
+        }
+
+    @Test
+    fun migrating_legacy_records_never_overwrites_a_newer_connection_record() =
+        runBlocking<Unit> {
+            seedLegacyRecords()
+            store.write(SessionKeyA, historyMessages("fresh", 1))
+
+            store.migrateLegacyEndpoint(ENDPOINT_A, DefaultConnectionA)
+
+            assertEquals(historyMessages("fresh", 1), store.read(SessionKeyA))
+            assertEquals(LegacySessionList, store.readSessionList(DefaultConnectionA))
+            assertTrue(legacySeeder().read(LegacySessionKeyA).isEmpty())
         }
 
     @Test
@@ -220,6 +275,26 @@ class BoundedHistoryCacheStoreTest {
             assertEquals(historyMessages("alpha", 1), newStore().read(SessionKeyA))
         }
 
+    private suspend fun seedLegacyRecords() {
+        val seeder = legacySeeder()
+        seeder.write(LegacySessionKeyA, historyMessages("alpha", 2))
+        seeder.writeSessionList(LegacyNamespaceConnection, LegacySessionList)
+    }
+
+    private fun legacySeeder(): BoundedHistoryCacheStore =
+        BoundedHistoryCacheStore(
+            storage = storage,
+            cipher = cipher(),
+            connectionNamespace = { connectionId -> connectionId.value },
+            legacyEndpointNamespace = ::legacyEndpointStorageNamespace,
+            clock = clock::instant,
+        )
+
+    private fun persistedRecords(): List<CachedHistoryRecord> {
+        val record = EncryptedHistoryCacheRecord.decode(requireNotNull(storage.bytes))
+        return HistoryCacheRecords.decode(cipher().decrypt(record))
+    }
+
     private fun cipher(): AesGcmHistoryCacheCipher = AesGcmHistoryCacheCipher { key }
 
     private fun newStore(): BoundedHistoryCacheStore =
@@ -227,7 +302,6 @@ class BoundedHistoryCacheStoreTest {
             storage = storage,
             cipher = cipher(),
             clock = clock::instant,
-            endpointNamespace = { endpoint -> endpoint.lowercase() },
         )
 
     private fun historyMessages(
@@ -280,10 +354,29 @@ class BoundedHistoryCacheStoreTest {
 
     private companion object {
         const val BYTE_MASK = 0xFF
+        const val ENDPOINT_A = "https://gateway.example/a"
         val FIRST_INSTANT: Instant = Instant.parse("2026-10-20T10:00:00Z")
-        val SessionKeyA = HistoryCacheKey("https://gateway.example/a", SessionId("session-1"))
-        val EndpointAliasKey = HistoryCacheKey("https://GATEWAY.example/A", SessionId("session-1"))
-        val OtherEndpointKey = HistoryCacheKey("https://gateway.example/b", SessionId("session-1"))
-        val SessionKeyB = HistoryCacheKey("https://gateway.example/a", SessionId("session-2"))
+        val DefaultConnectionA: ConnectionId = ConnectionId.forConnection(ENDPOINT_A, "default")
+        val BetaOnSameHost: ConnectionId = ConnectionId.forConnection(ENDPOINT_A, "beta")
+        val OtherConnection: ConnectionId = ConnectionId.forConnection("https://gateway.example/b", "default")
+        val LegacyNamespaceConnection: ConnectionId = ConnectionId(legacyEndpointStorageNamespace(ENDPOINT_A))
+        val SessionKeyA = HistoryCacheKey(DefaultConnectionA, SessionId("session-1"))
+        val SessionKeyB = HistoryCacheKey(DefaultConnectionA, SessionId("session-2"))
+        val BetaOnSameHostKey = HistoryCacheKey(BetaOnSameHost, SessionId("session-1"))
+        val OtherConnectionKey = HistoryCacheKey(OtherConnection, SessionId("session-1"))
+        val LegacySessionKeyA = HistoryCacheKey(LegacyNamespaceConnection, SessionId("session-1"))
+        val LegacySessionList =
+            listOf(
+                Session(
+                    id = SessionId("session-1"),
+                    title = "Legacy title",
+                    preview = "Legacy preview",
+                    pinned = false,
+                ),
+            )
+
+        init {
+            check(connectionStorageNamespace(DefaultConnectionA) != legacyEndpointStorageNamespace(ENDPOINT_A))
+        }
     }
 }

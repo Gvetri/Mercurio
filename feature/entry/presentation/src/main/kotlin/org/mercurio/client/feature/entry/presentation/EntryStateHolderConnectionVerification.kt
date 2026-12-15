@@ -50,7 +50,7 @@ internal suspend fun EntryStateHolder.runVerification(
             LocalDiagnosticEventType.GATEWAY_CONNECTION_VERIFICATION,
             LocalDiagnosticStatus.SUCCEEDED,
         )
-        flushPendingRecoveryEntries(normalizedEndpoint)
+        flushPendingRecoveryEntries(connectionScopeId(normalizedEndpoint))
         startRunRecovery(requestConnectionGeneration)
         gateway?.let(::loadInitialSessions)
     } catch (error: CancellationException) {
@@ -113,7 +113,7 @@ internal suspend fun EntryStateHolder.connectVerifiedGateway(
                     normalizedEndpoint,
                     state.bearerCredential,
                 )
-            updateRunRecoveryEndpoint?.invoke(normalizedEndpoint)
+            updateRunRecoveryConnection?.invoke(connectionScopeId(normalizedEndpoint))
             sessionGateway = gateway
             runGateway =
                 runGatewayFactory?.invoke(
@@ -199,12 +199,12 @@ internal fun EntryStateHolder.removeGatewayConnection() {
 }
 
 internal fun EntryStateHolder.releaseGatewayConnection(): ReleasedConnectionState {
-    val endpoint = mutableUiState.value.endpoint
+    val connectionId = connectionScopeOrNull()
     credentialBeforeRotation = null
     val released =
         run {
             val releasedState = releaseGatewayConnectionState()
-            updateRunRecoveryEndpoint?.invoke(null)
+            updateRunRecoveryConnection?.invoke(null)
             val current = mutableUiState.value
             mutableUiState.value =
                 EntryState()
@@ -223,7 +223,9 @@ internal fun EntryStateHolder.releaseGatewayConnection(): ReleasedConnectionStat
         persistenceScope.launch(start = CoroutineStart.LAZY) {
             runCatchingSuspend { writePendingCreateMarkers(released.pendingCreates) }
             runCatchingSuspend { removeGatewayConnectionUseCase?.execute() }
-            runCatchingSuspend { clearEndpointStores(endpoint) }
+            if (connectionId != null) {
+                runCatchingSuspend { clearConnectionStores(connectionId) }
+            }
         }
     pendingRemovalJob = persistence
     persistence.start()
@@ -232,7 +234,7 @@ internal fun EntryStateHolder.releaseGatewayConnection(): ReleasedConnectionStat
 
 internal fun EntryStateHolder.releaseGatewayConnectionState(): ReleasedConnectionState =
     run {
-        rememberUnresolvedSessionMutations(mutableUiState.value.endpoint)
+        rememberUnresolvedSessionMutations()
         sessionRequestGeneration += 1
         connectionGeneration += 1
         val supersededJobs = listOfNotNull(verificationJob, reverificationJob, sessionJob, recoveryJob)

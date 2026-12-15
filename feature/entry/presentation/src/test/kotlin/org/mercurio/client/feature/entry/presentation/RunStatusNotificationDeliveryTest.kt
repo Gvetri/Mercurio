@@ -14,6 +14,8 @@ import org.mercurio.client.feature.entry.domain.RunRecoveryEntry
 import org.mercurio.client.feature.entry.domain.SessionHistory
 import java.util.concurrent.atomic.AtomicInteger
 
+private val NOTIFIED_CONNECTION = connectionScopeFor("https://gateway.example/profile")
+
 class RunStatusNotificationDeliveryTest {
     @Test
     fun run_creation_does_not_request_notification_permission_while_disabled() =
@@ -133,7 +135,10 @@ class RunStatusNotificationDeliveryTest {
                 awaitNotificationState(holder) {
                     it.sessionList?.openedSession?.latestRunState == RunPresentationState.SUCCEEDED
                 }
-                assertEquals(listOf(run.id to RunPresentationState.SUCCEEDED), notifier.posted.toList())
+                assertEquals(
+                    listOf(Triple(run.id, RunPresentationState.SUCCEEDED, NOTIFIED_CONNECTION)),
+                    notifier.posted.toList(),
+                )
                 val contents = holder.uiState.value.sessionList?.openedSession?.messages?.map { it.content }
                 assertEquals(listOf("Stable result"), contents)
             } finally {
@@ -194,7 +199,10 @@ class RunStatusNotificationDeliveryTest {
                 awaitNotificationState(holder) {
                     it.sessionList?.openedSession?.latestRunState == RunPresentationState.FAILED
                 }
-                assertEquals(listOf(run.id to RunPresentationState.FAILED), notifier.posted.toList())
+                assertEquals(
+                    listOf(Triple(run.id, RunPresentationState.FAILED, NOTIFIED_CONNECTION)),
+                    notifier.posted.toList(),
+                )
             } finally {
                 holder.close()
             }
@@ -354,7 +362,10 @@ class RunStatusNotificationDeliveryTest {
                 awaitNotificationState(holder) {
                     it.sessionList?.openedSession?.latestRunState == RunPresentationState.FAILED
                 }
-                assertEquals(listOf(run.id to RunPresentationState.FAILED), notifier.posted.toList())
+                assertEquals(
+                    listOf(Triple(run.id, RunPresentationState.FAILED, NOTIFIED_CONNECTION)),
+                    notifier.posted.toList(),
+                )
                 assertEquals(
                     listOf("Stable result"),
                     holder.uiState.value.sessionList?.openedSession?.messages?.map { it.content },

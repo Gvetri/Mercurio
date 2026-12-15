@@ -2,27 +2,27 @@ package org.mercurio.client.feature.entry.domain
 
 /** In-memory default used when no persisted selection store is provided. */
 object NoOpModelSelectionStore : ModelSelectionStore {
-    override fun read(endpoint: String): ModelSelection? = null
+    override fun read(connectionId: ConnectionId): ModelSelection? = null
 
     override fun write(
-        endpoint: String,
+        connectionId: ConnectionId,
         selection: ModelSelection,
     ) = Unit
 
-    override fun clear(endpoint: String) = Unit
+    override fun clear(connectionId: ConnectionId) = Unit
 
-    override fun favorites(endpoint: String): Set<String> = emptySet()
+    override fun favorites(connectionId: ConnectionId): Set<String> = emptySet()
 
     override fun setFavorite(
-        endpoint: String,
+        connectionId: ConnectionId,
         modelId: String,
         favorite: Boolean,
     ) = Unit
 
-    override fun recents(endpoint: String): List<String> = emptyList()
+    override fun recents(connectionId: ConnectionId): List<String> = emptyList()
 
     override fun recordUse(
-        endpoint: String,
+        connectionId: ConnectionId,
         modelId: String,
     ) = Unit
 }

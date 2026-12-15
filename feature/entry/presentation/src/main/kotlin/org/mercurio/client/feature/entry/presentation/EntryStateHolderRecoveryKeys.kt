@@ -1,5 +1,6 @@
 package org.mercurio.client.feature.entry.presentation
 
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.PendingRunSubmissionKey
 import org.mercurio.client.feature.entry.domain.RunId
 import org.mercurio.client.feature.entry.domain.RunRecoveryEntry
@@ -7,14 +8,13 @@ import org.mercurio.client.feature.entry.domain.SessionId
 
 internal fun EntryStateHolder.recoverySessionKey(
     sessionId: SessionId,
-    endpoint: String = mutableUiState.value.endpoint,
-): RecoverySessionKey = RecoverySessionKey(endpoint, sessionId)
+    connectionId: ConnectionId = connectionScopeId(),
+): RecoverySessionKey = RecoverySessionKey(connectionId, sessionId)
 
-internal fun EntryStateHolder.rememberUnresolvedSessionMutations(endpoint: String) {
-    if (endpoint.isBlank()) return
+internal fun EntryStateHolder.rememberUnresolvedSessionMutations(connectionId: ConnectionId = connectionScopeId()) {
     mutableUiState.value.sessionList?.sessionMutations?.forEach { (sessionId, mutation) ->
         val action = mutation.pendingAction ?: return@forEach
-        unresolvedSessionMutations[RecoverySessionKey(endpoint, sessionId)] =
+        unresolvedSessionMutations[RecoverySessionKey(connectionId, sessionId)] =
             mutation.copy(
                 rename =
                     mutation.rename?.copy(
@@ -32,10 +32,10 @@ internal fun EntryStateHolder.rememberUnresolvedSessionMutations(endpoint: Strin
 internal fun EntryStateHolder.restoreUnresolvedSessionMutations(
     mutations: Map<SessionId, SessionMutationUiState>,
 ): Map<SessionId, SessionMutationUiState> {
-    val endpoint = mutableUiState.value.endpoint
+    val connectionId = connectionScopeId()
     return mutations +
         unresolvedSessionMutations
-            .filterKeys { it.endpoint == endpoint }
+            .filterKeys { it.connectionId == connectionId }
             .mapKeys { (key, _) -> key.sessionId }
 }
 
@@ -51,15 +51,15 @@ internal fun EntryStateHolder.retainSessionMutation(
 
 internal fun EntryStateHolder.pendingRunSubmissionKey(
     sessionId: SessionId,
-    endpoint: String = mutableUiState.value.endpoint,
-): PendingRunSubmissionKey = PendingRunSubmissionKey(endpoint, sessionId)
+    connectionId: ConnectionId = connectionScopeId(),
+): PendingRunSubmissionKey = PendingRunSubmissionKey(connectionId, sessionId)
 
 internal fun EntryStateHolder.forgetPendingRecoveryEntry(
-    endpoint: String?,
+    connectionId: ConnectionId?,
     entry: RunRecoveryEntry,
 ) {
-    if (endpoint == null) return
-    pendingDisconnectedRecoveryEntries.computeIfPresent(endpoint) { _, entries ->
+    if (connectionId == null) return
+    pendingDisconnectedRecoveryEntries.computeIfPresent(connectionId) { _, entries ->
         entries.remove(entry)
         entries.takeIf(Collection<RunRecoveryEntry>::isNotEmpty)
     }
@@ -81,12 +81,12 @@ internal fun EntryStateHolder.forgetUnresolvedLocalRun(
 }
 
 internal fun EntryStateHolder.rememberUnresolvedLocalRun(
-    endpoint: String,
+    connectionId: ConnectionId,
     sessionId: SessionId,
     runId: RunId,
     attemptId: String,
 ) {
-    val key = RecoverySessionKey(endpoint, sessionId)
+    val key = RecoverySessionKey(connectionId, sessionId)
     unresolvedLocalRunIds.getOrPut(key, ::mutableSetOf).add(runId)
     unresolvedLocalRunAttempts.getOrPut(key, ::mutableMapOf)[runId] = attemptId
 }

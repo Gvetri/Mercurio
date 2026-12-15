@@ -9,6 +9,7 @@ import org.mercurio.client.feature.entry.application.InstallNightlyUpdate
 import org.mercurio.client.feature.entry.application.RecoverNightlyUpdate
 import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
 import org.mercurio.client.feature.entry.application.SingleFlightConnectionReverifier
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsent
 import org.mercurio.client.feature.entry.domain.ErrorReportingConsentStore
 import org.mercurio.client.feature.entry.domain.HistoryCacheStore
@@ -31,9 +32,11 @@ data class EntryStateHolderDependencies(
     val savedConnectionReverifier: SingleFlightConnectionReverifier? = null,
     val errorReportingFactory: ((ErrorReportingConsent) -> ErrorReporting)? = null,
     val runRecoveryRegistry: RunRecoveryRegistry? = null,
-    val updateRunRecoveryEndpoint: ((String?) -> Unit)? = null,
-    val persistRunRecoveryEntry: (suspend (String, RunRecoveryEntry) -> Unit)? = null,
-    val removeRunRecoveryEntry: (suspend (String, RunRecoveryEntry) -> Unit)? = null,
+    val activeConnectionId: (() -> ConnectionId?)? = null,
+    val migrateLegacyScopedData: (suspend () -> Unit)? = null,
+    val updateRunRecoveryConnection: ((ConnectionId?) -> Unit)? = null,
+    val persistRunRecoveryEntry: (suspend (ConnectionId, RunRecoveryEntry) -> Unit)? = null,
+    val removeRunRecoveryEntry: (suspend (ConnectionId, RunRecoveryEntry) -> Unit)? = null,
     val removeGatewayConnectionUseCase: RemoveGatewayConnection? = null,
     val runSubmissionUncertaintyStore: RunSubmissionUncertaintyStore = NoOpRunSubmissionUncertaintyStore,
     val sessionDraftStore: SessionDraftStore = NoOpSessionDraftStore,

@@ -2,18 +2,17 @@ package org.mercurio.client.feature.entry.wiring
 
 import android.content.Context
 import android.util.Base64
-import org.mercurio.client.feature.entry.application.normalizeGatewayEndpoint
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.ModelSelection
 import org.mercurio.client.feature.entry.domain.ModelSelectionStore
+import org.mercurio.client.feature.entry.domain.connectionStorageNamespace
 import java.nio.charset.StandardCharsets
-import java.security.MessageDigest
-import java.util.Locale
 
 /**
- * Persists the per-endpoint Run model override, favorite model IDs, and recently used
+ * Persists the per-connection Run model override, favorite model IDs, and recently used
  * model IDs in the same SharedPreferences tier as the composer drafts. Records are
- * namespaced by the normalized Gateway endpoint so selections never leak across
- * endpoints; a cleared override returns submissions to the server default.
+ * namespaced by the connection id so selections never leak across connections, even on one
+ * host; a cleared override returns submissions to the server default.
  */
 class SharedPreferencesModelSelectionStore(
     context: Context,
@@ -24,66 +23,66 @@ class SharedPreferencesModelSelectionStore(
             Context.MODE_PRIVATE,
         )
 
-    override fun read(endpoint: String): ModelSelection? {
-        val model = preferences.getString(ModelSelectionKeys.modelKey(endpoint), null) ?: return null
+    override fun read(connectionId: ConnectionId): ModelSelection? {
+        val model = preferences.getString(ModelSelectionKeys.modelKey(connectionId), null) ?: return null
         return ModelSelection(
             model = model,
-            effort = preferences.getString(ModelSelectionKeys.effortKey(endpoint), null),
+            effort = preferences.getString(ModelSelectionKeys.effortKey(connectionId), null),
         )
     }
 
     override fun write(
-        endpoint: String,
+        connectionId: ConnectionId,
         selection: ModelSelection,
     ) {
-        val editor = preferences.edit().putString(ModelSelectionKeys.modelKey(endpoint), selection.model)
+        val editor = preferences.edit().putString(ModelSelectionKeys.modelKey(connectionId), selection.model)
         val effort = selection.effort
         if (effort == null) {
-            editor.remove(ModelSelectionKeys.effortKey(endpoint))
+            editor.remove(ModelSelectionKeys.effortKey(connectionId))
         } else {
-            editor.putString(ModelSelectionKeys.effortKey(endpoint), effort)
+            editor.putString(ModelSelectionKeys.effortKey(connectionId), effort)
         }
         editor.apply()
     }
 
-    override fun clear(endpoint: String) {
-        removePrefixed(ModelSelectionKeys.selectionNamespacePrefix(endpoint))
+    override fun clear(connectionId: ConnectionId) {
+        removePrefixed(ModelSelectionKeys.selectionNamespacePrefix(connectionId))
     }
 
-    override fun favorites(endpoint: String): Set<String> =
-        preferences.getStringSet(ModelSelectionKeys.favoritesKey(endpoint), emptySet())?.toSet().orEmpty()
+    override fun favorites(connectionId: ConnectionId): Set<String> =
+        preferences.getStringSet(ModelSelectionKeys.favoritesKey(connectionId), emptySet())?.toSet().orEmpty()
 
     override fun setFavorite(
-        endpoint: String,
+        connectionId: ConnectionId,
         modelId: String,
         favorite: Boolean,
     ) {
         val updated =
-            favorites(endpoint).toMutableSet().apply {
+            favorites(connectionId).toMutableSet().apply {
                 if (favorite) add(modelId) else remove(modelId)
             }
-        preferences.edit().putStringSet(ModelSelectionKeys.favoritesKey(endpoint), updated).apply()
+        preferences.edit().putStringSet(ModelSelectionKeys.favoritesKey(connectionId), updated).apply()
     }
 
-    override fun recents(endpoint: String): List<String> =
+    override fun recents(connectionId: ConnectionId): List<String> =
         preferences
-            .getString(ModelSelectionKeys.recentsKey(endpoint), null)
+            .getString(ModelSelectionKeys.recentsKey(connectionId), null)
             ?.split(ModelSelectionKeys.RECENT_SEPARATOR)
             ?.filter(String::isNotEmpty)
             ?.map(ModelSelectionKeys::decodePart)
             .orEmpty()
 
     override fun recordUse(
-        endpoint: String,
+        connectionId: ConnectionId,
         modelId: String,
     ) {
         val updated =
-            (listOf(modelId) + recents(endpoint).filterNot { it == modelId })
+            (listOf(modelId) + recents(connectionId).filterNot { it == modelId })
                 .take(ModelSelectionKeys.MAX_RECENT_MODELS)
         preferences
             .edit()
             .putString(
-                ModelSelectionKeys.recentsKey(endpoint),
+                ModelSelectionKeys.recentsKey(connectionId),
                 updated.joinToString(
                     ModelSelectionKeys.RECENT_SEPARATOR,
                     transform = ModelSelectionKeys::encodePart,
@@ -92,8 +91,34 @@ class SharedPreferencesModelSelectionStore(
             .apply()
     }
 
-    override fun clearEndpoint(endpoint: String) {
-        ModelSelectionKeys.endpointPrefixes(endpoint).forEach(::removePrefixed)
+    override fun clearForConnection(connectionId: ConnectionId) {
+        ModelSelectionKeys.connectionPrefixes(connectionId).forEach(::removePrefixed)
+    }
+
+    override fun migrateLegacyEndpoint(
+        endpoint: String,
+        connectionId: ConnectionId,
+    ) {
+        val legacyNamespace = legacyEndpointScopeNamespace(endpoint)
+        val targetNamespace = connectionStorageNamespace(connectionId)
+        val editor = preferences.edit()
+        var changed = false
+        preferences.all.forEach { (key, value) ->
+            val targetKey = ModelSelectionKeys.migratedKey(key, legacyNamespace, targetNamespace) ?: return@forEach
+            if (!preferences.contains(targetKey)) {
+                when (value) {
+                    is String -> editor.putString(targetKey, value)
+                    is Set<*> -> editor.putStringSet(targetKey, value.filterIsInstance<String>().toSet())
+                }
+            }
+            editor.remove(key)
+            changed = true
+        }
+        if (changed) {
+            check(editor.commit()) {
+                "Could not migrate the persisted model selection records."
+            }
+        }
     }
 
     private fun removePrefixed(prefix: String) {
@@ -119,25 +144,33 @@ private object ModelSelectionKeys {
     private const val MODEL_RECORD = "model"
     private const val EFFORT_RECORD = "effort"
     private const val IDS_RECORD = "ids"
-    private const val BYTE_MASK = 0xFF
 
-    fun selectionNamespacePrefix(endpoint: String) = "$SELECTION_RECORDS.${endpointNamespace(endpoint)}."
+    fun selectionNamespacePrefix(connectionId: ConnectionId) =
+        "$SELECTION_RECORDS.${connectionNamespace(connectionId)}."
 
-    fun modelKey(endpoint: String) = "${selectionNamespacePrefix(endpoint)}$MODEL_RECORD"
+    fun modelKey(connectionId: ConnectionId) = "${selectionNamespacePrefix(connectionId)}$MODEL_RECORD"
 
-    fun effortKey(endpoint: String) = "${selectionNamespacePrefix(endpoint)}$EFFORT_RECORD"
+    fun effortKey(connectionId: ConnectionId) = "${selectionNamespacePrefix(connectionId)}$EFFORT_RECORD"
 
-    fun favoritesKey(endpoint: String) = "$FAVORITES_RECORDS.${endpointNamespace(endpoint)}.$IDS_RECORD"
+    fun favoritesKey(connectionId: ConnectionId) = "$FAVORITES_RECORDS.${connectionNamespace(connectionId)}.$IDS_RECORD"
 
-    fun recentsKey(endpoint: String) = "$RECENTS_RECORDS.${endpointNamespace(endpoint)}.$IDS_RECORD"
+    fun recentsKey(connectionId: ConnectionId) = "$RECENTS_RECORDS.${connectionNamespace(connectionId)}.$IDS_RECORD"
 
-    fun endpointPrefixes(endpoint: String): List<String> {
-        val namespace = endpointNamespace(endpoint)
-        return listOf(
-            "$SELECTION_RECORDS.$namespace.",
-            "$FAVORITES_RECORDS.$namespace.",
-            "$RECENTS_RECORDS.$namespace.",
-        )
+    fun connectionPrefixes(connectionId: ConnectionId): List<String> {
+        val namespace = connectionNamespace(connectionId)
+        return recordPrefixes(namespace)
+    }
+
+    fun migratedKey(
+        key: String,
+        legacyNamespace: String,
+        targetNamespace: String,
+    ): String? {
+        val category =
+            recordCategories.firstOrNull { candidate -> key.startsWith("$candidate.$legacyNamespace.") }
+                ?: return null
+        val legacyPrefix = "$category.$legacyNamespace."
+        return "$category.$targetNamespace.${key.removePrefix(legacyPrefix)}"
     }
 
     fun encodePart(value: String): String =
@@ -145,11 +178,10 @@ private object ModelSelectionKeys {
 
     fun decodePart(value: String): String = String(Base64.decode(value, Base64.NO_WRAP), StandardCharsets.UTF_8)
 
-    private fun endpointNamespace(endpoint: String): String {
-        val canonicalEndpoint = runCatching { normalizeGatewayEndpoint(endpoint) }.getOrDefault(endpoint.trim())
-        return MessageDigest
-            .getInstance("SHA-256")
-            .digest(canonicalEndpoint.toByteArray(StandardCharsets.UTF_8))
-            .joinToString(separator = "") { byte -> "%02x".format(Locale.ROOT, byte.toInt() and BYTE_MASK) }
-    }
+    private fun recordPrefixes(namespace: String): List<String> =
+        recordCategories.map { category -> "$category.$namespace." }
+
+    private val recordCategories = listOf(SELECTION_RECORDS, FAVORITES_RECORDS, RECENTS_RECORDS)
+
+    private fun connectionNamespace(connectionId: ConnectionId): String = connectionStorageNamespace(connectionId)
 }

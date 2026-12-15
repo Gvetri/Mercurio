@@ -9,18 +9,18 @@ import kotlin.coroutines.startCoroutine
 class HistoryCacheNoOpPortTest {
     @Test
     fun the_in_memory_default_holds_no_session_lists_and_stays_inert() {
-        val endpoint = "https://gateway.example"
+        val connectionId = ConnectionId.forConnection("https://gateway.example", "default")
 
-        assertTrue(NoOpHistoryCacheStore.readSessionList(endpoint).isEmpty())
+        assertTrue(NoOpHistoryCacheStore.readSessionList(connectionId).isEmpty())
 
         runSuspend {
             NoOpHistoryCacheStore.writeSessionList(
-                endpoint,
+                connectionId,
                 listOf(Session(SessionId("session-1"), "Title", null, false)),
             )
         }
 
-        assertTrue(NoOpHistoryCacheStore.readSessionList(endpoint).isEmpty())
+        assertTrue(NoOpHistoryCacheStore.readSessionList(connectionId).isEmpty())
     }
 }
 

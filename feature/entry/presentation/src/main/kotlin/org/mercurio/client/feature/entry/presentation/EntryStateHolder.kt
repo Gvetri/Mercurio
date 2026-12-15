@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.application.VerifyGatewayConnection
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.ModelGatewayPort
 import org.mercurio.client.feature.entry.domain.ModelSelection
 import org.mercurio.client.feature.entry.domain.NightlyArtifact
@@ -43,7 +44,9 @@ class EntryStateHolder(
     internal val savedConnectionReverifier = dependencies.savedConnectionReverifier
     internal val errorReportingFactory = dependencies.errorReportingFactory
     internal val runRecoveryRegistry = dependencies.runRecoveryRegistry
-    internal val updateRunRecoveryEndpoint = dependencies.updateRunRecoveryEndpoint
+    internal val activeConnectionId = dependencies.activeConnectionId
+    internal val migrateLegacyScopedData = dependencies.migrateLegacyScopedData
+    internal val updateRunRecoveryConnection = dependencies.updateRunRecoveryConnection
     internal val persistRunRecoveryEntry = dependencies.persistRunRecoveryEntry
     internal val removeRunRecoveryEntry = dependencies.removeRunRecoveryEntry
     internal val removeGatewayConnectionUseCase = dependencies.removeGatewayConnectionUseCase
@@ -131,7 +134,7 @@ class EntryStateHolder(
     internal val sessionDraftRevisions = ConcurrentHashMap<SessionId, Long>()
     internal val sessionSendErrors = mutableMapOf<SessionId, MessageSendErrorCategory>()
     internal val pendingRunDrafts = mutableMapOf<SessionId, PendingDraft>()
-    internal val pendingDisconnectedRecoveryEntries = ConcurrentHashMap<String, MutableSet<RunRecoveryEntry>>()
+    internal val pendingDisconnectedRecoveryEntries = ConcurrentHashMap<ConnectionId, MutableSet<RunRecoveryEntry>>()
     internal val connectionRecoveryJobs: MutableSet<Job> = ConcurrentHashMap.newKeySet()
     internal val connectionRecoverySessionCounts: MutableMap<SessionId, Int> = ConcurrentHashMap()
     internal val connectionRecoveryFailedSessions: MutableSet<SessionId> = ConcurrentHashMap.newKeySet()
@@ -172,7 +175,7 @@ class EntryStateHolder(
     internal val pendingTimedOutSends = ConcurrentHashMap<SessionId, TimedOutSendRecovery>()
     internal val reconcilingSessions = mutableMapOf<SessionId, Long>()
     internal val unknownResolutionAttempts = mutableMapOf<Pair<SessionId, RunId>, Long>()
-    internal val notifiedTerminalRunIds = mutableSetOf<RunId>()
+    internal val notifiedTerminalRunIds = mutableSetOf<Pair<ConnectionId, RunId>>()
 
     internal val stateChangeCommands = Channel<StateChangeCommand>(Channel.UNLIMITED)
 

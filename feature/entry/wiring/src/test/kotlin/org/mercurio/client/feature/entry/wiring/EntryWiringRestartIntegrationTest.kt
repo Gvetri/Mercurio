@@ -17,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mercurio.client.feature.entry.domain.ConnectionId
 import org.mercurio.client.feature.entry.domain.GatewayCapabilities
 import org.mercurio.client.feature.entry.domain.GatewayCredentialStore
 import org.mercurio.client.feature.entry.domain.GatewayHistoryMessage
@@ -56,7 +57,8 @@ class EntryWiringRestartIntegrationTest {
     @Before
     fun clearSharedSubmissionState() {
         val context = RuntimeEnvironment.getApplication()
-        val key = PendingRunSubmissionKey("https://gateway.example/profile", RestartGateway.SESSION_ID)
+        val key =
+            PendingRunSubmissionKey(connectionScopeFor("https://gateway.example/profile"), RestartGateway.SESSION_ID)
         runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).remove(key) }
     }
 
@@ -84,9 +86,9 @@ class EntryWiringRestartIntegrationTest {
         val context = RuntimeEnvironment.getApplication()
         val gateway = RestartGateway()
         val endpoint = "https://gateway.example/profile"
-        val storage = SharedPreferencesRunRecoveryStorage(context) { endpoint }
+        val storage = SharedPreferencesRunRecoveryStorage(context) { connectionScopeFor(endpoint) }
         val otherEndpointStorage =
-            SharedPreferencesRunRecoveryStorage(context) { "https://other-gateway.example/profile" }
+            SharedPreferencesRunRecoveryStorage(context) { connectionScopeFor("https://other-gateway.example/profile") }
         storage.clearForTest()
         otherEndpointStorage.clearForTest()
         try {
@@ -132,7 +134,7 @@ class EntryWiringRestartIntegrationTest {
         val context = RuntimeEnvironment.getApplication()
         val gateway = RestartGateway()
         val endpoint = "https://gateway.example/profile"
-        val storage = SharedPreferencesRunRecoveryStorage(context) { endpoint }
+        val storage = SharedPreferencesRunRecoveryStorage(context) { connectionScopeFor(endpoint) }
         storage.clearForTest()
         try {
             val firstHolder = createHolder(context, gateway)
@@ -183,7 +185,7 @@ class EntryWiringRestartIntegrationTest {
         val context = RuntimeEnvironment.getApplication()
         val gateway = RestartGateway()
         val endpoint = "https://gateway.example/profile"
-        val storage = SharedPreferencesRunRecoveryStorage(context) { endpoint }
+        val storage = SharedPreferencesRunRecoveryStorage(context) { connectionScopeFor(endpoint) }
         storage.clearForTest()
         try {
             val firstHolder = createHolder(context, gateway)
@@ -224,7 +226,7 @@ class EntryWiringRestartIntegrationTest {
         val context = RuntimeEnvironment.getApplication()
         val gateway = RestartGateway()
         val endpoint = "https://gateway.example/profile"
-        val storage = SharedPreferencesRunRecoveryStorage(context) { endpoint }
+        val storage = SharedPreferencesRunRecoveryStorage(context) { connectionScopeFor(endpoint) }
         storage.clearForTest()
         val holder = createHolder(context, gateway)
         try {
@@ -250,8 +252,8 @@ class EntryWiringRestartIntegrationTest {
         val context = RuntimeEnvironment.getApplication()
         val gateway = RestartGateway()
         val endpoint = "https://gateway.example/profile"
-        val storage = SharedPreferencesRunRecoveryStorage(context) { endpoint }
-        val uncertaintyKey = PendingRunSubmissionKey(endpoint, RestartGateway.SESSION_ID)
+        val storage = SharedPreferencesRunRecoveryStorage(context) { connectionScopeFor(endpoint) }
+        val uncertaintyKey = PendingRunSubmissionKey(connectionScopeFor(endpoint), RestartGateway.SESSION_ID)
         storage.clearForTest()
         runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey) }
         try {
@@ -296,8 +298,8 @@ class EntryWiringRestartIntegrationTest {
         val context = RuntimeEnvironment.getApplication()
         val gateway = RestartGateway()
         val endpoint = "https://gateway.example/profile"
-        val uncertaintyKey = PendingRunSubmissionKey(endpoint, RestartGateway.SESSION_ID)
-        val storage = SharedPreferencesRunRecoveryStorage(context) { endpoint }
+        val uncertaintyKey = PendingRunSubmissionKey(connectionScopeFor(endpoint), RestartGateway.SESSION_ID)
+        val storage = SharedPreferencesRunRecoveryStorage(context) { connectionScopeFor(endpoint) }
         storage.clearForTest()
         runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey) }
         try {
@@ -341,8 +343,8 @@ class EntryWiringRestartIntegrationTest {
         val context = RuntimeEnvironment.getApplication()
         val gateway = RestartGateway()
         val endpoint = "https://gateway.example/profile"
-        val storage = SharedPreferencesRunRecoveryStorage(context) { endpoint }
-        val uncertaintyKey = PendingRunSubmissionKey(endpoint, RestartGateway.SESSION_ID)
+        val storage = SharedPreferencesRunRecoveryStorage(context) { connectionScopeFor(endpoint) }
+        val uncertaintyKey = PendingRunSubmissionKey(connectionScopeFor(endpoint), RestartGateway.SESSION_ID)
         val knownRun = gateway.externalRun
         val submittedRun = gateway.activeRun
         storage.clearForTest()
@@ -386,8 +388,8 @@ class EntryWiringRestartIntegrationTest {
         val context = RuntimeEnvironment.getApplication()
         val gateway = RestartGateway()
         val endpoint = "https://gateway.example/profile"
-        val uncertaintyKey = PendingRunSubmissionKey(endpoint, RestartGateway.SESSION_ID)
-        val storage = SharedPreferencesRunRecoveryStorage(context) { endpoint }
+        val uncertaintyKey = PendingRunSubmissionKey(connectionScopeFor(endpoint), RestartGateway.SESSION_ID)
+        val storage = SharedPreferencesRunRecoveryStorage(context) { connectionScopeFor(endpoint) }
         storage.clearForTest()
         runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey) }
         try {
@@ -436,8 +438,8 @@ class EntryWiringRestartIntegrationTest {
         val context = RuntimeEnvironment.getApplication()
         val gateway = RestartGateway()
         val endpoint = "https://gateway.example/profile"
-        val uncertaintyKey = PendingRunSubmissionKey(endpoint, RestartGateway.SESSION_ID)
-        val storage = SharedPreferencesRunRecoveryStorage(context) { endpoint }
+        val uncertaintyKey = PendingRunSubmissionKey(connectionScopeFor(endpoint), RestartGateway.SESSION_ID)
+        val storage = SharedPreferencesRunRecoveryStorage(context) { connectionScopeFor(endpoint) }
         val dispatcher = PausingDispatcher()
         storage.clearForTest()
         runBlocking { SharedPreferencesRunSubmissionUncertaintyStore(context).remove(uncertaintyKey) }
@@ -497,7 +499,8 @@ class EntryWiringRestartIntegrationTest {
     @Test
     fun production_wiring_sends_after_a_leftover_unresolved_submission_is_cleared() {
         val context = RuntimeEnvironment.getApplication()
-        val key = PendingRunSubmissionKey("https://gateway.example/profile", RestartGateway.SESSION_ID)
+        val key =
+            PendingRunSubmissionKey(connectionScopeFor("https://gateway.example/profile"), RestartGateway.SESSION_ID)
         val store = SharedPreferencesRunSubmissionUncertaintyStore(context)
         runBlocking { store.remove(key) }
         runBlocking { store.add(key, emptySet(), "leftover-attempt") }
@@ -849,7 +852,7 @@ class EntryWiringRestartIntegrationTest {
 
     private class InMemoryHistoryCacheStore : HistoryCacheStore {
         private val transcripts = mutableMapOf<HistoryCacheKey, List<GatewayHistoryMessage>>()
-        private val sessionLists = mutableMapOf<String, List<Session>>()
+        private val sessionLists = mutableMapOf<ConnectionId, List<Session>>()
 
         override fun read(key: HistoryCacheKey): List<GatewayHistoryMessage> = transcripts[key].orEmpty()
 
@@ -860,18 +863,18 @@ class EntryWiringRestartIntegrationTest {
             transcripts[key] = messages
         }
 
-        override fun readSessionList(endpoint: String): List<Session> = sessionLists[endpoint].orEmpty()
+        override fun readSessionList(connectionId: ConnectionId): List<Session> = sessionLists[connectionId].orEmpty()
 
         override suspend fun writeSessionList(
-            endpoint: String,
+            connectionId: ConnectionId,
             sessions: List<Session>,
         ) {
-            sessionLists[endpoint] = sessions
+            sessionLists[connectionId] = sessions
         }
 
-        override suspend fun clearEndpoint(endpoint: String) {
-            sessionLists.remove(endpoint)
-            transcripts.keys.removeAll { it.endpoint == endpoint }
+        override suspend fun clearForConnection(connectionId: ConnectionId) {
+            sessionLists.remove(connectionId)
+            transcripts.keys.removeAll { it.connectionId == connectionId }
         }
 
         override suspend fun clear() {

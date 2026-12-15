@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import org.mercurio.client.feature.entry.domain.LinkPreviewPort
 import org.mercurio.client.feature.entry.domain.MessageImagePort
+import org.mercurio.client.feature.entry.domain.RUN_STATUS_NOTIFICATION_EXTRA_CONNECTION_ID
+import org.mercurio.client.feature.entry.domain.RUN_STATUS_NOTIFICATION_EXTRA_SESSION_ID
 import org.mercurio.client.feature.entry.presentation.EntryStateHolder
 import org.mercurio.client.feature.entry.presentation.EntryUiEvent
 import org.mercurio.client.feature.entry.wiring.EntryHostActions
@@ -64,6 +66,7 @@ class MainActivity : FragmentActivity() {
                 storagePermissionRequests.tryEmit(Unit)
             }
         linkPreviewPort = EntryWiring.createLinkPreviewPort()
+        notificationRouteEvent(intent)?.let(entryStateHolder::onEvent)
         applyInboundLink(intent)
         applySharedText(intent)
         holdStartingWindowUntilStartupApplies()
@@ -105,6 +108,7 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        notificationRouteEvent(intent)?.let(entryStateHolder::onEvent)
         applyInboundLink(intent)
         applySharedText(intent)
     }
@@ -194,5 +198,16 @@ class MainActivity : FragmentActivity() {
                 )
                 .build(),
         )
+    }
+}
+
+private fun notificationRouteEvent(inbound: Intent?): EntryUiEvent.NotificationRoute? {
+    val extras = inbound?.extras ?: return null
+    val connectionId = extras.getString(RUN_STATUS_NOTIFICATION_EXTRA_CONNECTION_ID)
+    val sessionId = extras.getString(RUN_STATUS_NOTIFICATION_EXTRA_SESSION_ID)
+    return if (connectionId == null && sessionId == null) {
+        null
+    } else {
+        EntryUiEvent.NotificationRoute(connectionId, sessionId)
     }
 }
