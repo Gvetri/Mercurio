@@ -24,10 +24,14 @@ data class JourneyScenario(
     val holdCreateMs: Int? = null,
     val modelCatalog: JourneyModelCatalog? = null,
     val modelCatalogRow: JourneyModelCatalogRow? = null,
+    val profiles: List<JourneyProfile> = emptyList(),
 ) {
     init {
         require(name.matches(Regex("[a-z][a-z0-9-]*"))) {
             "Journey scenario names must use lowercase kebab-case."
+        }
+        require(profiles.map(JourneyProfile::name).distinct().size == profiles.size) {
+            "Journey scenario profile names must be unique."
         }
         require(port in MIN_PORT..MAX_PORT) { "Journey scenario port must be valid." }
         require(capabilities.isNotEmpty()) { "Journey scenarios must declare capabilities." }

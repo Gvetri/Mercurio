@@ -114,12 +114,7 @@ class JourneyGatewayProcess private constructor(
                 recordErrorReports(exchange, behavior)
             }
             server.createContext("/v1/capabilities") { exchange ->
-                record(exchange, behavior)
-                if (unauthorized(exchange, behavior)) {
-                    respond(exchange, HTTP_UNAUTHORIZED, """{"error":"unauthorized"}""")
-                } else {
-                    respond(exchange, HTTP_OK, JourneyGatewayJson.capabilitiesJson(scenario))
-                }
+                handleCapabilities(exchange, behavior)
             }
             server.createContext("/api/sessions") { exchange ->
                 JourneyGatewayRoutes.handleSessionList(exchange, behavior)
@@ -135,6 +130,7 @@ class JourneyGatewayProcess private constructor(
             server.createContext("/v1/runs") { exchange ->
                 JourneyGatewayRoutes.handleRuns(exchange, behavior)
             }
+            JourneyProfileRouter.register(server, scenario, behavior)
             server.createContext("/") { exchange ->
                 record(exchange, behavior)
                 respond(exchange, HTTP_NOT_FOUND, """{"error":"not-found"}""")

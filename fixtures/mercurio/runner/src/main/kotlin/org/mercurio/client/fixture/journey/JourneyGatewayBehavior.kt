@@ -8,12 +8,17 @@ import java.util.concurrent.atomic.AtomicInteger
 
 internal class JourneyGatewayBehavior(
     val scenario: JourneyScenario,
+    telemetryOwner: JourneyGatewayBehavior? = null,
 ) {
-    val runSelections = CopyOnWriteArrayList<JourneyRunSelectionRecord>()
+    val runSelections: CopyOnWriteArrayList<JourneyRunSelectionRecord> =
+        telemetryOwner?.runSelections ?: CopyOnWriteArrayList()
     val sessions = CopyOnWriteArrayList(scenario.sessions)
-    val requests = CopyOnWriteArrayList<SyntheticGatewayRequest>()
-    val sessionMutations = CopyOnWriteArrayList<Pair<String, String>>()
-    val errorReports = CopyOnWriteArrayList<Pair<String, String>>()
+    val requests: CopyOnWriteArrayList<SyntheticGatewayRequest> =
+        telemetryOwner?.requests ?: CopyOnWriteArrayList()
+    val sessionMutations: CopyOnWriteArrayList<Pair<String, String>> =
+        telemetryOwner?.sessionMutations ?: CopyOnWriteArrayList()
+    val errorReports: CopyOnWriteArrayList<Pair<String, String>> =
+        telemetryOwner?.errorReports ?: CopyOnWriteArrayList()
 
     @Volatile
     private var failNextSessionList = scenario.failNextSessionList
@@ -30,26 +35,35 @@ internal class JourneyGatewayBehavior(
             recoversAfterBlockedSessionOpens = scenario.offlineRecoversAfterBlockedSessionOpens,
         )
 
-    val sseOpened: ConcurrentHashMap<String, AtomicInteger> = ConcurrentHashMap()
-    val sseClosed: ConcurrentHashMap<String, AtomicInteger> = ConcurrentHashMap()
-    val runStatusRequests = AtomicInteger(0)
-    val approvalRequests = AtomicInteger(0)
-    val stopRequests = AtomicInteger(0)
+    val sseOpened: ConcurrentHashMap<String, AtomicInteger> =
+        telemetryOwner?.sseOpened ?: ConcurrentHashMap()
+    val sseClosed: ConcurrentHashMap<String, AtomicInteger> =
+        telemetryOwner?.sseClosed ?: ConcurrentHashMap()
+    val runStatusRequests: AtomicInteger = telemetryOwner?.runStatusRequests ?: AtomicInteger(0)
+    val approvalRequests: AtomicInteger = telemetryOwner?.approvalRequests ?: AtomicInteger(0)
+    val stopRequests: AtomicInteger = telemetryOwner?.stopRequests ?: AtomicInteger(0)
 
-    val steerRequests = AtomicInteger(0)
+    val steerRequests: AtomicInteger = telemetryOwner?.steerRequests ?: AtomicInteger(0)
 
-    val resolutionRequests = AtomicInteger(0)
-    val resolutionBodies: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
-    val resolvedRunStatuses = ConcurrentHashMap<String, String>()
+    val resolutionRequests: AtomicInteger = telemetryOwner?.resolutionRequests ?: AtomicInteger(0)
+    val resolutionBodies: MutableList<String> =
+        telemetryOwner?.resolutionBodies ?: java.util.Collections.synchronizedList(mutableListOf())
+    val resolvedRunStatuses: ConcurrentHashMap<String, String> =
+        telemetryOwner?.resolvedRunStatuses ?: ConcurrentHashMap()
 
-    val steerNotes: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf())
-    val approvalChoices = CopyOnWriteArrayList<Pair<String, String>>()
-    val stoppedRunIds = CopyOnWriteArrayList<String>()
+    val steerNotes: MutableList<String> =
+        telemetryOwner?.steerNotes ?: java.util.Collections.synchronizedList(mutableListOf())
+    val approvalChoices: CopyOnWriteArrayList<Pair<String, String>> =
+        telemetryOwner?.approvalChoices ?: CopyOnWriteArrayList()
+    val stoppedRunIds: CopyOnWriteArrayList<String> =
+        telemetryOwner?.stoppedRunIds ?: CopyOnWriteArrayList()
 
     @Volatile
     var approvalResolvedRunId: String? = null
-    val interruptedRunIds = CopyOnWriteArrayList<String>()
-    private val createdRunCounters = ConcurrentHashMap<String, AtomicInteger>()
+    val interruptedRunIds: CopyOnWriteArrayList<String> =
+        telemetryOwner?.interruptedRunIds ?: CopyOnWriteArrayList()
+    private val createdRunCounters: ConcurrentHashMap<String, AtomicInteger> =
+        telemetryOwner?.createdRunCounters ?: ConcurrentHashMap()
     private val createdSessionCounter = AtomicInteger(0)
     internal val observationDelivered = ConcurrentHashMap<String, Boolean>()
 
@@ -118,6 +132,9 @@ internal class JourneyGatewayBehavior(
 
     fun telemetryJson(): String =
         buildString {
+            val servedProfiles = scenario.profiles.filter(JourneyProfile::served)
+            val telemetrySessions = scenario.sessions + servedProfiles.flatMap(JourneyProfile::sessions)
+            val telemetryRuns = scenario.runs + servedProfiles.flatMap(JourneyProfile::runs)
             append("""{"scenario":${scenario.name.jsonValue()},"provenance":${scenario.hermesRevision.jsonValue()}""")
             appendRequests(requests)
             appendSessionMutations(sessionMutations)
@@ -139,11 +156,11 @@ internal class JourneyGatewayBehavior(
                     } +
                     "]",
             )
-            appendRunCreates(scenario.sessions, createdRunCounters)
+            appendRunCreates(telemetrySessions, createdRunCounters)
             appendRunSelections(runSelections)
             append(""","interrupted_run_ids":[${interruptedRunIds.joinToString(",") { it.jsonValue() }}]""")
             appendErrorReports(errorReports)
-            appendSseConnections(scenario.runs, sseOpened, sseClosed)
+            appendSseConnections(telemetryRuns, sseOpened, sseClosed)
             append('}')
         }
 }
