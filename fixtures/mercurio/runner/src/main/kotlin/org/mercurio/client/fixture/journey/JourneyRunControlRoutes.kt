@@ -14,7 +14,7 @@ internal object JourneyRunControlRoutes {
         behavior: JourneyGatewayBehavior,
         body: String?,
     ) {
-        val resource = exchange.requestURI.path.removePrefix("/v1/runs/")
+        val resource = JourneyProfileRouter.routedPath(exchange).removePrefix("/v1/runs/")
         val segments = resource.split('/')
         val runId = segments.firstOrNull().orEmpty()
         val subresource = segments.getOrNull(1)

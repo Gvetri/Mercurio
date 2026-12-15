@@ -527,6 +527,129 @@ class JourneyScenarioTest {
         assertTrue(scenario.runs.single().holdOpen)
     }
 
+    @Test
+    fun profile_declarations_parse_served_and_unserved_profiles_with_their_own_keys() {
+        val revision = pinnedDescriptor.provenance.value
+        val scenario =
+            JourneyScenarioParser.parse(
+                tempScenario(
+                    profileScenarioJson(
+                        revision,
+                        """{"name":"beta","served":true,"bearer_credential":"synthetic-beta-token",""" +
+                            """"sessions":[{"id":"session-beta","title":"Beta","preview":null,"pinned":false}],""" +
+                            """"runs":[{"run_id":"run-beta","session_id":"session-beta",""" +
+                            """"observation":[{"type":"run.completed"}],"final_status":"completed"}]},""" +
+                            """{"name":"background-sync","served":false}""",
+                    ),
+                ),
+                revision,
+            )
+        assertEquals(listOf("beta", "background-sync"), scenario.profiles.map { it.name })
+        assertEquals(listOf(true, false), scenario.profiles.map { it.served })
+        assertEquals("synthetic-beta-token", scenario.profiles[0].bearerCredential)
+        assertEquals(listOf("session-beta"), scenario.profiles[0].sessions.map { it.id })
+        assertEquals(listOf("run-beta"), scenario.profiles[0].runs.map { it.runId })
+        assertNull(scenario.profiles[1].bearerCredential)
+        assertTrue(scenario.profiles[1].sessions.isEmpty())
+        assertEquals("synthetic-token", scenario.requireBearerCredential)
+    }
+
+    @Test
+    fun a_scenario_without_profiles_declares_none() {
+        assertTrue(parseCommittedScenario("connection").profiles.isEmpty())
+    }
+
+    @Test
+    fun a_served_profile_without_its_own_key_is_rejected() {
+        val revision = pinnedDescriptor.provenance.value
+        val file = tempScenario(profileScenarioJson(revision, """{"name":"beta","served":true}"""))
+        val error = runCatching { JourneyScenarioParser.parse(file, revision) }.exceptionOrNull()
+        assertTrue(error is JourneyScenarioFormatException)
+        assertTrue(error!!.message.orEmpty().contains("credential"))
+    }
+
+    @Test
+    fun a_served_profile_with_a_blank_key_is_rejected() {
+        val revision = pinnedDescriptor.provenance.value
+        val file =
+            tempScenario(
+                profileScenarioJson(revision, """{"name":"beta","served":true,"bearer_credential":""}"""),
+            )
+        val error = runCatching { JourneyScenarioParser.parse(file, revision) }.exceptionOrNull()
+        assertTrue(error is JourneyScenarioFormatException)
+        assertTrue(error!!.message.orEmpty().contains("credential"))
+    }
+
+    @Test
+    fun duplicate_profile_names_are_rejected() {
+        val revision = pinnedDescriptor.provenance.value
+        val file =
+            tempScenario(
+                profileScenarioJson(
+                    revision,
+                    """{"name":"beta","served":true,"bearer_credential":"synthetic-one"},""" +
+                        """{"name":"beta","served":true,"bearer_credential":"synthetic-two"}""",
+                ),
+            )
+        val error = runCatching { JourneyScenarioParser.parse(file, revision) }.exceptionOrNull()
+        assertTrue(error is JourneyScenarioFormatException)
+        assertTrue(error!!.message.orEmpty().contains("unique"))
+    }
+
+    @Test
+    fun a_named_profile_called_default_is_rejected() {
+        val revision = pinnedDescriptor.provenance.value
+        val file =
+            tempScenario(
+                profileScenarioJson(
+                    revision,
+                    """{"name":"default","served":true,"bearer_credential":"synthetic-token"}""",
+                ),
+            )
+        val error = runCatching { JourneyScenarioParser.parse(file, revision) }.exceptionOrNull()
+        assertTrue(error is JourneyScenarioFormatException)
+        assertTrue(error!!.message.orEmpty().contains("default"))
+    }
+
+    @Test
+    fun an_invalid_profile_name_is_rejected() {
+        val revision = pinnedDescriptor.provenance.value
+        val file =
+            tempScenario(
+                profileScenarioJson(
+                    revision,
+                    """{"name":"Beta_One","served":true,"bearer_credential":"synthetic-token"}""",
+                ),
+            )
+        val error = runCatching { JourneyScenarioParser.parse(file, revision) }.exceptionOrNull()
+        assertTrue(error is JourneyScenarioFormatException)
+        assertTrue(error!!.message.orEmpty().contains("kebab-case"))
+    }
+
+    @Test
+    fun unknown_profile_field_is_rejected() {
+        val revision = pinnedDescriptor.provenance.value
+        val file =
+            tempScenario(
+                profileScenarioJson(
+                    revision,
+                    """{"name":"beta","served":true,"bearer_credential":"synthetic-token","mutable":true}""",
+                ),
+            )
+        val error = runCatching { JourneyScenarioParser.parse(file, revision) }.exceptionOrNull()
+        assertTrue(error is JourneyScenarioFormatException)
+        assertTrue(error!!.message.orEmpty().contains("profile[0]"))
+        assertTrue(error.message.orEmpty().contains("unsupported"))
+    }
+
+    private fun profileScenarioJson(
+        revision: String,
+        profiles: String,
+    ): String =
+        """{"name":"profile-case","hermes_revision":"$revision","port":18443,"tls":false,""" +
+            """"capabilities":["sessions"],"require_bearer_credential":"synthetic-token",""" +
+            """"profiles":[$profiles]}"""
+
     private fun parseCommittedScenario(name: String): JourneyScenario =
         JourneyScenarioParser.parse(File(scenariosDir, "$name.json"), pinnedDescriptor.provenance.value)
 

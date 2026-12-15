@@ -87,7 +87,7 @@ internal object JourneyGatewayRoutes {
             }
             return
         }
-        val resource = exchange.requestURI.path.removePrefix("/api/sessions/")
+        val resource = JourneyProfileRouter.routedPath(exchange).removePrefix("/api/sessions/")
         val segments = resource.split('/')
         val sessionId = segments.firstOrNull().orEmpty()
         val session = behavior.sessions.firstOrNull { it.id == sessionId }
@@ -191,7 +191,7 @@ internal object JourneyGatewayRoutes {
             return
         }
         when {
-            exchange.requestURI.path != "/api/models" ->
+            JourneyProfileRouter.routedPath(exchange) != "/api/models" ->
                 respond(exchange, HTTP_NOT_FOUND, """{"error":"not-found"}""")
 
             exchange.requestMethod != "GET" ->
@@ -211,7 +211,7 @@ internal object JourneyGatewayRoutes {
             return
         }
         when {
-            exchange.requestURI.path != "/v1/runs" -> handleRunResource(exchange, behavior, body)
+            JourneyProfileRouter.routedPath(exchange) != "/v1/runs" -> handleRunResource(exchange, behavior, body)
             exchange.requestMethod != "POST" ->
                 respond(exchange, HTTP_METHOD_NOT_ALLOWED, """{"error":"method-not-allowed"}""")
             else -> handleRunCreate(exchange, behavior, body)

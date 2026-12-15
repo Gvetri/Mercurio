@@ -75,6 +75,7 @@ object JourneyScenarioParser {
                 holdCreateMs = JourneyScenarioJson.optionalInt(root, "hold_create_ms"),
                 modelCatalog = JourneyScenarioCatalog.parseModelCatalog(root),
                 modelCatalogRow = JourneyScenarioCatalog.parseModelCatalogRow(root),
+                profiles = JourneyProfileParser.parseProfiles(root),
             )
         } catch (error: IllegalArgumentException) {
             throw JourneyScenarioFormatException(error.message ?: "Journey scenario is invalid.", error)
@@ -100,7 +101,7 @@ object JourneyScenarioParser {
         }
     }
 
-    private fun parseSessions(root: JsonObject): List<JourneySession> =
+    internal fun parseSessions(root: JsonObject): List<JourneySession> =
         root["sessions"]?.jsonArray.orEmpty().mapIndexed { index, element ->
             val session = element.jsonObject
             rejectUnknownKeys(session, allowedSessionKeys, "session[$index]")
@@ -141,6 +142,7 @@ private val allowedTopLevelKeys =
         "hold_create_ms",
         "model_catalog",
         "model_catalog_row",
+        "profiles",
     )
 private val allowedSessionKeys = setOf("id", "title", "preview", "pinned", "history")
 internal val allowedMessageKeys = setOf("id", "role", "content", "timestamp")
