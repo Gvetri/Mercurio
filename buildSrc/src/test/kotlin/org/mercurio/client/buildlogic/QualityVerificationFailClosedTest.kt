@@ -424,7 +424,7 @@ class QualityVerificationFailClosedTest {
                 "    var total = input + 1",
                 "    total = if (total < 0) -total else total",
             )
-        for (index in 0 until 63) {
+        for (index in 0 until 140) {
             lines += "    if (total > ${3 + index * 7}) {"
             lines += "        total += ${index + 2}"
             lines += "    } else {"

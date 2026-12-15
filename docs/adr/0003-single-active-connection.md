@@ -1,6 +1,6 @@
 # Single active connection
 
-Status: accepted (2026-10-22)
+Status: superseded by [ADR 0009](0009-saved-connections-one-active.md) (2026-12-15)
 
 A multi-server registry was requested. The client provides one explicit Gateway connection flow, and its device-local storage is endpoint-scoped. The posture review deferred the decision instead of changing the posture.
 

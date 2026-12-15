@@ -15,7 +15,6 @@ import org.mercurio.client.feature.entry.application.RemoveGatewayConnection
 import org.mercurio.client.feature.entry.application.UNKNOWN_CLIENT_VERSION
 import org.mercurio.client.feature.entry.application.VerifyGatewayConnection
 import org.mercurio.client.feature.entry.data.DefaultGatewayClient
-import org.mercurio.client.feature.entry.data.DefaultGatewayConnectionRepository
 import org.mercurio.client.feature.entry.data.EndpointScopedRunRecoveryRegistry
 import org.mercurio.client.feature.entry.data.HttpLinkPreviewPort
 import org.mercurio.client.feature.entry.data.HttpMessageImagePort
@@ -28,6 +27,7 @@ import org.mercurio.client.feature.entry.domain.GatewayConnectionRepository
 import org.mercurio.client.feature.entry.domain.InstalledBuildProvider
 import org.mercurio.client.feature.entry.domain.LinkPreviewPort
 import org.mercurio.client.feature.entry.domain.MessageImagePort
+import org.mercurio.client.feature.entry.domain.SavedGatewayConnectionRepository
 import org.mercurio.client.feature.entry.presentation.EntryStateHolder
 import org.mercurio.client.feature.entry.presentation.EntryStateHolderDependencies
 import org.mercurio.client.feature.entry.presentation.LocalDiagnosticsPorts
@@ -48,10 +48,7 @@ object EntryWiring {
         overrides: EntryWiringOverrides = EntryWiringOverrides(),
         hostActions: EntryHostActions = EntryHostActions(),
     ): EntryStateHolder {
-        val dataSource =
-            overrides.gatewayConnectionDataSource ?: SharedPreferencesGatewayConnectionDataSource(context)
-        val credentialStore = overrides.credentialStore ?: AndroidKeyStoreGatewayCredentialStore(context)
-        val repository = DefaultGatewayConnectionRepository(dataSource, credentialStore)
+        val repository = buildStoredGatewayConnectionRepository(context, overrides)
         val recoveryEndpoint = AtomicReference<String?>(null)
         val runRecoveryRegistry = buildRunRecoveryRegistry(context, recoveryEndpoint)
         val installedBuildProvider = resolveInstalledBuildProvider(context, overrides)
@@ -132,6 +129,12 @@ object EntryWiring {
                 ),
         )
     }
+
+    /** Binds the saved-connection repository for this installation without building the state holder. */
+    fun createSavedConnectionRepository(
+        context: Context,
+        overrides: EntryWiringOverrides = EntryWiringOverrides(),
+    ): SavedGatewayConnectionRepository = buildStoredGatewayConnectionRepository(context, overrides)
 
     /** Binds the error-reporting port for this installation, without building the state holder. */
     fun createErrorReporting(

@@ -44,4 +44,8 @@ class DefaultGatewayConnectionRepository(
         }
         failure?.let { throw it }
     }
+
+    internal fun legacyEndpoint(): String? = dataSource.loadEndpoint()
+
+    internal fun legacyCredential(): String? = runCatching { credentialStore.load() }.getOrNull()
 }

@@ -28,9 +28,20 @@ _Avoid_: sync, merge, incremental update
 The bounded, read-only device store of already-loaded session list entries and Session messages; never authoritative, clearable in Settings.
 _Avoid_: local history, offline mode, conversation storage
 
+**Connection**:
+One saved access to a Gateway instance for one profile on one machine, with its machine label,
+instance identity, profile name, API origin, optional dashboard origin, and its own API key.
+_Avoid_: account, workspace
+
+**Profile**:
+A named agent configuration inside a Gateway instance. Only a profile that exposes an API endpoint
+is a Connection target.
+_Avoid_: persona
+
 **Active connection**:
-The single Gateway endpoint and credential the client is using. The client keeps exactly one.
-_Avoid_: profile, account, workspace
+The one saved Connection the client uses at a time. The client keeps exactly one active Connection
+while any Connection is saved.
+_Avoid_: current server, selected Gateway
 
 **Model selection**:
 The per-run choice of a model offered by the Gateway catalog. Choosing a provider or credential on the client stays out of scope.
@@ -45,7 +56,8 @@ A link in the app's own scheme that opens a Session or the composer from outside
 _Avoid_: URI handler, app link, intent URL
 
 **Canonical scheme**:
-The one URI scheme the client owns (`mercurio`). Deep links use it; a future interactive sign-in redirect reuses it.
+The one URI scheme the client owns (`mercurio`). Deep links use it; interactive sign-in uses a
+loopback redirect and never this scheme.
 _Avoid_: custom scheme, protocol
 
 **Inline image**:
