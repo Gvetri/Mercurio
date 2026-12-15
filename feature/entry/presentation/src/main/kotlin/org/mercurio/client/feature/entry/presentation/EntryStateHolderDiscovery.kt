@@ -97,6 +97,7 @@ private fun DashboardStatusProbeResult.toGatewayDiscoveryUiState(): GatewayDisco
                 version = status.version,
                 gatewayMode = status.gatewayMode,
                 profiles = status.profiles,
+                gatewayRunning = status.gatewayRunning,
                 authFlows = status.authFlows,
             )
         is DashboardStatusProbeResult.UngatedRefused -> GatewayDiscoveryUiState.UngatedRefused

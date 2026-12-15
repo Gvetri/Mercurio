@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import org.mercurio.client.feature.entry.application.DashboardSignInResult
+import org.mercurio.client.feature.entry.application.LoadDashboardProfilesResult
 import org.mercurio.client.feature.entry.application.SignInToDashboard
 import org.mercurio.client.feature.entry.application.SignInToDashboardRequest
 import org.mercurio.client.feature.entry.domain.DashboardAuthFlow
@@ -65,6 +66,7 @@ internal fun EntryStateHolder.signOutDashboardOfAddForm() {
         scope.launch(start = CoroutineStart.LAZY) {
             runCatching { signOut.execute(instanceKey) }
             applyStateChange {
+                clearLastDashboardProfiles()
                 if (dashboardAuthGeneration == generation) {
                     setAddDashboardAuth(DashboardAuthUiState.SignedOut)
                 }
@@ -96,7 +98,10 @@ internal fun EntryStateHolder.resolveDashboardAuthForDiscovery(result: Dashboard
             val loaded = runCatching { loader.execute(instance.key) }.getOrNull()
             applyStateChange {
                 if (dashboardAuthGeneration == generation) {
-                    setAddDashboardAuth(loaded.toDashboardAuthUiState())
+                    if (loaded is LoadDashboardProfilesResult.Loaded) {
+                        rememberDashboardProfiles(instance.key, loaded.profiles)
+                    }
+                    setAddDashboardAuth(loaded.toDashboardAuthUiState(lastDashboardProfilesFor(instance.key)))
                 }
             }
         }
@@ -124,14 +129,18 @@ private suspend fun EntryStateHolder.runAddDashboardSignIn(
         } catch (_: Exception) {
             DashboardSignInResult.Failed
         }
-    applyStateChange { applyAddDashboardSignInResult(result, generation) }
+    applyStateChange { applyAddDashboardSignInResult(result, request.instance.key, generation) }
 }
 
 private fun EntryStateHolder.applyAddDashboardSignInResult(
     result: DashboardSignInResult,
+    instanceKey: String,
     generation: Long,
 ) {
     if (dashboardAuthGeneration != generation) return
+    if (result is DashboardSignInResult.SignedIn) {
+        rememberDashboardProfiles(instanceKey, result.profiles)
+    }
     setAddDashboardAuth(result.toDashboardAuthUiState())
 }
 

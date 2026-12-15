@@ -14,6 +14,8 @@ import org.mercurio.client.feature.entry.application.SignInToDashboard
 import org.mercurio.client.feature.entry.application.SignInToDashboardRequest
 import org.mercurio.client.feature.entry.application.SignOutOfDashboard
 import org.mercurio.client.feature.entry.domain.DashboardAuthFlow
+import org.mercurio.client.feature.entry.domain.DashboardGatewayMode
+import org.mercurio.client.feature.entry.domain.DashboardProfileAvailability
 import org.mercurio.client.feature.entry.domain.DashboardProfilesResult
 import org.mercurio.client.feature.entry.domain.InstanceIdentity
 
@@ -134,6 +136,48 @@ class DashboardLoginFixtureIntegrationTest {
                 client.fetchProfiles(origin, secondSession.accessToken),
             )
             assertEquals(activeBefore, repository.activeConnection())
+        }
+
+    @Test
+    fun the_rich_profile_metadata_from_the_fixture_round_trips_through_the_client() =
+        withDashboardFixture(richDashboardFixtureConfig()) { process ->
+            val origin = process.endpoint.toString()
+            val client = HttpDashboardAuthClient(OkHttpGatewayTransport(OkHttpClient()))
+            val sessionStore = InMemoryDashboardSessionStore()
+            val instance = InstanceIdentity(installId = DASHBOARD_FIXTURE_INSTALL_ID, origin = origin)
+            val request =
+                SignInToDashboardRequest(
+                    instance = instance,
+                    dashboardOrigin = origin,
+                    authFlows = setOf(DashboardAuthFlow.NATIVE_PKCE),
+                )
+
+            val signIn =
+                runDashboardSignIn(
+                    SignInToDashboard(
+                        authorizationPort = LoopbackDashboardAuthorizationPort(syntheticBrowser(mutableListOf())),
+                        authClient = client,
+                        sessionStore = sessionStore,
+                    ),
+                    request,
+                )
+
+            assertEquals(DashboardSignInResult.SignedIn(expectedRichDashboardProfiles()), signIn)
+            assertEquals(
+                LoadDashboardProfilesResult.Loaded(expectedRichDashboardProfiles()),
+                LoadDashboardProfiles(client, sessionStore).execute(DASHBOARD_FIXTURE_INSTALL_ID),
+            )
+            val profiles = expectedRichDashboardProfiles()
+            assertEquals(
+                DashboardProfileAvailability.NO_API_ENDPOINT,
+                profiles.single { profile -> profile.name == "background-sync" }
+                    .availabilityFor(DashboardGatewayMode.MULTIPLEX, instanceGatewayRunning = true),
+            )
+            assertEquals(
+                DashboardProfileAvailability.RUNNING,
+                profiles.single { profile -> profile.name == "hermes-agent" }
+                    .availabilityFor(DashboardGatewayMode.MULTIPLEX, instanceGatewayRunning = true),
+            )
         }
 
     private companion object {

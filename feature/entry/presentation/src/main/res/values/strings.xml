@@ -225,6 +225,10 @@
     <string name="gateway_discovery_profile_not_served">This instance does not serve the profile %1$s.</string>
     <string name="gateway_discovery_choose_another">[ choose another ]</string>
     <string name="gateway_discovery_choose_another_description">Choose another profile</string>
+    <string name="gateway_profile_no_endpoint_notice">This profile has no API endpoint. Choose another profile.</string>
+    <string name="gateway_profile_state_running">running</string>
+    <string name="gateway_profile_state_not_running">not running</string>
+    <string name="gateway_profile_state_no_endpoint">no API endpoint</string>
     <string name="gateway_mode_multiplex">multiplex</string>
     <string name="gateway_mode_single">single</string>
     <string name="gateway_mode_multiple">multiple</string>
@@ -260,6 +264,12 @@
     <string name="gateway_detail_fact_address">Address</string>
     <string name="gateway_detail_fact_machine_label">Machine label</string>
     <string name="gateway_detail_fact_profile">Profile</string>
+    <string name="gateway_detail_fact_display_name">Display name</string>
+    <string name="gateway_detail_fact_model">Model</string>
+    <string name="gateway_detail_fact_description">Description</string>
+    <string name="gateway_detail_fact_running">Running</string>
+    <string name="gateway_detail_running_yes">yes</string>
+    <string name="gateway_detail_running_no">no</string>
     <string name="gateway_detail_fact_credential">Credential</string>
     <string name="gateway_detail_fact_last_verified">Last verified</string>
     <string name="gateway_detail_never_verified">not yet</string>

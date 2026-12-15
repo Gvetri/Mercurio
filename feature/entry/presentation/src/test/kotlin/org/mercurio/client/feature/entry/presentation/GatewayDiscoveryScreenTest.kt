@@ -2,16 +2,20 @@ package org.mercurio.client.feature.entry.presentation
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mercurio.client.feature.entry.domain.DashboardAuthFlow
 import org.mercurio.client.feature.entry.domain.DashboardGatewayMode
+import org.mercurio.client.feature.entry.domain.DashboardProfile
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -185,6 +189,107 @@ class GatewayDiscoveryScreenTest {
         assertTrue(credentialBounds.bottom <= connectBounds.top)
     }
 
+    @Test
+    fun a_signed_in_list_shows_display_name_description_model_provider_and_running_state() {
+        val events = mutableListOf<EntryUiEvent>()
+        composeTestRule.setContent {
+            HermesTheme {
+                EntryScreen(
+                    state = richDashboardState(DashboardAuthUiState.SignedIn(richProfiles())),
+                    onEvent = events::add,
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Hermes Agent").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("hermes-agent").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Main assistant profile").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("claude-sonnet · anthropic · running").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Records Dev").performScrollTo().performClick()
+
+        assertEquals(
+            listOf<EntryUiEvent>(GatewayUiEvent.Discovery.DiscoveredProfileSelected("records-dev")),
+            events,
+        )
+    }
+
+    @Test
+    fun a_no_endpoint_profile_row_shows_its_state_without_a_select_action() {
+        val events = mutableListOf<EntryUiEvent>()
+        composeTestRule.setContent {
+            HermesTheme {
+                EntryScreen(
+                    state = richDashboardState(DashboardAuthUiState.SignedIn(richProfiles())),
+                    onEvent = events::add,
+                )
+            }
+        }
+
+        composeTestRule.onNodeWithText("Background Sync").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("no API endpoint").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithText("Background Sync").performClick()
+        composeTestRule.waitForIdle()
+
+        assertTrue(events.isEmpty())
+    }
+
+    @Test
+    fun a_targeted_no_endpoint_profile_shows_the_notice_and_disables_connect() {
+        val events = mutableListOf<EntryUiEvent>()
+        composeTestRule.setContent {
+            HermesTheme {
+                EntryScreen(
+                    state =
+                        richDashboardState(
+                            DashboardAuthUiState.SignedIn(richProfiles()),
+                            profileName = "background-sync",
+                        ),
+                    onEvent = events::add,
+                )
+            }
+        }
+
+        composeTestRule
+            .onNodeWithText("This profile has no API endpoint. Choose another profile.")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule.onNodeWithText("Connect").assertIsNotEnabled()
+        composeTestRule
+            .onNodeWithContentDescription("Choose another profile")
+            .performScrollTo()
+            .performClick()
+
+        assertEquals(
+            listOf<EntryUiEvent>(GatewayUiEvent.Discovery.ChooseAnotherProfileClicked),
+            events,
+        )
+    }
+
+    @Test
+    fun an_expired_last_read_list_never_disables_connect_for_a_no_endpoint_row() {
+        composeTestRule.setContent {
+            HermesTheme {
+                EntryScreen(
+                    state =
+                        richDashboardState(
+                            DashboardAuthUiState.Expired(richProfiles()),
+                            profileName = "background-sync",
+                        ),
+                    onEvent = {},
+                )
+            }
+        }
+
+        composeTestRule
+            .onNodeWithText("Your dashboard session expired. These names are from the last read.")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeTestRule
+            .onNodeWithText("This profile has no API endpoint. Choose another profile.")
+            .assertDoesNotExist()
+        composeTestRule.onNodeWithText("Connect").assertIsEnabled()
+    }
+
     private fun discoveryState(
         discovery: GatewayDiscoveryUiState,
         profileName: String = "",
@@ -213,5 +318,56 @@ class GatewayDiscoveryScreenTest {
             version = "1.2.3",
             gatewayMode = DashboardGatewayMode.MULTIPLEX,
             profiles = profiles,
+        )
+
+    private fun richDashboardState(
+        auth: DashboardAuthUiState,
+        profileName: String = "",
+    ): EntryUiState =
+        EntryUiState(
+            title = UiText.Resource(R.string.entry_title_verify_new),
+            supportingText = UiText.Resource(R.string.entry_supporting_enter_credentials),
+            actionLabel = UiText.Resource(R.string.entry_action_verify),
+            isSettingsOpen = true,
+            gatewayRoute = GatewayRoute.Add,
+            connectionSetupRequested = true,
+            endpoint = "https://gateway.example",
+            bearerCredential = "synthetic-token",
+            profileName = profileName,
+            gatewayDiscovery =
+                GatewayDiscoveryUiState.Available(
+                    dashboardOrigin = "https://gateway.example",
+                    installId = "synthetic-install-1",
+                    version = "1.2.3",
+                    gatewayMode = DashboardGatewayMode.MULTIPLEX,
+                    profiles = listOf("hermes-agent", "records-dev", "background-sync"),
+                    authFlows = setOf(DashboardAuthFlow.COOKIE, DashboardAuthFlow.NATIVE_PKCE),
+                ),
+            dashboardAuth = auth,
+        )
+
+    private fun richProfiles(): List<DashboardProfile> =
+        listOf(
+            DashboardProfile(
+                name = "hermes-agent",
+                isDefault = true,
+                model = "claude-sonnet",
+                provider = "anthropic",
+                gatewayRunning = true,
+                description = "Main assistant profile",
+                displayName = "Hermes Agent",
+            ),
+            DashboardProfile(
+                name = "records-dev",
+                model = "claude-sonnet",
+                gatewayRunning = true,
+                displayName = "Records Dev",
+            ),
+            DashboardProfile(
+                name = "background-sync",
+                gatewayRunning = false,
+                description = "Keeps the records in sync.",
+                displayName = "Background Sync",
+            ),
         )
 }

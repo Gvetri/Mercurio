@@ -254,6 +254,7 @@ private fun GatewayDetailFacts(detail: GatewayDetailUiState) {
         GatewayDetailFactRow(stringResource(R.string.gateway_detail_fact_address), detail.apiOrigin)
         GatewayDetailFactRow(stringResource(R.string.gateway_detail_fact_machine_label), detail.machineLabel)
         GatewayDetailFactRow(stringResource(R.string.gateway_detail_fact_profile), detail.profileName)
+        GatewayDetailProfileMetadata(detail)
         GatewayCredentialFact(detail)
         GatewayDetailFactRow(
             label = stringResource(R.string.gateway_detail_fact_last_verified),
@@ -263,7 +264,7 @@ private fun GatewayDetailFacts(detail: GatewayDetailUiState) {
 }
 
 @Composable
-private fun GatewayDetailFactRow(
+internal fun GatewayDetailFactRow(
     label: String,
     value: String,
 ) {

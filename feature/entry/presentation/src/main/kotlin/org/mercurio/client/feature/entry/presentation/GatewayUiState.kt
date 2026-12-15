@@ -1,6 +1,7 @@
 package org.mercurio.client.feature.entry.presentation
 
 import org.mercurio.client.feature.entry.domain.ConnectionId
+import org.mercurio.client.feature.entry.domain.DashboardGatewayMode
 
 data class SavedGatewayUiState(
     val id: ConnectionId,
@@ -26,4 +27,6 @@ data class GatewayDetailUiState(
     val isRemoveConfirmationOpen: Boolean = false,
     val isUnreachable: Boolean = false,
     val dashboardAuth: DashboardAuthUiState = DashboardAuthUiState.Hidden,
+    val dashboardGatewayMode: DashboardGatewayMode = DashboardGatewayMode.UNKNOWN,
+    val dashboardGatewayRunning: Boolean = true,
 )

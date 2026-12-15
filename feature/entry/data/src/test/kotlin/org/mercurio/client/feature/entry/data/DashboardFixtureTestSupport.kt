@@ -97,8 +97,78 @@ internal fun expectedDashboardProfiles(): List<DashboardProfile> =
         DashboardProfile(name = "records-dev", gatewayRunning = true, displayName = "Records Dev"),
     )
 
-internal fun <T> withDashboardFixture(block: (JourneyDashboardProcess) -> T): T {
-    val process = JourneyDashboardProcess.start(dashboardFixtureConfig())
+internal fun richDashboardFixtureConfig(): JourneyDashboardConfig =
+    JourneyDashboardConfig(
+        installId = DASHBOARD_FIXTURE_INSTALL_ID,
+        version = "2.4.0",
+        releaseDate = "2026-12-15",
+        gatewayRunning = true,
+        gatewayState = "running",
+        gatewayMode = JourneyDashboardGatewayMode.MULTIPLEX,
+        profiles =
+            listOf(
+                JourneyDashboardProfile(
+                    name = "hermes-agent",
+                    isDefault = true,
+                    model = "claude-sonnet",
+                    provider = "anthropic",
+                    hasEnv = true,
+                    skillCount = 4,
+                    gatewayRunning = true,
+                    description = "Main assistant profile",
+                    displayName = "Hermes Agent",
+                    hasAlias = true,
+                ),
+                JourneyDashboardProfile(
+                    name = "records-dev",
+                    model = "claude-sonnet",
+                    gatewayRunning = true,
+                    displayName = "Records Dev",
+                ),
+                JourneyDashboardProfile(
+                    name = "background-sync",
+                    gatewayRunning = false,
+                    description = "Keeps the records in sync.",
+                    displayName = "Background Sync",
+                ),
+            ),
+        authRequired = true,
+        nativePkce = true,
+    )
+
+internal fun expectedRichDashboardProfiles(): List<DashboardProfile> =
+    listOf(
+        DashboardProfile(
+            name = "hermes-agent",
+            isDefault = true,
+            model = "claude-sonnet",
+            provider = "anthropic",
+            hasEnv = true,
+            skillCount = 4,
+            gatewayRunning = true,
+            description = "Main assistant profile",
+            displayName = "Hermes Agent",
+            hasAlias = true,
+        ),
+        DashboardProfile(
+            name = "records-dev",
+            model = "claude-sonnet",
+            gatewayRunning = true,
+            displayName = "Records Dev",
+        ),
+        DashboardProfile(
+            name = "background-sync",
+            gatewayRunning = false,
+            description = "Keeps the records in sync.",
+            displayName = "Background Sync",
+        ),
+    )
+
+internal fun <T> withDashboardFixture(
+    config: JourneyDashboardConfig = dashboardFixtureConfig(),
+    block: (JourneyDashboardProcess) -> T,
+): T {
+    val process = JourneyDashboardProcess.start(config)
     try {
         return block(process)
     } finally {

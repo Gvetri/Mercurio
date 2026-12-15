@@ -138,6 +138,59 @@ class EntryStateHolderDashboardAuthTest {
         }
 
     @Test
+    fun a_signed_in_list_is_carried_into_the_expired_state_when_a_later_read_gets_a_401() =
+        runTest {
+            probe.result = DashboardStatusProbeResult.Available(discoveryStatus(), ORIGIN)
+            sessionStore.save(INSTANCE_KEY, dashboardSession())
+            client.profilesResult = DashboardProfilesResult.Loaded(fakeDashboardProfiles())
+            val holder = holder()
+
+            try {
+                openAddForm(holder)
+                holder.awaitUiState("the signed in state") { state ->
+                    state.dashboardAuth == DashboardAuthUiState.SignedIn(fakeDashboardProfiles())
+                }
+                client.profilesResult = DashboardProfilesResult.SessionExpired
+                holder.onEvent(GatewayUiEvent.Discovery.RetryProfileDiscoveryClicked)
+                holder.awaitUiState("the expired state with the last read profiles") { state ->
+                    state.dashboardAuth == DashboardAuthUiState.Expired(fakeDashboardProfiles())
+                }
+
+                assertNull(sessionStore.load(INSTANCE_KEY))
+            } finally {
+                holder.close()
+            }
+        }
+
+    @Test
+    fun an_expired_detail_keeps_the_last_read_profile_metadata_and_the_discovery_gateway_state() =
+        runTest {
+            probe.result = DashboardStatusProbeResult.Available(discoveryStatus(), ORIGIN)
+            sessionStore.save(INSTANCE_KEY, dashboardSession())
+            client.profilesResult = DashboardProfilesResult.Loaded(fakeDashboardProfiles())
+            val holder = holder(repository = repositoryWithConnection())
+
+            try {
+                openDetail(holder)
+                holder.awaitUiState("the signed in detail auth") { state ->
+                    state.gatewayDetail?.dashboardAuth == DashboardAuthUiState.SignedIn(fakeDashboardProfiles())
+                }
+                client.profilesResult = DashboardProfilesResult.SessionExpired
+                holder.onEvent(GatewayUiEvent.Navigation.OpenGatewayDetailClicked(CONNECTION_ID))
+                holder.awaitUiState("the expired detail auth with the last read profiles") { state ->
+                    state.gatewayDetail?.dashboardAuth == DashboardAuthUiState.Expired(fakeDashboardProfiles())
+                }
+
+                val detail = requireNotNull(holder.uiState.value.gatewayDetail)
+                assertEquals(DashboardGatewayMode.MULTIPLEX, detail.dashboardGatewayMode)
+                assertTrue(detail.dashboardGatewayRunning)
+                assertNull(sessionStore.load(INSTANCE_KEY))
+            } finally {
+                holder.close()
+            }
+        }
+
+    @Test
     fun clicking_sign_in_shows_waiting_for_browser_then_the_signed_in_profiles() =
         runTest {
             probe.result = DashboardStatusProbeResult.Available(discoveryStatus(), ORIGIN)
