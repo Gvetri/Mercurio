@@ -740,7 +740,7 @@ class EntryScreenTest {
                         PublicBetaGatewayCapabilityManifest.current.requiredEndpoints,
                     )
                 },
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             sessionGatewayFactory = { _, _ -> gateway },
             runGatewayFactory = { _, _ -> gateway },
             dependencies =
