@@ -1,0 +1,15 @@
+{
+  "hermes_revision": "d9833c5615b80e199a174cd67d90ab430695a972",
+  "request": {
+    "method": "GET",
+    "path": "/p/background-sync/v1/capabilities"
+  },
+  "response": {
+    "status": 404,
+    "body": {
+      "error": {
+        "code": "profile_not_served"
+      }
+    }
+  }
+}

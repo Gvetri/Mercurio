@@ -41,6 +41,9 @@ tasks.register<Test>("fixtureLifecycleTest") {
 
 tasks.register<Test>("fixtureContractTest") {
     configureFocusedFixtureTest("org.mercurio.client.fixture.contract.ContractFixtureParserTest")
+    filter {
+        includeTestsMatching("org.mercurio.client.fixture.contract.ProfileAndDashboardContractFixtureTest")
+    }
 }
 
 tasks.register<Test>("journeyScenarioTest") {
