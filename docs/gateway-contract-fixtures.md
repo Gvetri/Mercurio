@@ -45,6 +45,10 @@ adapters must use these shapes and must not infer additional routes or fields.
 | Run clarification | `POST /v1/runs/{run_id}/clarify`, additive-optional `run_clarify` row; no deployed Gateway advertises it |
 | Run observation | `GET /v1/runs/{run_id}/events` as Server-Sent Events |
 | Model catalog | `GET /api/models` (pinned) or `GET /api/model/options` (deployed), additive-optional, never a client-required endpoint; the supported response shapes are defined in [Run model catalog](#run-model-catalog) |
+| Profile prefix | A named profile adds `/p/<profile>` to the instance API origin: `/p/<profile>/v1/...` and `/p/<profile>/api/...`; the `default` profile uses the bare route (`/v1/...`, `/api/...`); profile names are validated before any request |
+| Profile authentication | Each named profile authorizes only against its own profile-scoped API key: a missing, weak, or wrong key is HTTP 401 (`AUTHENTICATION_FAILED`), and an unknown, unserved, or no-endpoint profile is HTTP 404 (`PROFILE_NOT_SERVED`) |
+| Public dashboard status | `GET /api/status` with no credential: `install_id` (optional), `version`, `release_date`, `gateway_running`, `gateway_state`, `gateway_mode`, `profiles` (names), `auth_required`, and `auth_flows` |
+| Dashboard profile metadata | `GET /api/profiles` with a dashboard session and never an API key: the 14 documented profile fields and the per-profile `gateway_running` display flag |
 
 Session row responses (create, get, and patch) can omit the list-only `preview`
 field. Missing preview remains unavailable; it is not fabricated from history.
@@ -440,6 +444,117 @@ sent as null. The pinned two-key body in
 `fixtures/mercurio/contracts/runs/create-request-model-effort.json` pins the
 selected case.
 
+## Profile and dashboard boundary
+
+### Profile routes and per-profile keys
+
+A named profile's request base is the instance API origin plus `/p/<profile>`. The client sends
+that profile's Gateway routes under the prefix: `/p/<profile>/v1/...` and `/p/<profile>/api/...`.
+The `default` profile uses the bare route (`/v1/...`, `/api/...`), never a `/p/default/...`
+prefix. A profile name is validated before any request: lowercase letters, digits, hyphens, and
+underscores, starting with a lowercase letter or a digit, from 1 to 64 characters. An invalid name
+fails closed as `INVALID_PROFILE_NAME` and sends no request. A non-multiplex Gateway serves only
+its own profile; a prefix that names a different profile is not served and answers HTTP 404.
+
+Each named profile authorizes only against its own profile-scoped API key. The listener key, the
+default-profile key, or another profile's key never authorizes a named profile. A missing, weak,
+or wrong key answers HTTP 401 with the authentication-failed outcome and maps to
+`AUTHENTICATION_FAILED`. An unknown, unserved, or no-endpoint profile answers HTTP 404 and maps
+to `PROFILE_NOT_SERVED`. The two outcomes stay distinct: a wrong key is not a missing profile,
+and a missing profile is not an authentication problem.
+
+`GET /v1/capabilities` keeps the existing feature rows and adds no profile identity and no
+profile list.
+
+Pinned fixtures:
+
+| Shape | Fixture |
+| --- | --- |
+| Bare route of the `default` profile | [`profiles/default-capabilities-request.json`](../fixtures/mercurio/contracts/profiles/default-capabilities-request.json) |
+| Prefixed route of a named profile | [`profiles/named-capabilities-request.json`](../fixtures/mercurio/contracts/profiles/named-capabilities-request.json) |
+| Rejected named-profile key | [`profiles/named-authentication-failed.json`](../fixtures/mercurio/contracts/profiles/named-authentication-failed.json) |
+| Unknown profile prefix | [`profiles/unknown-profile-not-served.json`](../fixtures/mercurio/contracts/profiles/unknown-profile-not-served.json) |
+| No-endpoint profile prefix | [`profiles/no-endpoint-profile-not-served.json`](../fixtures/mercurio/contracts/profiles/no-endpoint-profile-not-served.json) |
+
+### Public dashboard status probe
+
+`GET /api/status` is the public probe on the dashboard origin and takes no credential. The request
+carries no `Authorization` header, so no API key and no dashboard session can reach it. The client
+reads these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `install_id` | Optional stable per-install identity; the key is absent when the dashboard publishes none |
+| `version` | Dashboard version string |
+| `release_date` | Dashboard release date string |
+| `gateway_running` | Whether the instance gateway is running |
+| `gateway_state` | The instance gateway state string |
+| `gateway_mode` | `multiplex`, `single`, `multiple`, or `none`; an unknown value reads as `UNKNOWN` without failing the probe |
+| `profiles` | Profile names the instance lists |
+| `auth_required` | Whether the dashboard requires a login |
+| `auth_flows` | Advertised interactive sign-in flows: `cookie` and `native_pkce`; an unknown flow name is dropped |
+
+Absence and refusal are fail-closed:
+
+- A reachable dashboard with `auth_required: false` is refused over the network: the probe reads
+  it as `UngatedRefused` and never exposes its profile names. The user falls back to a typed
+  profile name and key.
+- An unreachable probe is not an error: the probe reads `Unavailable` and discovery is simply
+  unavailable.
+- `native_pkce` absent from `auth_flows` hides the login action while the public discovery fields
+  stay available.
+- `install_id` absent is not a failure: the normalized dashboard origin becomes the instance key.
+
+Pinned fixtures:
+
+| Shape | Fixture |
+| --- | --- |
+| Bare status request | [`dashboard/status-request.json`](../fixtures/mercurio/contracts/dashboard/status-request.json) |
+| Gated status with `install_id` | [`dashboard/status-install-id-present.json`](../fixtures/mercurio/contracts/dashboard/status-install-id-present.json) |
+| Gated status without `install_id` | [`dashboard/status-install-id-absent.json`](../fixtures/mercurio/contracts/dashboard/status-install-id-absent.json) |
+| Reachable ungated status (`auth_required: false`) | [`dashboard/status-auth-required-false.json`](../fixtures/mercurio/contracts/dashboard/status-auth-required-false.json) |
+| Gated status without `native_pkce` | [`dashboard/status-native-pkce-absent.json`](../fixtures/mercurio/contracts/dashboard/status-native-pkce-absent.json) |
+
+### Authenticated profile metadata
+
+`GET /api/profiles` takes a dashboard session and never an API key. Each entry carries 14 contract
+fields: `name`, `is_default`, `model`, `provider`, `has_env`, `skill_count`, `gateway_running`,
+`description`, `description_auto`, `display_name`, `distribution_name`, `distribution_version`,
+`distribution_source`, and `has_alias`. An entry that omits a defaultable field reads the
+documented default, and unknown additive fields are ignored.
+
+The dashboard metadata is display data:
+
+- `gateway_running` is true for a profile a running multiplexer serves. The capability
+  verification request against the profile's own API endpoint remains the ground truth.
+- A profile the dashboard does not report as running on a running instance, and every profile of
+  an instance whose `gateway_mode` is `none`, shows the `NO_API_ENDPOINT` state. Such a profile is
+  never a session target.
+- A profile of a stopped instance that the dashboard does not report as running shows the
+  `NOT_RUNNING` state.
+- A `401` on `GET /api/profiles` reads as a session expiry: the client clears the stored dashboard
+  session and asks for a new login. No other failure or malformed payload clears it.
+- No profile entry and no other dashboard response carries a profile's API key.
+
+Pinned fixtures:
+
+| Shape | Fixture |
+| --- | --- |
+| Profile list request | [`dashboard/profiles-request.json`](../fixtures/mercurio/contracts/dashboard/profiles-request.json) |
+| Profile list with a running default, a running multiplex-served named profile, and a no-endpoint profile | [`dashboard/profiles-response.json`](../fixtures/mercurio/contracts/dashboard/profiles-response.json) |
+| Expired dashboard session | [`dashboard/profiles-unauthorized.json`](../fixtures/mercurio/contracts/dashboard/profiles-unauthorized.json) |
+
+### Two-credential separation
+
+One instance keeps two credentials that never cross origins. The dashboard session comes from the
+native PKCE flow: `GET /auth/native/authorize` with `code_challenge_method=S256` and an ephemeral
+`http://127.0.0.1:<port>/...` loopback redirect, and a custom-scheme redirect is refused. The
+one-time code is exchanged at `POST /auth/native/token` with the code verifier.
+
+- The dashboard session is never sent to the API origin and never authorizes a Run.
+- The API key is never sent to the dashboard origin.
+- No response carries a profile's API key.
+
 ## Identity and data policy
 
 Session and Run IDs in the fixtures are opaque, immutable Gateway IDs. The
@@ -490,7 +605,7 @@ before changing the pinned descriptor or accepting a new Gateway boundary.
 
 ## Excluded behavior
 
-This fixture set does not define dashboard-only routes, profile discovery,
-archive or restore, attachments, unsupported interaction types, server search
-endpoints, event-resume cursors, or production HTTP/SSE adapters. Ambiguous
-behavior is excluded rather than inferred.
+This fixture set does not define archive or restore, attachments, unsupported
+interaction types, server search endpoints, event-resume cursors, profile
+creation or administration, profile editing or deletion, or production HTTP/SSE
+adapters. Ambiguous behavior is excluded rather than inferred.

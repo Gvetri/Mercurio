@@ -1,0 +1,21 @@
+{
+  "hermes_revision": "d9833c5615b80e199a174cd67d90ab430695a972",
+  "request": {
+    "method": "GET",
+    "path": "/api/status"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "install_id": "synthetic-install-1",
+      "version": "2.4.0",
+      "release_date": "2026-12-15",
+      "gateway_running": true,
+      "gateway_state": "running",
+      "gateway_mode": "multiplex",
+      "profiles": ["default", "alpha", "background-sync"],
+      "auth_required": false,
+      "auth_flows": []
+    }
+  }
+}

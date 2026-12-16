@@ -1,0 +1,62 @@
+{
+  "hermes_revision": "d9833c5615b80e199a174cd67d90ab430695a972",
+  "request": {
+    "method": "GET",
+    "path": "/api/profiles"
+  },
+  "response": {
+    "status": 200,
+    "body": {
+      "profiles": [
+        {
+          "name": "default",
+          "is_default": true,
+          "model": "claude-sonnet",
+          "provider": "anthropic",
+          "has_env": true,
+          "skill_count": 3,
+          "gateway_running": true,
+          "description": "Primary profile",
+          "description_auto": true,
+          "display_name": "Default",
+          "distribution_name": "mercurio",
+          "distribution_version": "2.4.0",
+          "distribution_source": "registry",
+          "has_alias": true
+        },
+        {
+          "name": "alpha",
+          "is_default": false,
+          "model": "gpt-synthetic",
+          "provider": "synthetic-provider",
+          "has_env": true,
+          "skill_count": 2,
+          "gateway_running": true,
+          "description": "Second served profile",
+          "description_auto": false,
+          "display_name": "Alpha Assistant",
+          "distribution_name": null,
+          "distribution_version": null,
+          "distribution_source": null,
+          "has_alias": true
+        },
+        {
+          "name": "background-sync",
+          "is_default": false,
+          "model": null,
+          "provider": null,
+          "has_env": false,
+          "skill_count": 0,
+          "gateway_running": false,
+          "description": "Keeps local summaries in sync.",
+          "description_auto": true,
+          "display_name": "Background Sync",
+          "distribution_name": null,
+          "distribution_version": null,
+          "distribution_source": null,
+          "has_alias": false
+        }
+      ]
+    }
+  }
+}
