@@ -14,6 +14,7 @@ sealed interface GatewayDiscoveryUiState {
         val version: String,
         val gatewayMode: DashboardGatewayMode,
         val profiles: List<String>,
+        val gatewayRunning: Boolean = true,
         val authFlows: Set<DashboardAuthFlow> = emptySet(),
     ) : GatewayDiscoveryUiState
 

@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import org.mercurio.client.feature.entry.application.EntryState
 import org.mercurio.client.feature.entry.application.VerifyGatewayConnection
 import org.mercurio.client.feature.entry.domain.ConnectionId
+import org.mercurio.client.feature.entry.domain.DashboardProfile
 import org.mercurio.client.feature.entry.domain.ModelGatewayPort
 import org.mercurio.client.feature.entry.domain.ModelSelection
 import org.mercurio.client.feature.entry.domain.NightlyArtifact
@@ -113,6 +114,8 @@ class EntryStateHolder(
     internal var detailDashboardAuthJob: Job? = null
     internal var detailDashboardGeneration = 0L
     internal var detailDashboardAuthContext: DetailDashboardAuthContext? = null
+    internal var lastDashboardProfilesKey: String? = null
+    internal var lastDashboardProfiles: List<DashboardProfile> = emptyList()
     internal var updateCheckJob: Job? = null
     internal var updateDownloadJob: Job? = null
     internal var updateDownloadOffer: NightlyUpdateOffer? = null

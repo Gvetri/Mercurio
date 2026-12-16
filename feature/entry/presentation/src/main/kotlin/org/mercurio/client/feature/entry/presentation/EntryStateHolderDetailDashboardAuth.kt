@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import org.mercurio.client.feature.entry.application.DashboardSignInResult
+import org.mercurio.client.feature.entry.application.LoadDashboardProfilesResult
 import org.mercurio.client.feature.entry.application.ProbeDashboardStatus
 import org.mercurio.client.feature.entry.application.SignInToDashboard
 import org.mercurio.client.feature.entry.application.SignInToDashboardRequest
@@ -70,6 +71,7 @@ internal fun EntryStateHolder.signOutDashboardOfDetail() {
         scope.launch(start = CoroutineStart.LAZY) {
             runCatching { start.signOut.execute(start.context.instance.key) }
             applyStateChange {
+                clearLastDashboardProfiles()
                 applyDetailDashboardAuth(connectionId, generation, DashboardAuthUiState.SignedOut)
             }
         }
@@ -110,28 +112,41 @@ private suspend fun EntryStateHolder.runDetailDashboardProbe(
             instance = connection.instance,
             dashboardOrigin = connection.dashboardOrigin ?: available.dashboardOrigin,
             authFlows = flows,
+            gatewayMode = available.status.gatewayMode,
+            gatewayRunning = available.status.gatewayRunning,
         )
     val loader = loadDashboardProfiles
-    val auth =
+    val loaded =
         if (loader == null) {
-            DashboardAuthUiState.SignedOut
+            null
         } else {
-            runCatching { loader.execute(context.instance.key) }.getOrNull().toDashboardAuthUiState()
+            runCatching { loader.execute(context.instance.key) }.getOrNull()
         }
-    applyStateChange { applyDetailProbeResult(connectionId, context, auth, generation) }
+    applyStateChange { applyDetailProbeResult(connectionId, context, loaded, generation) }
 }
 
 private fun EntryStateHolder.applyDetailProbeResult(
     connectionId: ConnectionId,
     context: DetailDashboardAuthContext,
-    auth: DashboardAuthUiState,
+    loaded: LoadDashboardProfilesResult?,
     generation: Long,
 ) {
     val state = mutableUiState.value
     val detail = state.gatewayDetail?.takeIf { value -> value.connectionId == connectionId } ?: return
     if (detailDashboardGeneration != generation) return
+    if (loaded is LoadDashboardProfilesResult.Loaded) {
+        rememberDashboardProfiles(context.instance.key, loaded.profiles)
+    }
     detailDashboardAuthContext = context
-    mutableUiState.value = state.copy(gatewayDetail = detail.copy(dashboardAuth = auth))
+    mutableUiState.value =
+        state.copy(
+            gatewayDetail =
+                detail.copy(
+                    dashboardAuth = loaded.toDashboardAuthUiState(lastDashboardProfilesFor(context.instance.key)),
+                    dashboardGatewayMode = context.gatewayMode,
+                    dashboardGatewayRunning = context.gatewayRunning,
+                ),
+        )
 }
 
 private suspend fun EntryStateHolder.runDetailDashboardSignIn(
@@ -148,17 +163,23 @@ private suspend fun EntryStateHolder.runDetailDashboardSignIn(
         } catch (_: Exception) {
             DashboardSignInResult.Failed
         }
-    applyStateChange { applyDetailDashboardAuth(connectionId, generation, result.toDashboardAuthUiState()) }
+    applyStateChange {
+        applyDetailDashboardAuth(connectionId, generation, result.toDashboardAuthUiState(), request.instance.key)
+    }
 }
 
 private fun EntryStateHolder.applyDetailDashboardAuth(
     connectionId: ConnectionId,
     generation: Long,
     auth: DashboardAuthUiState,
+    instanceKey: String? = null,
 ) {
     val state = mutableUiState.value
     val detail = state.gatewayDetail?.takeIf { value -> value.connectionId == connectionId } ?: return
     if (detailDashboardGeneration != generation) return
+    if (instanceKey != null && auth is DashboardAuthUiState.SignedIn) {
+        rememberDashboardProfiles(instanceKey, auth.profiles)
+    }
     mutableUiState.value = state.copy(gatewayDetail = detail.copy(dashboardAuth = auth))
 }
 

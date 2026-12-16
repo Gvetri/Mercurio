@@ -282,6 +282,7 @@ private fun GatewayPrimaryAction(
     val enabled =
         when {
             pending -> false
+            state.freshNoEndpointProfile() != null -> false
             change -> state.bearerCredential.isNotBlank()
             else -> state.endpointHost().isValidGatewayHost() && state.bearerCredential.isNotBlank()
         }

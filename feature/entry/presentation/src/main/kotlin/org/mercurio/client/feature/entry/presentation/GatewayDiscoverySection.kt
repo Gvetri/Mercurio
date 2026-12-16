@@ -44,6 +44,18 @@ internal fun GatewayDiscoverySection(
     ) {
         DiscoveryContent(state = state, onEvent = onEvent)
         GatewayDashboardAuthSection(state = state.dashboardAuth, onEvent = onEvent, detail = false)
+        if (state.freshNoEndpointProfile() != null) {
+            DiscoveryNotice(
+                messageRes = R.string.gateway_profile_no_endpoint_notice,
+                action =
+                    DiscoveryNoticeAction(
+                        labelRes = R.string.gateway_discovery_choose_another,
+                        descriptionRes = R.string.gateway_discovery_choose_another_description,
+                        event = GatewayUiEvent.Discovery.ChooseAnotherProfileClicked,
+                    ),
+                onEvent = onEvent,
+            )
+        }
         if (notServed) {
             DiscoveryNotice(
                 messageRes = R.string.gateway_discovery_profile_not_served,
@@ -71,7 +83,7 @@ private fun DiscoveryContent(
         is GatewayDiscoveryUiState.Available ->
             DiscoveryAvailableContent(
                 discovery = discovery,
-                profiles = state.visibleDashboardProfiles(discovery),
+                dashboardProfiles = state.richDashboardProfiles(),
                 selectedProfile = state.profileName,
                 onEvent = onEvent,
             )
@@ -94,11 +106,15 @@ private fun DiscoveryContent(
     }
 }
 
-private fun EntryUiState.visibleDashboardProfiles(discovery: GatewayDiscoveryUiState.Available): List<String> =
+private fun EntryUiState.richDashboardProfiles(): List<DashboardProfile> =
     when (val auth = dashboardAuth) {
-        is DashboardAuthUiState.SignedIn -> auth.profiles.map(DashboardProfile::name).ifEmpty { discovery.profiles }
-        is DashboardAuthUiState.Expired -> auth.profiles.map(DashboardProfile::name).ifEmpty { discovery.profiles }
-        else -> discovery.profiles
+        is DashboardAuthUiState.SignedIn -> auth.profiles
+        is DashboardAuthUiState.Expired -> auth.profiles
+        DashboardAuthUiState.Hidden,
+        DashboardAuthUiState.SignedOut,
+        DashboardAuthUiState.WaitingForBrowser,
+        DashboardAuthUiState.Failed,
+        -> emptyList()
     }
 
 @Composable
@@ -132,7 +148,7 @@ private fun DiscoveryLoadingContent() {
 @Composable
 private fun DiscoveryAvailableContent(
     discovery: GatewayDiscoveryUiState.Available,
-    profiles: List<String>,
+    dashboardProfiles: List<DashboardProfile>,
     selectedProfile: String,
     onEvent: (EntryUiEvent) -> Unit,
 ) {
@@ -151,15 +167,22 @@ private fun DiscoveryAvailableContent(
             style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.08.em),
             color = tokens.colorScheme.onSurfaceVariant,
         )
-        if (profiles.isEmpty()) {
+        if (dashboardProfiles.isNotEmpty()) {
+            GatewayRichProfileList(
+                profiles = dashboardProfiles,
+                discovery = discovery,
+                selectedProfile = selectedProfile,
+                onEvent = onEvent,
+            )
+        } else if (discovery.profiles.isEmpty()) {
             DiscoveryEmptyProfiles()
         } else {
             Text(
-                text = stringResource(R.string.gateway_discovery_profiles_header, profiles.size),
+                text = stringResource(R.string.gateway_discovery_profiles_header, discovery.profiles.size),
                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.08.em),
                 color = tokens.colorScheme.onSurfaceVariant,
             )
-            profiles.forEach { profile ->
+            discovery.profiles.forEach { profile ->
                 DiscoveryProfileRow(
                     profile = profile,
                     selected = profile == selectedProfile,
