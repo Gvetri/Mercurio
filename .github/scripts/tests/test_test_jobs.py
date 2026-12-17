@@ -2049,6 +2049,26 @@ def configured_robolectric_sdk_levels():
     return levels
 
 
+def robolectric_test_declarations_without_sdk():
+    missing = []
+    for source in ROOT.glob("**/src/test/**/*.kt"):
+        if "build" in source.parts:
+            continue
+        lines = source.read_text().splitlines()
+        for index, line in enumerate(lines):
+            if "@RunWith(RobolectricTestRunner::class)" not in line:
+                continue
+            annotations = []
+            for following in lines[index + 1 :]:
+                stripped = following.strip()
+                if stripped.startswith("class "):
+                    break
+                annotations.append(stripped)
+            if not any(annotation.startswith("@Config(sdk = [") for annotation in annotations):
+                missing.append(str(source.relative_to(ROOT)))
+    return missing
+
+
 ROBOLECTRIC_RUNTIME_JARS = {
     "4.17": {28: "9-robolectric-4913185-2-i7", 35: "15-robolectric-13954326-i7"},
 }
@@ -2073,6 +2093,13 @@ class PrefetchRobolectricRuntimeVersionsTest(unittest.TestCase):
             sorted(expected.values()),
             sorted(prefetch_versions()),
             "the prefetch action does not download the runtime jar the pinned Robolectric resolves",
+        )
+
+    def test_every_robolectric_test_declares_the_sdk_level_the_prefetch_covers(self):
+        self.assertEqual(
+            [],
+            robolectric_test_declarations_without_sdk(),
+            "a Robolectric test relies on the default SDK level instead of a prefetched one",
         )
 
 

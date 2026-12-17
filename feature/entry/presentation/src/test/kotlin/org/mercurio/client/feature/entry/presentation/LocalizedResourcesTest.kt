@@ -9,10 +9,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.io.File
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class LocalizedResourcesTest {
     @Test
     fun every_string_resource_resolves_under_a_translated_locale() {
