@@ -1,0 +1,206 @@
+name: journey-time
+
+# Times the deterministic journey suite on both drivers and compares them.
+#
+# `maestro` runs the 42 flows on Maestro with an API 24 emulator. `sensei` runs the
+# same 42 flows on Sensei with droidsim, which needs no emulator, no KVM and no boot.
+# Both build the same debug APK from the same commit and drive the same scenarios
+# through the same harness, so the difference they report is the driver's.
+#
+# `compare` joins the two results and publishes one table: journeys passed, time in
+# flows, wall clock, the ratio between them, and the journeys each driver wins.
+#
+# The harness and the repaired flows live on `ref`, which defaults to the #693
+# integration branch: this workflow reaches `main` before that branch is merged, so
+# its own checkout would have neither. Set `ref` to `main` once #693 lands.
+#
+# Manual on purpose: each lane costs a runner and a device-sized chunk of time, and
+# neither should gate a pull request. The `run-maestro` label runs it from a pull
+# request too, which is the only way before it exists on `main`.
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch or SHA that holds the journey harness and flows
+        required: false
+        default: test/693-droidsim-parity
+  pull_request:
+    types: [labeled]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: journey-time-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  JOURNEY_REF: ${{ inputs.ref || 'test/693-droidsim-parity' }}
+
+jobs:
+  sensei:
+    name: journey-time-sensei
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.label.name == 'run-maestro' && !github.event.pull_request.head.repo.fork) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SENSEI_COMMIT: 167ee2d725a8ae04f6153f8d5137a58322a1aefc
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.JOURNEY_REF }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the candidate APK and the Gateway runtime classpath
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleDebug \
+            :fixtures:mercurio:runner:journeyGatewayClasspath --no-daemon
+          sha256sum app/build/outputs/apk/debug/app-debug.apk
+      - name: Install the Android CLI with apksim
+        run: |
+          set -euo pipefail
+          curl -fsSL https://dl.google.com/android/cli/latest/linux_x86_64/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          android --version
+          ANDROID_CLI_APKSIM=1 android apksim --help >/dev/null
+      - name: Build the pinned Sensei runner
+        run: |
+          set -euo pipefail
+          git clone --filter=blob:none https://github.com/Gvetri/Sensei.git sensei-src
+          git -C sensei-src checkout "$SENSEI_COMMIT"
+          cargo build --release --manifest-path sensei-src/Cargo.toml
+          test -x sensei-src/target/release/sensei
+      - name: Run and time the suite on droidsim
+        env:
+          ANDROID_CLI_APKSIM: '1'
+          SENSEI_BIN: ${{ github.workspace }}/sensei-src/target/release/sensei
+        run: bash .github/scripts/journey-time-sensei.sh
+      - name: Upload the droidsim result
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: journey-time-sensei
+          path: |
+            artifacts/journey-time/sensei.json
+            artifacts/journey-time/wall.txt
+            artifacts/journey-time/evidence/*.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  maestro:
+    name: journey-time-maestro
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.label.name == 'run-maestro' && !github.event.pull_request.head.repo.fork) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      MAESTRO_CLI_VERSION: '2.10.0'
+      GATEWAY: https://10.0.2.2:18443
+      GATEWAY_HOST: 10.0.2.2:18443
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.JOURNEY_REF }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build the candidate APK and the Gateway runtime classpath
+        run: |
+          set -euo pipefail
+          ./gradlew :app:assembleDebug \
+            :fixtures:mercurio:runner:journeyGatewayClasspath --no-daemon
+          sha256sum app/build/outputs/apk/debug/app-debug.apk
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Cache pinned Maestro CLI archive
+        uses: actions/cache@v4
+        with:
+          path: maestro.zip
+          key: maestro-cli-${{ env.MAESTRO_CLI_VERSION }}
+      - name: Download the pinned Maestro CLI
+        run: |
+          set -euo pipefail
+          if [ ! -f maestro.zip ]; then
+            curl -fsSL -o maestro.zip \
+              "https://github.com/mobile-dev-inc/maestro/releases/download/cli-${MAESTRO_CLI_VERSION}/maestro.zip"
+          fi
+          unzip -q -o maestro.zip -d maestro-cli
+          maestro-cli/maestro/bin/maestro --version
+          echo "$GITHUB_WORKSPACE/maestro-cli/maestro/bin" >> "$GITHUB_PATH"
+      - name: Run and time the suite on Maestro
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 24
+          target: default
+          arch: x86_64
+          profile: pixel_2
+          force-avd-creation: true
+          emulator-options: -no-window -no-audio -no-boot-anim -writable-system
+          disable-animations: true
+          script: bash .github/scripts/journey-time-maestro.sh
+      - name: Upload the emulator result
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: journey-time-maestro
+          path: |
+            artifacts/journey-time/maestro.json
+            artifacts/journey-time/wall.txt
+            artifacts/journey-time/evidence/*.log
+          if-no-files-found: warn
+          retention-days: 7
+
+  compare:
+    name: journey-time-compare
+    needs: [maestro, sensei]
+    if: ${{ always() && (github.event_name == 'workflow_dispatch' || (github.event.label.name == 'run-maestro' && !github.event.pull_request.head.repo.fork)) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ env.JOURNEY_REF }}
+          persist-credentials: false
+      - name: Fetch the droidsim result
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: journey-time-sensei
+          path: time/sensei
+      - name: Fetch the emulator result
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: journey-time-maestro
+          path: time/maestro
+      - name: Compare the two lanes
+        run: |
+          set -euo pipefail
+          maestro=time/maestro/maestro.json
+          sensei=time/sensei/sensei.json
+          if [ -f "$maestro" ] && [ -f "$sensei" ]; then
+            python3 .github/scripts/compare-journey-time.py "$maestro" "$sensei" \
+              | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "A lane produced no result, so there is nothing to compare." >&2
+          {
+            echo "## Journey suite timing"
+            echo ""
+            echo "A lane produced no result, so there is nothing to compare. See the \`journey-time-sensei\` and \`journey-time-maestro\` job logs."
+          } >> "$GITHUB_STEP_SUMMARY"
+          ls -R time >&2 || true
+          exit 1
